@@ -331,8 +331,9 @@ export class CareerController {
   updateAppStatus(
     @Param('appId', ParseIntPipe) appId: number,
     @Body() dto: UpdateApplicationStatusDto,
+    @CurrentUser() user: CurrentUserData,
   ) {
-    return this.svc.updateApplicationStatus(appId, dto);
+    return this.svc.updateApplicationStatus(appId, dto, user);
   }
 
   // ── Histórico ─────────────────────────────────────────────────────────────
