@@ -264,7 +264,7 @@ async function seedOrgStructure(prisma: PrismaClient) {
     },
     {
       code: 'P-LEAD',
-      name: 'Team Lead',
+      name: 'Líder de Equipa',
       level: 'LEAD',
       dept: 'ENG',
       salaryMin: 1300000,
@@ -348,7 +348,7 @@ async function seedCareerRoles(prisma: PrismaClient) {
       salaryMax: 1200000,
     },
     {
-      name: 'Team Lead',
+      name: 'Líder de Equipa',
       department: 'Engenharia',
       seniority: 'LEAD',
       level: 4,
