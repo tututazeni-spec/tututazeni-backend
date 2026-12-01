@@ -4,6 +4,7 @@ import {
   NotFoundException,
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Logger,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
@@ -962,12 +963,20 @@ export class CareerService {
     return app;
   }
 
-  async updateApplicationStatus(appId: number, dto: UpdateApplicationStatusDto) {
+  async updateApplicationStatus(
+    appId: number,
+    dto: UpdateApplicationStatusDto,
+    user: CurrentUserData,
+  ) {
     const app = await this.prisma.read.internalApplication.findUnique({
       where: { id: appId },
       include: { user: { select: { id: true } }, vacancy: { select: { title: true } } },
     });
     if (!app) throw new NotFoundException('Candidatura não encontrada');
+    // Quem se candidata não pode decidir sobre a própria candidatura.
+    if (app.user.id === user.id) {
+      throw new ForbiddenException('Não pode avaliar a sua própria candidatura');
+    }
 
     const updated = await this.prisma.internalApplication.update({
       where: { id: appId },
