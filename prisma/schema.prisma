@@ -2312,6 +2312,7 @@ model PdiGoal {
   createdAt        DateTime        @default(now())
   updatedAt        DateTime        @updatedAt
   plan             DevelopmentPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
+  checkpoints      PdiCheckpoint[]
 
   @@index([planId])
 }
@@ -2329,6 +2330,7 @@ enum CheckpointStatus {
 model PdiCheckpoint {
   id          Int              @id @default(autoincrement())
   planId      Int
+  goalId      Int?
   title       String
   description String?
   type        CheckinType      @default(QUICK)
@@ -2339,8 +2341,10 @@ model PdiCheckpoint {
   notes       String?
   createdAt   DateTime         @default(now())
   plan        DevelopmentPlan  @relation(fields: [planId], references: [id], onDelete: Cascade)
+  goal        PdiGoal?         @relation(fields: [goalId], references: [id], onDelete: SetNull)
 
   @@index([planId])
+  @@index([goalId])
   @@index([scheduledAt])
 }
 

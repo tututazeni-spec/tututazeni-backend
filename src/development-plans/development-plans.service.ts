@@ -111,7 +111,10 @@ export class DevelopmentPlansService {
           orderBy: { seq: 'asc' },
         },
         goals: { orderBy: { createdAt: 'asc' } },
-        checkpoints: { orderBy: { scheduledAt: 'asc' } },
+        checkpoints: {
+          orderBy: { scheduledAt: 'asc' },
+          include: { goal: { select: { id: true, title: true } } },
+        },
         approvals: { orderBy: { createdAt: 'desc' }, take: 5 },
         certificates: { select: { id: true, validationCode: true, issuedAt: true } },
         competencyGaps: {
@@ -676,7 +679,11 @@ export class DevelopmentPlansService {
   async addGoal(dto: CreatePlanGoalDto, user: CurrentUserData) {
     // A10-5: findOne sem `user` saltava o ownership.
     await this.findOne(dto.planId, user);
-    return this.prisma.pdiGoal.create({ data: dto });
+    // dueDate chega como 'YYYY-MM-DD' (input date); o Prisma exige um Date.
+    const { dueDate, ...rest } = dto;
+    return this.prisma.pdiGoal.create({
+      data: { ...rest, dueDate: dueDate ? new Date(dueDate) : undefined },
+    });
   }
 
   async updateGoalProgress(user: CurrentUserData, dto: UpdatePlanGoalProgressDto) {
@@ -733,9 +740,19 @@ export class DevelopmentPlansService {
   async addCheckpoint(dto: CreateCheckpointDto, user: CurrentUserData) {
     // A10-5: findOne sem `user` saltava o ownership.
     await this.findOne(dto.planId, user);
+    if (dto.goalId !== undefined) {
+      const goal = await this.prisma.pdiGoal.findUnique({
+        where: { id: dto.goalId },
+        select: { planId: true },
+      });
+      if (!goal || goal.planId !== dto.planId) {
+        throw new BadRequestException('A meta indicada não pertence a este plano');
+      }
+    }
     return this.prisma.pdiCheckpoint.create({
       data: {
         planId: dto.planId,
+        goalId: dto.goalId,
         title: dto.title,
         description: dto.description,
         scheduledAt: new Date(dto.scheduledAt),
