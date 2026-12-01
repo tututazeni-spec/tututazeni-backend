@@ -26,6 +26,7 @@ import {
   CreateCareerPathDto,
   UpdateCareerPathDto,
   AddCareerPathStepDto,
+  SyncCareerPathStepsDto,
   CreateCareerPlanDto,
   UpdateCareerPlanDto,
   AddCareerGoalDto,
@@ -542,6 +543,53 @@ export class CareerService {
       },
       include: { position: { select: { id: true, name: true, level: true } } },
     });
+  }
+
+  // Substitui os passos da trilha pela lista recebida (editor do modal de
+  // percurso). Passos com `id` são actualizados, sem `id` criados, e os
+  // ausentes removidos. A ordem é reescrita por posição na lista; usa-se uma
+  // ordem temporária negativa para não colidir com @@unique([careerPathId, order]).
+  async syncCareerPathSteps(pathId: number, dto: SyncCareerPathStepsDto) {
+    const path = await this.findOneCareerPath(pathId);
+    const existingIds = new Set(path.steps.map(s => s.id));
+    for (const s of dto.steps) {
+      if (s.id !== undefined && !existingIds.has(s.id)) {
+        throw new NotFoundException(`Passo #${s.id} não pertence a esta trilha`);
+      }
+    }
+    const roleIds = await Promise.all(dto.steps.map(s => this.getOrCreateCareerRole(s.positionId)));
+    const keepIds = new Set(dto.steps.filter(s => s.id !== undefined).map(s => s.id as number));
+
+    await this.prisma.$transaction(async tx => {
+      await tx.careerPathStep.deleteMany({
+        where: { careerPathId: pathId, id: { notIn: [...keepIds] } },
+      });
+      for (const [i, s] of dto.steps.entries()) {
+        if (s.id !== undefined) {
+          await tx.careerPathStep.update({ where: { id: s.id }, data: { order: -(i + 1) } });
+        }
+      }
+      for (const [i, s] of dto.steps.entries()) {
+        const data = {
+          positionId: s.positionId,
+          roleId: roleIds[i],
+          order: i + 1,
+          minMonthsRequired: s.minMonthsRequired ?? null,
+          minExperienceMonths: s.minExperienceMonths ?? null,
+          minPerformanceScore: s.minPerformanceScore ?? null,
+          isLateralMove: s.isLateralMove ?? false,
+          certifications: s.certifications ?? [],
+          requiredCourseIds: s.requiredCourseIds ?? [],
+          requiredCompetencyIds: s.requiredCompetencyIds ?? [],
+        };
+        if (s.id !== undefined) {
+          await tx.careerPathStep.update({ where: { id: s.id }, data });
+        } else {
+          await tx.careerPathStep.create({ data: { ...data, careerPathId: pathId } });
+        }
+      }
+    });
+    return this.findOneCareerPath(pathId);
   }
 
   async removeCareerPathStep(stepId: number) {

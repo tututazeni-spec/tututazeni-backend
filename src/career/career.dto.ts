@@ -11,6 +11,7 @@ import {
   Max,
   MaxLength,
   IsNumber,
+  ValidateNested,
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
 import { Type, Transform } from 'class-transformer';
@@ -165,6 +166,24 @@ export class AddCareerPathStepDto {
   @IsArray()
   @IsInt({ each: true })
   requiredCompetencyIds?: number[];
+}
+
+export class SyncCareerPathStepItemDto extends AddCareerPathStepDto {
+  @ApiPropertyOptional({ description: 'ID do passo existente; omitir para criar um novo' })
+  @IsOptional()
+  @IsInt()
+  id?: number;
+}
+
+export class SyncCareerPathStepsDto {
+  @ApiProperty({
+    type: [SyncCareerPathStepItemDto],
+    description: 'Lista final de passos, por ordem',
+  })
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => SyncCareerPathStepItemDto)
+  steps!: SyncCareerPathStepItemDto[];
 }
 
 // ─── Career Plan (Plano de Carreira Pessoal) ──────────────────────────────────
