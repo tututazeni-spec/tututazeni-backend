@@ -380,6 +380,11 @@ export class CreateCheckpointDto {
   @IsInt()
   planId!: number;
 
+  @ApiPropertyOptional({ description: 'Meta do plano a que o checkpoint pertence' })
+  @IsOptional()
+  @IsInt()
+  goalId?: number;
+
   @ApiProperty()
   @IsString()
   @MaxLength(200)
