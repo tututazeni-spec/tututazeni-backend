@@ -1890,6 +1890,8 @@ model CareerGoal {
   createdAt    DateTime       @default(now())
   updatedAt    DateTime       @updatedAt
 
+  pdiGoals     PdiGoal[]
+
   @@index([careerPlanId, status])
   @@index([skillId])
 }
@@ -2237,6 +2239,8 @@ model DevelopmentPlanAction {
   // pelo DTO desde sempre mas nunca tinha coluna para gravar; ver
   // development-plans.service.ts#addAction.
   competencyIds Int[]           @default([])
+  // Meta do PDI a que esta acção contribui (o progresso da meta deriva das acções ligadas)
+  goalId        Int?
   xpReward      Int             @default(20)
   seq           Int             @default(0)
   mandatory     Boolean         @default(false)
@@ -2244,6 +2248,7 @@ model DevelopmentPlanAction {
   createdAt     DateTime        @default(now())
   updatedAt     DateTime        @updatedAt
   plan          DevelopmentPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
+  goal          PdiGoal?        @relation(fields: [goalId], references: [id], onDelete: SetNull)
   evidence      PdiEvidence[]
 
   leadershipPlanActions    LeadershipParticipantPlanAction[]
@@ -2251,6 +2256,7 @@ model DevelopmentPlanAction {
 
   @@index([planId])
   @@index([status])
+  @@index([goalId])
 }
 
 enum EvidenceType {
@@ -2313,6 +2319,10 @@ model PdiGoal {
   updatedAt        DateTime        @updatedAt
   plan             DevelopmentPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
   checkpoints      PdiCheckpoint[]
+  actions          DevelopmentPlanAction[]
+  // Meta do módulo de Carreira de que esta meta herda o progresso
+  careerGoalId     Int?
+  careerGoal       CareerGoal?     @relation(fields: [careerGoalId], references: [id], onDelete: SetNull)
 
   @@index([planId])
 }
