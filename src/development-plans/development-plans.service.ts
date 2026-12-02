@@ -107,10 +107,16 @@ export class DevelopmentPlansService {
         },
         manager: { select: { id: true, fullName: true, avatarUrl: true } },
         actions: {
-          include: { evidence: true },
+          include: { evidence: true, goal: { select: { id: true, title: true } } },
           orderBy: { seq: 'asc' },
         },
-        goals: { orderBy: { createdAt: 'asc' } },
+        goals: {
+          orderBy: { createdAt: 'asc' },
+          include: {
+            actions: { select: { id: true, title: true, status: true, progress: true } },
+            careerGoal: { select: { id: true, title: true, progress: true } },
+          },
+        },
         checkpoints: {
           orderBy: { scheduledAt: 'asc' },
           include: { goal: { select: { id: true, title: true } } },
@@ -140,6 +146,10 @@ export class DevelopmentPlansService {
     } else if (!plan) {
       throw new NotFoundException('Plano de desenvolvimento não encontrado');
     }
+
+    // Progresso derivado de outros módulos (curso inscrito, meta de carreira)
+    // sobrepõe-se ao valor gravado — sem escrever na réplica de leitura.
+    if (plan) await this.applyDerivedProgress(plan);
 
     const actions = plan.actions;
     const completed = actions.filter(a => a.status === 'COMPLETED').length;
@@ -551,9 +561,12 @@ export class DevelopmentPlansService {
       );
     }
 
-    return this.prisma.developmentPlanAction.create({
+    await this.assertGoalInPlan(dto.goalId, dto.planId);
+
+    const created = await this.prisma.developmentPlanAction.create({
       data: {
         planId: dto.planId,
+        goalId: dto.goalId,
         title: dto.title,
         description: dto.description,
         type: dto.type,
@@ -571,6 +584,115 @@ export class DevelopmentPlansService {
         progress: 0,
       },
     });
+    await this.syncGoalProgress(created.goalId);
+    return created;
+  }
+
+  /** Progresso efectivo de uma acção: curso → inscrição real; senão o gravado. */
+  private actionProgress(
+    a: { status: string; progress: number; courseId: number | null },
+    enrollments: Map<number, { status: string; progress: number }>,
+  ): number {
+    if (a.status === 'COMPLETED') return 100;
+    const e = a.courseId != null ? enrollments.get(a.courseId) : undefined;
+    if (e) return e.status === 'COMPLETED' ? 100 : e.progress;
+    return a.progress;
+  }
+
+  /** Média das fontes: acções ligadas + meta de carreira. null = sem fontes (progresso manual). */
+  private goalProgressFrom(
+    actionProgresses: number[],
+    careerGoal: { progress: number } | null | undefined,
+  ): number | null {
+    const sources = [...actionProgresses];
+    if (careerGoal) sources.push(careerGoal.progress);
+    if (sources.length === 0) return null;
+    return Math.round(sources.reduce((s, v) => s + v, 0) / sources.length);
+  }
+
+  private async enrollmentMap(userId: number, courseIds: number[]) {
+    const ids = [...new Set(courseIds)];
+    if (ids.length === 0) return new Map<number, { status: string; progress: number }>();
+    const rows = await this.prisma.enrollment.findMany({
+      where: { userId, courseId: { in: ids } },
+      select: { courseId: true, status: true, progress: true },
+    });
+    return new Map(rows.map(r => [r.courseId, { status: r.status, progress: r.progress }]));
+  }
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  private async applyDerivedProgress(plan: any) {
+    const enrollments = await this.enrollmentMap(
+      plan.userId,
+      plan.actions
+        .map((a: { courseId: number | null }) => a.courseId)
+        .filter((c: number | null) => c != null),
+    );
+    for (const a of plan.actions) a.progress = this.actionProgress(a, enrollments);
+    for (const g of plan.goals) {
+      const linked = plan.actions.filter((a: { goalId: number | null }) => a.goalId === g.id);
+      const derived = this.goalProgressFrom(
+        linked.map((a: { progress: number }) => a.progress),
+        g.careerGoal,
+      );
+      if (derived !== null) {
+        g.progress = derived;
+        g.completedAt = derived >= 100 ? (g.completedAt ?? new Date()) : null;
+      }
+      if (g.actions) {
+        g.actions = g.actions.map((x: { id: number }) => {
+          const full = plan.actions.find((a: { id: number }) => a.id === x.id);
+          return full ? { ...x, progress: full.progress } : x;
+        });
+      }
+    }
+  }
+
+  /** A meta indicada tem de existir e pertencer ao mesmo plano. */
+  private async assertGoalInPlan(goalId: number | null | undefined, planId: number) {
+    if (goalId === undefined || goalId === null) return;
+    const goal = await this.prisma.pdiGoal.findUnique({
+      where: { id: goalId },
+      select: { planId: true },
+    });
+    if (!goal || goal.planId !== planId) {
+      throw new BadRequestException('A meta indicada não pertence a este plano');
+    }
+  }
+
+  /**
+   * Progresso da meta = média do progresso das acções ligadas (concluída = 100).
+   * Metas sem acções ligadas mantêm o progresso manual.
+   */
+  private async syncGoalProgress(goalId: number | null | undefined) {
+    if (goalId === undefined || goalId === null) return;
+    const meta = await this.prisma.pdiGoal.findUnique({
+      where: { id: goalId },
+      select: {
+        planId: true,
+        plan: { select: { userId: true } },
+        careerGoal: { select: { progress: true } },
+      },
+    });
+    if (!meta) return;
+    const linked = await this.prisma.developmentPlanAction.findMany({
+      where: { goalId, status: { not: 'CANCELLED' } },
+      select: { status: true, progress: true, courseId: true },
+    });
+    const enrollments = await this.enrollmentMap(
+      meta.plan.userId,
+      linked.map(a => a.courseId).filter((c): c is number => c != null),
+    );
+    const progress = this.goalProgressFrom(
+      linked.map(a => this.actionProgress(a, enrollments)),
+      meta.careerGoal,
+    );
+    if (progress === null) return;
+    await this.prisma.pdiGoal.update({
+      where: { id: goalId },
+      data: { progress, completedAt: progress >= 100 ? new Date() : null },
+    });
+    await this.recalcPlanProgress(meta.planId);
   }
 
   async updateAction(actionId: number, dto: UpdatePlanActionDto, user: CurrentUserData) {
@@ -586,6 +708,8 @@ export class DevelopmentPlansService {
     const ownerId = action.plan.userId;
 
     const wasCompleted = action.status !== 'COMPLETED' && dto.status === 'COMPLETED';
+
+    await this.assertGoalInPlan(dto.goalId, action.planId);
 
     const updated = await this.prisma.developmentPlanAction.update({
       where: { id: actionId },
@@ -623,6 +747,10 @@ export class DevelopmentPlansService {
       await this.recalcPlanProgress(action.planId);
     }
 
+    // Meta antiga e nova (se a acção mudou de meta) recalculam pelas acções ligadas.
+    await this.syncGoalProgress(updated.goalId);
+    if (action.goalId !== updated.goalId) await this.syncGoalProgress(action.goalId);
+
     return updated;
   }
 
@@ -637,6 +765,7 @@ export class DevelopmentPlansService {
       throw new BadRequestException('Acção em progresso não pode ser removida');
     }
     await this.prisma.developmentPlanAction.delete({ where: { id: actionId } });
+    await this.syncGoalProgress(action.goalId);
     return { message: 'Acção removida' };
   }
 
@@ -678,12 +807,25 @@ export class DevelopmentPlansService {
 
   async addGoal(dto: CreatePlanGoalDto, user: CurrentUserData) {
     // A10-5: findOne sem `user` saltava o ownership.
-    await this.findOne(dto.planId, user);
+    const plan = await this.findOne(dto.planId, user);
+    if (dto.careerGoalId !== undefined) {
+      const cg = await this.prisma.careerGoal.findUnique({
+        where: { id: dto.careerGoalId },
+        select: { progress: true, careerPlan: { select: { userId: true } } },
+      });
+      if (!cg || cg.careerPlan.userId !== plan.userId) {
+        throw new BadRequestException(
+          'A meta de carreira indicada não pertence a este colaborador',
+        );
+      }
+    }
     // dueDate chega como 'YYYY-MM-DD' (input date); o Prisma exige um Date.
     const { dueDate, ...rest } = dto;
-    return this.prisma.pdiGoal.create({
+    const created = await this.prisma.pdiGoal.create({
       data: { ...rest, dueDate: dueDate ? new Date(dueDate) : undefined },
     });
+    await this.syncGoalProgress(created.id);
+    return created;
   }
 
   async updateGoalProgress(user: CurrentUserData, dto: UpdatePlanGoalProgressDto) {
