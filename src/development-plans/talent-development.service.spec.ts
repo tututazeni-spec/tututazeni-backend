@@ -63,6 +63,7 @@ const mockPrisma = {
   roleSkillMatrix: { findMany: makeFind() },
   legacyEmployeeSkill: { findMany: makeFind(), count: makeCount() },
   userCompetencies: { findMany: makeFind() },
+  userCompetency: { findMany: makeFind() },
   competency: { findMany: makeFind() },
   mentoring: {
     count: makeCount(),

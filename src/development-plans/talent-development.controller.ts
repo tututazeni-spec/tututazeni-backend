@@ -271,7 +271,7 @@ export class TalentDevelopmentController {
   }
 
   @Get('skill-heatmap')
-  @Roles(...ADMIN_ROLES)
+  @Roles(...MGMT_ROLES)
   @ApiOperation({ summary: 'Heatmap de skills por departamento' })
   skillHeatmap(@Query('departmentId') departmentId?: string) {
     return this.svc.getOrgSkillHeatmap(departmentId ? +departmentId : undefined);
