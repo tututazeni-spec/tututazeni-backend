@@ -871,24 +871,62 @@ export class TalentDevelopmentService {
     };
   }
 
+  // Escala assumida para competências (UserCompetency não guarda nível máximo).
+  private static readonly COMPETENCY_MAX_LEVEL = 5;
+
+  /**
+   * Necessidades de formação = lacunas de skills (legacyEmployeeSkill) +
+   * lacunas de competências (userCompetency, a mesma fonte de /competencies/gaps).
+   * Cada item traz `kind` ('SKILL' | 'COMPETENCY') e `maxLevel` (escala do item).
+   */
   async getTrainingNeeds(filters: SkillGapFilterDto = {}) {
     const where: Prisma.LegacyEmployeeSkillWhereInput = {};
     if (filters.departmentId) where.user = { departmentId: filters.departmentId };
     if (filters.skillType) where.skill = { type: filters.skillType };
 
-    const records = await this.prisma.read.legacyEmployeeSkill.findMany({
-      where,
-      include: {
-        skill: { include: { category: true } },
-        user: {
-          select: { id: true, fullName: true, department: { select: { id: true, name: true } } },
+    // skillType só se aplica a skills — com esse filtro não há competências.
+    const competencyWhere: Prisma.UserCompetencyWhereInput | null = filters.skillType
+      ? null
+      : {
+          targetLevel: { not: null },
+          user: {
+            active: true,
+            ...(filters.departmentId ? { departmentId: filters.departmentId } : {}),
+          },
+        };
+
+    const [records, competencyRows] = await Promise.all([
+      this.prisma.read.legacyEmployeeSkill.findMany({
+        where,
+        include: {
+          skill: { include: { category: true } },
+          user: {
+            select: { id: true, fullName: true, department: { select: { id: true, name: true } } },
+          },
         },
-      },
-    });
+      }),
+      competencyWhere
+        ? this.prisma.read.userCompetency.findMany({
+            where: competencyWhere,
+            include: {
+              competency: { select: { id: true, name: true, category: true } },
+              user: {
+                select: {
+                  id: true,
+                  fullName: true,
+                  department: { select: { id: true, name: true } },
+                },
+              },
+            },
+          })
+        : Promise.resolve([]),
+    ]);
 
     interface TrainingNeed {
       skill: { id: number; name: string; type: string };
+      kind: 'SKILL' | 'COMPETENCY';
       category: string | null;
+      maxLevel: number;
       users: {
         id: number;
         fullName: string;
@@ -900,61 +938,102 @@ export class TalentDevelopmentService {
       totalGap: number;
       count: number;
     }
-    const bySkill: Record<number, TrainingNeed> = {};
-    for (const es of records) {
-      const id = es.skillId;
-      const gap = (es.targetLevel ?? es.skill.maxLevel) - es.currentLevel;
-      if (gap <= 0) continue;
+    const byKey: Record<string, TrainingNeed> = {};
+    const add = (
+      key: string,
+      init: () => Omit<TrainingNeed, 'users' | 'totalGap' | 'count'>,
+      user: TrainingNeed['users'][number],
+    ) => {
+      if (!byKey[key]) byKey[key] = { ...init(), users: [], totalGap: 0, count: 0 };
+      byKey[key].users.push(user);
+      byKey[key].totalGap += user.gap;
+      byKey[key].count++;
+    };
 
-      if (!bySkill[id]) {
-        bySkill[id] = {
+    for (const es of records) {
+      const target = es.targetLevel ?? es.skill.maxLevel;
+      const gap = target - es.currentLevel;
+      if (gap <= 0) continue;
+      add(
+        `S${es.skillId}`,
+        () => ({
           skill: { id: es.skill.id, name: es.skill.name, type: es.skill.type },
+          kind: 'SKILL',
           category: es.skill.category?.name ?? null,
-          users: [],
-          totalGap: 0,
-          count: 0,
-        };
-      }
-      bySkill[id].users.push({
-        id: es.user.id,
-        fullName: es.user.fullName,
-        department: es.user.department,
-        currentLevel: es.currentLevel,
-        targetLevel: es.targetLevel ?? es.skill.maxLevel,
-        gap,
-      });
-      bySkill[id].totalGap += gap;
-      bySkill[id].count++;
+          maxLevel: es.skill.maxLevel,
+        }),
+        {
+          id: es.user.id,
+          fullName: es.user.fullName,
+          department: es.user.department,
+          currentLevel: es.currentLevel,
+          targetLevel: target,
+          gap,
+        },
+      );
     }
 
-    return Object.values(bySkill)
+    for (const uc of competencyRows) {
+      const target = uc.targetLevel ?? 0;
+      const gap = target - uc.currentLevel;
+      if (gap <= 0) continue;
+      add(
+        `C${uc.competencyId}`,
+        () => ({
+          skill: { id: uc.competency.id, name: uc.competency.name, type: 'COMPETENCY' },
+          kind: 'COMPETENCY',
+          category: String(uc.competency.category),
+          maxLevel: TalentDevelopmentService.COMPETENCY_MAX_LEVEL,
+        }),
+        {
+          id: uc.user.id,
+          fullName: uc.user.fullName,
+          department: uc.user.department,
+          currentLevel: uc.currentLevel,
+          targetLevel: target,
+          gap,
+        },
+      );
+    }
+
+    return Object.values(byKey)
       .map(s => ({ ...s, avgGap: +(s.totalGap / s.count).toFixed(1) }))
       .sort((a, b) => b.avgGap - a.avgGap);
   }
 
+  /** Mapa de calor: nível médio por habilidade/competência e departamento. */
   async getOrgSkillHeatmap(departmentId?: number) {
     const where: Prisma.LegacyEmployeeSkillWhereInput = {};
     if (departmentId) where.user = { departmentId };
 
-    const data = await this.prisma.read.legacyEmployeeSkill.findMany({
-      where,
-      include: {
-        skill: { select: { id: true, name: true, type: true } },
-        user: {
-          select: { id: true, fullName: true, department: { select: { id: true, name: true } } },
+    const [data, competencyRows] = await Promise.all([
+      this.prisma.read.legacyEmployeeSkill.findMany({
+        where,
+        include: {
+          skill: { select: { id: true, name: true, type: true } },
+          user: {
+            select: { id: true, fullName: true, department: { select: { id: true, name: true } } },
+          },
         },
-      },
-    });
+      }),
+      this.prisma.read.userCompetency.findMany({
+        where: { user: { active: true, ...(departmentId ? { departmentId } : {}) } },
+        include: {
+          competency: { select: { id: true, name: true } },
+          user: { select: { id: true, department: { select: { id: true, name: true } } } },
+        },
+      }),
+    ]);
 
-    // Aggregate: skill → department → avg level
+    // Aggregate: nome → departamento → níveis
     const heatmap: Record<string, Record<string, number[]>> = {};
-    for (const es of data) {
-      const dept = es.user.department?.name ?? 'N/A';
-      const skill = es.skill.name;
-      if (!heatmap[skill]) heatmap[skill] = {};
-      if (!heatmap[skill][dept]) heatmap[skill][dept] = [];
-      heatmap[skill][dept].push(es.currentLevel);
-    }
+    const push = (name: string, dept: string, level: number) => {
+      heatmap[name] ??= {};
+      (heatmap[name][dept] ??= []).push(level);
+    };
+    for (const es of data) push(es.skill.name, es.user.department?.name ?? 'N/A', es.currentLevel);
+    for (const uc of competencyRows)
+      push(uc.competency.name, uc.user.department?.name ?? 'N/A', uc.currentLevel);
 
     return Object.entries(heatmap).map(([skill, depts]) => ({
       skill,
