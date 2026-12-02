@@ -27,6 +27,7 @@ export enum TalentTier {
 }
 
 export enum MentoringStatus {
+  DRAFT = 'DRAFT',
   ACTIVE = 'ACTIVE',
   COMPLETED = 'COMPLETED',
   PAUSED = 'PAUSED',
@@ -166,6 +167,16 @@ export class TalentDevelopmentCreateMentoringDto {
   @ApiProperty() @IsInt() menteeId!: number;
   @ApiPropertyOptional() @IsOptional() @IsString() objective?: string;
   @ApiPropertyOptional() @IsOptional() @IsInt() @Min(1) @Max(24) durationMonths?: number;
+  @ApiPropertyOptional() @IsOptional() @IsInt() @Min(1) @Max(100) totalSessions?: number;
+  @ApiPropertyOptional() @IsOptional() @IsBoolean() reverseMentoring?: boolean;
+}
+
+export class UpdateMentoringDto {
+  @ApiPropertyOptional() @IsOptional() @IsInt() mentorId?: number;
+  @ApiPropertyOptional() @IsOptional() @IsInt() menteeId?: number;
+  @ApiPropertyOptional() @IsOptional() @IsString() objective?: string;
+  @ApiPropertyOptional() @IsOptional() @IsInt() @Min(1) @Max(24) durationMonths?: number;
+  @ApiPropertyOptional() @IsOptional() @IsInt() @Min(1) @Max(100) totalSessions?: number;
   @ApiPropertyOptional() @IsOptional() @IsBoolean() reverseMentoring?: boolean;
 }
 

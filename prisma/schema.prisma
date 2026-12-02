@@ -5031,6 +5031,7 @@ model Mentoring {
   objective        String?
   durationMonths   Int?
   reverseMentoring Boolean            @default(false)
+  totalSessions    Int?
   status           String             @default("ACTIVE")
   startedAt        DateTime           @default(now())
   completedAt      DateTime?
@@ -5053,6 +5054,13 @@ model MentoringSession {
   actionItems     String?
   rating          Int?
   createdAt       DateTime  @default(now())
+  // Slot numerado (1..totalSessions) criado ao publicar a mentoria.
+  // status: PENDING | AWAITING_APPROVAL (mentorado marcou feita) | DONE
+  // (assinada pelo mentor ou aprovada por ele). Sessões antigas ficam DONE.
+  number          Int?
+  status          String    @default("DONE")
+  completedAt     DateTime?
+  markedById      Int?
   mentoring       Mentoring @relation(fields: [mentoringId], references: [id], onDelete: Cascade)
 
   @@index([mentoringId])
