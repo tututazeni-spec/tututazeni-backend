@@ -1024,6 +1024,7 @@ export class DepartmentsService {
             id: true,
             fullName: true,
             email: true,
+            avatarUrl: true,
             position: { select: { name: true } },
           },
         },
