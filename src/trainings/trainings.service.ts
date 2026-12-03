@@ -216,7 +216,14 @@ export class TrainingService {
             position: { select: { name: true } },
           },
         },
-        externalInstructor: { select: { id: true, name: true, entity: true } },
+        externalInstructor: {
+          select: {
+            id: true,
+            name: true,
+            entity: true,
+            user: { select: { avatarUrl: true } },
+          },
+        },
         createdBy: { select: { id: true, fullName: true } },
         coInstructors: {
           include: { user: { select: { id: true, fullName: true, avatarUrl: true } } },
