@@ -1036,6 +1036,16 @@ export class CreateTrainingInstructorDto {
   @IsAllowedFileUrl(undefined, { inline: FILE_POLICIES.ATTACHMENT })
   documentUrl?: string;
 
+  @ApiPropertyOptional({
+    description: 'Fotografia do formador (data URL base64 png/jpeg/webp, máx. 1 MB)',
+    nullable: true,
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(maxDataUrlChars(FILE_POLICIES.TRAINER_PHOTO))
+  @IsBase64ImageDataUrl(undefined, FILE_POLICIES.TRAINER_PHOTO)
+  photoUrl?: string | null;
+
   @ApiPropertyOptional({ enum: TrainingInstructorStatus, default: TrainingInstructorStatus.ACTIVE })
   @IsOptional()
   @IsEnum(TrainingInstructorStatus)
