@@ -4,6 +4,7 @@ import {
   NotFoundException,
   ConflictException,
   BadRequestException,
+  ForbiddenException,
   Logger,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
@@ -356,6 +357,7 @@ export class DepartmentsService {
             id: true,
             fullName: true,
             email: true,
+            avatarUrl: true,
             active: true,
             position: { select: { name: true } },
           },
@@ -612,7 +614,9 @@ export class DepartmentsService {
   }
 
   // Soft deactivate — preserva histórico
-  async deactivate(id: number, performedById: number) {
+  // Desactivar exige aprovação de dois administradores: o primeiro pedido fica
+  // pendente (deactivationRequestedById); só um ADMIN diferente o aprova.
+  async deactivate(id: number, performedById: number, isAdmin: boolean) {
     const d = await this.findOne(id);
     const activeUsers = d._count.users;
     if (activeUsers > 0) {
@@ -620,16 +624,68 @@ export class DepartmentsService {
         `Departamento tem ${activeUsers} colaboradores activos. Transfira-os primeiro.`,
       );
     }
+    if (d.deactivationRequestedById == null) {
+      const pending = await this.prisma.department.update({
+        where: { id },
+        data: {
+          deactivationRequestedById: performedById,
+          deactivationRequestedAt: new Date(),
+        },
+      });
+      await this.audit.log({
+        action: 'DEACTIVATE_REQUESTED',
+        entity: 'Department',
+        entityId: id,
+        userId: performedById,
+        metadata: {},
+      });
+      return { ...pending, pendingApproval: true };
+    }
+    if (d.deactivationRequestedById === performedById) {
+      throw new BadRequestException(
+        'Já pediu a desactivação deste departamento. Aguarda a aprovação de outro administrador.',
+      );
+    }
+    if (!isAdmin) {
+      throw new ForbiddenException(
+        'Só um administrador pode aprovar a desactivação de um departamento.',
+      );
+    }
     const updated = await this.prisma.department.update({
       where: { id },
-      data: { active: false, status: 'INACTIVE' },
+      data: {
+        active: false,
+        status: 'INACTIVE',
+        deactivationRequestedById: null,
+        deactivationRequestedAt: null,
+      },
     });
     await this.audit.log({
       action: 'DEACTIVATE',
       entity: 'Department',
       entityId: id,
       userId: performedById,
-      metadata: {},
+      metadata: { requestedById: d.deactivationRequestedById },
+    });
+    return { ...updated, pendingApproval: false };
+  }
+
+  // Cancela/rejeita o pedido de desactivação pendente.
+  async cancelDeactivation(id: number, performedById: number) {
+    const d = await this.findOne(id);
+    if (d.deactivationRequestedById == null) {
+      throw new BadRequestException('Não há pedido de desactivação pendente.');
+    }
+    const updated = await this.prisma.department.update({
+      where: { id },
+      data: { deactivationRequestedById: null, deactivationRequestedAt: null },
+    });
+    await this.audit.log({
+      action: 'DEACTIVATE_CANCELLED',
+      entity: 'Department',
+      entityId: id,
+      userId: performedById,
+      metadata: { requestedById: d.deactivationRequestedById },
     });
     return updated;
   }

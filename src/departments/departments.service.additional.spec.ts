@@ -1,5 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { NotFoundException, ConflictException, BadRequestException } from '@nestjs/common';
+import { NotFoundException, ConflictException, BadRequestException, ForbiddenException } from '@nestjs/common';
 import { DepartmentsService } from './departments.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../common/services/audit.service';
@@ -145,15 +145,58 @@ describe('DepartmentsService — additional coverage', () => {
   // ─── deactivate ───────────────────────────────────────────────────────────
 
   describe('deactivate', () => {
-    it('deve desactivar departamento sem colaboradores', async () => {
+    it('primeiro pedido fica pendente de aprovação de outro administrador', async () => {
       mockPrisma.department.findUnique.mockResolvedValue({
         ...baseDept,
+        deactivationRequestedById: null,
+        _count: { users: 0, children: 0 },
+      });
+      mockPrisma.department.update.mockResolvedValue({ ...baseDept });
+
+      const result = await service.deactivate(1, 1, true);
+      expect(result.pendingApproval).toBe(true);
+      expect(mockPrisma.department.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ deactivationRequestedById: 1 }),
+        }),
+      );
+    });
+
+    it('o mesmo utilizador não pode aprovar o seu próprio pedido', async () => {
+      mockPrisma.department.findUnique.mockResolvedValue({
+        ...baseDept,
+        deactivationRequestedById: 1,
+        _count: { users: 0, children: 0 },
+      });
+
+      await expect(service.deactivate(1, 1, true)).rejects.toThrow(BadRequestException);
+    });
+
+    it('outro administrador aprova e desactiva', async () => {
+      mockPrisma.department.findUnique.mockResolvedValue({
+        ...baseDept,
+        deactivationRequestedById: 1,
         _count: { users: 0, children: 0 },
       });
       mockPrisma.department.update.mockResolvedValue({ ...baseDept, active: false });
 
-      const result = await service.deactivate(1, 1);
-      expect(result).toBeDefined();
+      const result = await service.deactivate(1, 2, true);
+      expect(result.pendingApproval).toBe(false);
+      expect(mockPrisma.department.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ active: false, status: 'INACTIVE' }),
+        }),
+      );
+    });
+
+    it('quem não é administrador não pode aprovar', async () => {
+      mockPrisma.department.findUnique.mockResolvedValue({
+        ...baseDept,
+        deactivationRequestedById: 1,
+        _count: { users: 0, children: 0 },
+      });
+
+      await expect(service.deactivate(1, 2, false)).rejects.toThrow(ForbiddenException);
     });
 
     it('deve lançar BadRequestException se tem colaboradores activos', async () => {
@@ -162,7 +205,7 @@ describe('DepartmentsService — additional coverage', () => {
         _count: { users: 5, children: 0 },
       });
 
-      await expect(service.deactivate(1, 1)).rejects.toThrow(BadRequestException);
+      await expect(service.deactivate(1, 1, true)).rejects.toThrow(BadRequestException);
     });
   });
 

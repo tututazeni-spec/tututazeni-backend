@@ -236,7 +236,15 @@ export class DepartmentsController {
   @ApiOperation({ summary: 'Desactivar departamento (soft — preserva histórico)' })
   @HttpCode(HttpStatus.OK)
   deactivate(@Param('id', ParseIntPipe) id: number, @CurrentUser() user: CurrentUserData) {
-    return this.svc.deactivate(id, user.id);
+    return this.svc.deactivate(id, user.id, user.role?.name === Role.ADMIN);
+  }
+
+  @Patch(':id/deactivate/cancel')
+  @Roles(Role.ADMIN, Role.RH)
+  @ApiOperation({ summary: 'Cancelar/rejeitar o pedido de desactivação pendente' })
+  @HttpCode(HttpStatus.OK)
+  cancelDeactivation(@Param('id', ParseIntPipe) id: number, @CurrentUser() user: CurrentUserData) {
+    return this.svc.cancelDeactivation(id, user.id);
   }
 
   @Patch(':id/activate')
