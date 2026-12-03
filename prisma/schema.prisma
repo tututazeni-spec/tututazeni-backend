@@ -1352,6 +1352,8 @@ model Department {
   status                   DepartmentStatus        @default(ACTIVE)
   closedAt                 DateTime?
   closureReason            String?
+  deactivationRequestedById Int?
+  deactivationRequestedAt  DateTime?
   color                    String?
   icon                     String?
   costCenter               String?
