@@ -208,6 +208,8 @@ export class CoursesService {
         skip,
         take,
         include: COURSE_BASE_INCLUDE,
+        // A imagem original pesa até ~2 MB: só o detalhe (findOne) a devolve.
+        omit: { thumbnailOriginalUrl: true },
         orderBy: { createdAt: 'desc' },
       }),
       this.prisma.read.course.count({ where }),
@@ -492,6 +494,7 @@ export class CoursesService {
         knowledgeArea: original.knowledgeArea,
         tags: original.tags,
         thumbnailUrl: original.thumbnailUrl,
+        thumbnailOriginalUrl: original.thumbnailOriginalUrl,
         introVideoUrl: original.introVideoUrl,
         workloadHours: original.workloadHours,
         estimatedDurationDays: original.estimatedDurationDays,

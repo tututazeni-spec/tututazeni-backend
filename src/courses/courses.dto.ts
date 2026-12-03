@@ -34,6 +34,7 @@ import {
 } from '@prisma/client';
 import { BaseFilterDto } from '../common/dtos/pagination.dto';
 import { IsAllowedFileUrl } from '../common/validators/is-allowed-file-url.validator';
+import { FILE_POLICIES } from '../common/files/file-policies';
 import { IsOptionalImageRef } from '../common/validators/optional-image-ref.decorator';
 import { IsWebLink } from '../common/validators/is-web-link.decorator';
 import { IsWebLinkOrInlineFile } from '../common/validators/is-web-link-or-inline-file.decorator';
@@ -106,6 +107,14 @@ export class CreateCourseDto {
   @IsString()
   @IsOptionalImageRef()
   thumbnailUrl?: string;
+
+  // Imagem original (inteira, sem recorte) — permite reajustar o enquadramento
+  // do cartão sem voltar a carregar o ficheiro. Só o detalhe a devolve.
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @IsOptionalImageRef(FILE_POLICIES.IMAGE)
+  thumbnailOriginalUrl?: string;
 
   @ApiPropertyOptional()
   @IsOptional()
@@ -281,6 +290,14 @@ export class CreateCourseModuleDto {
   @IsString()
   @IsOptionalImageRef()
   thumbnailUrl?: string;
+
+  // Imagem original (inteira, sem recorte) — permite reajustar o enquadramento
+  // do cartão sem voltar a carregar o ficheiro. Só o detalhe a devolve.
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @IsOptionalImageRef(FILE_POLICIES.IMAGE)
+  thumbnailOriginalUrl?: string;
 
   @ApiPropertyOptional()
   @IsOptional()

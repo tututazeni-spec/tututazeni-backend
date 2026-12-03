@@ -2437,6 +2437,7 @@ model Course {
   knowledgeArea           String?
   tags                    String[]
   thumbnailUrl            String?
+  thumbnailOriginalUrl    String?                 @db.Text // Imagem original (inteira) para reajustar o recorte
   introVideoUrl           String?
   workloadHours           Int?
   estimatedDurationDays   Int?
@@ -5032,8 +5033,8 @@ model Mentoring {
   menteeId         Int
   objective        String?
   durationMonths   Int?
-  reverseMentoring Boolean            @default(false)
   totalSessions    Int?
+  reverseMentoring Boolean            @default(false)
   status           String             @default("ACTIVE")
   startedAt        DateTime           @default(now())
   completedAt      DateTime?
@@ -5055,7 +5056,6 @@ model MentoringSession {
   summary         String
   actionItems     String?
   rating          Int?
-  createdAt       DateTime  @default(now())
   // Slot numerado (1..totalSessions) criado ao publicar a mentoria.
   // status: PENDING | AWAITING_APPROVAL (mentorado marcou feita) | DONE
   // (assinada pelo mentor ou aprovada por ele). Sessões antigas ficam DONE.
@@ -5063,6 +5063,7 @@ model MentoringSession {
   status          String    @default("DONE")
   completedAt     DateTime?
   markedById      Int?
+  createdAt       DateTime  @default(now())
   mentoring       Mentoring @relation(fields: [mentoringId], references: [id], onDelete: Cascade)
 
   @@index([mentoringId])
@@ -5987,8 +5988,8 @@ model TrainingInstructorProfile {
   availability           String?
   hourlyCost             Float?
   documentUrl            String?
-  status                 TrainingInstructorStatus @default(ACTIVE)
   photoUrl               String?                  @db.Text
+  status                 TrainingInstructorStatus @default(ACTIVE)
   notes                  String?
   createdAt              DateTime                 @default(now())
   updatedAt              DateTime                 @updatedAt
