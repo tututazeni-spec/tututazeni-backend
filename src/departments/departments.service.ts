@@ -30,6 +30,7 @@ import {
 import { calculatePagination, buildPaginatedResponse } from '../common/helpers/pagination.helper';
 import { csvCell } from '../common/utils/csv-safe.util';
 import { relatedHeadIds } from './manager-eligibility';
+import { avatarRef } from '../users/avatar-ref';
 
 // ─── DEPARTMENTS ──────────────────────────────────────────────────────────────
 
@@ -223,7 +224,7 @@ export class DepartmentsService {
       this.prisma.read.department.findMany({
         where: { active: true },
         include: {
-          head: { select: { id: true, fullName: true, email: true } },
+          head: { select: { id: true, fullName: true, email: true, avatarUrl: true } },
           unit: { select: { id: true, name: true } },
           _count: { select: { users: true, children: true } },
         },
@@ -254,6 +255,10 @@ export class DepartmentsService {
         .filter(d => d.parentId === parentId)
         .map(d => ({
           ...d,
+          // Foto do responsável como referência leve (nunca o data-URL inteiro).
+          head: d.head
+            ? { ...d.head, avatarUrl: avatarRef(d.head.id, d.head.avatarUrl) }
+            : null,
           level,
           positionsCount: positionsByDept.get(d.id) ?? 0,
           children: buildTree(d.id, level + 1),
