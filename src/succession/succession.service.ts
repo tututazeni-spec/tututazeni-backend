@@ -1222,10 +1222,10 @@ export class SuccessionService {
 
   private buildAlert(cp: AlertInput): string | null {
     if (cp._count?.successionPlans === 0 || cp.successionPlans?.length === 0) {
-      return '🚨 Cargo crítico sem sucessores';
+      return 'Cargo crítico sem sucessores';
     }
-    if (cp.exitRisk === 'CRITICAL') return '🔴 Risco de saída crítico';
-    if (cp.exitRisk === 'HIGH') return '🟠 Risco de saída alto';
+    if (cp.exitRisk === 'CRITICAL') return 'Risco de saída crítico';
+    if (cp.exitRisk === 'HIGH') return 'Risco de saída alto';
     const days = this.daysUntil(cp.expectedExitDate);
     if (days !== null && days <= 90) return `Saída prevista em ${days} dias`;
     return null;

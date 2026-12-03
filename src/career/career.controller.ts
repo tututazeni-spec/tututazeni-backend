@@ -21,6 +21,7 @@ import {
   CreateCareerPathDto,
   UpdateCareerPathDto,
   AddCareerPathStepDto,
+  SyncCareerPathStepsDto,
   CreateCareerPlanDto,
   UpdateCareerPlanDto,
   AddCareerGoalDto,
@@ -203,6 +204,13 @@ export class CareerController {
     return this.svc.addCareerPathStep(id, dto);
   }
 
+  @Put('paths/:id/steps')
+  @Roles(Role.ADMIN, Role.RH)
+  @ApiOperation({ summary: 'Substituir os passos da trilha (editar cargos/níveis)' })
+  syncSteps(@Param('id', ParseIntPipe) id: number, @Body() dto: SyncCareerPathStepsDto) {
+    return this.svc.syncCareerPathSteps(id, dto);
+  }
+
   @Delete('paths/steps/:stepId')
   @Roles(Role.ADMIN, Role.RH)
   @ApiOperation({ summary: 'Remover passo da trilha' })
@@ -323,8 +331,9 @@ export class CareerController {
   updateAppStatus(
     @Param('appId', ParseIntPipe) appId: number,
     @Body() dto: UpdateApplicationStatusDto,
+    @CurrentUser() user: CurrentUserData,
   ) {
-    return this.svc.updateApplicationStatus(appId, dto);
+    return this.svc.updateApplicationStatus(appId, dto, user);
   }
 
   // ── Histórico ─────────────────────────────────────────────────────────────

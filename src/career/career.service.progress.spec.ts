@@ -5,7 +5,12 @@
 // requestPromotion, updateCareerInterests, getTalentHeatmap
 
 import { Test, TestingModule } from '@nestjs/testing';
-import { NotFoundException, BadRequestException, ConflictException } from '@nestjs/common';
+import {
+  NotFoundException,
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+} from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { CareerService } from './career.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -377,7 +382,9 @@ describe('CareerService (progress)', () => {
       });
       mockPrisma.internalApplication.update.mockResolvedValue({ id: 1, status: 'ACCEPTED' });
 
-      const result = await service.updateApplicationStatus(1, { status: 'ACCEPTED' as any });
+      const result = await service.updateApplicationStatus(1, { status: 'ACCEPTED' as any }, {
+        id: 99,
+      } as any);
       expect(result).toBeDefined();
       expect(mockPrisma.internalApplication.update).toHaveBeenCalledWith(
         expect.objectContaining({ data: expect.objectContaining({ status: 'ACCEPTED' }) }),
@@ -392,10 +399,11 @@ describe('CareerService (progress)', () => {
       });
       mockPrisma.internalApplication.update.mockResolvedValue({ id: 1, status: 'REJECTED' });
 
-      await service.updateApplicationStatus(1, {
-        status: 'REJECTED' as any,
-        feedback: 'Perfil não adequado',
-      });
+      await service.updateApplicationStatus(
+        1,
+        { status: 'REJECTED' as any, feedback: 'Perfil não adequado' },
+        { id: 99 } as any,
+      );
       expect(mockPrisma.notificationLog.create).toHaveBeenCalledWith(
         expect.objectContaining({
           data: expect.objectContaining({ userId: 5, type: 'APPLICATION_STATUS_UPDATED' }),
@@ -406,8 +414,20 @@ describe('CareerService (progress)', () => {
     it('deve lançar NotFoundException se candidatura não encontrada', async () => {
       mockPrisma.internalApplication.findUnique.mockResolvedValue(null);
       await expect(
-        service.updateApplicationStatus(99, { status: 'ACCEPTED' as any }),
+        service.updateApplicationStatus(99, { status: 'ACCEPTED' as any }, { id: 99 } as any),
       ).rejects.toThrow(NotFoundException);
+    });
+
+    it('não deixa o candidato avaliar a própria candidatura', async () => {
+      mockPrisma.internalApplication.findUnique.mockResolvedValue({
+        id: 1,
+        user: { id: 5 },
+        vacancy: { title: 'Dev Senior' },
+      });
+      await expect(
+        service.updateApplicationStatus(1, { status: 'ACCEPTED' as any }, { id: 5 } as any),
+      ).rejects.toThrow(ForbiddenException);
+      expect(mockPrisma.internalApplication.update).not.toHaveBeenCalled();
     });
   });
 

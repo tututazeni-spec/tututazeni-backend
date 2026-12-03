@@ -204,8 +204,8 @@ describe('CareerController', () => {
 
   it('updateAppStatus → updateApplicationStatus(appId, dto)', async () => {
     const dto = {} as any;
-    await controller.updateAppStatus(5, dto);
-    expect(mockSvc.updateApplicationStatus).toHaveBeenCalledWith(5, dto);
+    await controller.updateAppStatus(5, dto, mockUser as any);
+    expect(mockSvc.updateApplicationStatus).toHaveBeenCalledWith(5, dto, mockUser);
   });
 
   it('analytics → getCareerAnalytics(filters)', async () => {

@@ -155,7 +155,13 @@
   },
   "overrides": {
     "multer": "2.5.0",
-    "effect": "3.22.5"
+    "effect": "3.22.5",
+    "node-gyp": {
+      "tar": "8.0.4"
+    },
+    "sqlite3": {
+      "tar": "8.0.4"
+    }
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3.3.6",
