@@ -221,6 +221,7 @@ export class TrainingService {
             id: true,
             name: true,
             entity: true,
+            photoUrl: true,
             user: { select: { avatarUrl: true } },
           },
         },
