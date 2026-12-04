@@ -256,9 +256,7 @@ export class DepartmentsService {
         .map(d => ({
           ...d,
           // Foto do responsável como referência leve (nunca o data-URL inteiro).
-          head: d.head
-            ? { ...d.head, avatarUrl: avatarRef(d.head.id, d.head.avatarUrl) }
-            : null,
+          head: d.head ? { ...d.head, avatarUrl: avatarRef(d.head.id, d.head.avatarUrl) } : null,
           level,
           positionsCount: positionsByDept.get(d.id) ?? 0,
           children: buildTree(d.id, level + 1),
