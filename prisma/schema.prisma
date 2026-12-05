@@ -2327,6 +2327,7 @@ model PdiGoal {
   careerGoal       CareerGoal?     @relation(fields: [careerGoalId], references: [id], onDelete: SetNull)
 
   @@index([planId])
+  @@index([careerGoalId])
 }
 
 enum CheckinType {
