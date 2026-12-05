@@ -5,6 +5,7 @@ import {
   NotFoundException,
   BadRequestException,
   ConflictException,
+  ForbiddenException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { Prisma, ReviewStatus } from '@prisma/client';
@@ -21,6 +22,7 @@ import {
   TalentFilterDto,
   SkillGapFilterDto,
   TalentDevelopmentCreateMentoringDto,
+  UpdateMentoringDto,
   CreateMentoringSessionDto,
   MentoringFilterDto,
   CareerSimulationDto,
@@ -871,24 +873,62 @@ export class TalentDevelopmentService {
     };
   }
 
+  // Escala assumida para competências (UserCompetency não guarda nível máximo).
+  private static readonly COMPETENCY_MAX_LEVEL = 5;
+
+  /**
+   * Necessidades de formação = lacunas de skills (legacyEmployeeSkill) +
+   * lacunas de competências (userCompetency, a mesma fonte de /competencies/gaps).
+   * Cada item traz `kind` ('SKILL' | 'COMPETENCY') e `maxLevel` (escala do item).
+   */
   async getTrainingNeeds(filters: SkillGapFilterDto = {}) {
     const where: Prisma.LegacyEmployeeSkillWhereInput = {};
     if (filters.departmentId) where.user = { departmentId: filters.departmentId };
     if (filters.skillType) where.skill = { type: filters.skillType };
 
-    const records = await this.prisma.read.legacyEmployeeSkill.findMany({
-      where,
-      include: {
-        skill: { include: { category: true } },
-        user: {
-          select: { id: true, fullName: true, department: { select: { id: true, name: true } } },
+    // skillType só se aplica a skills — com esse filtro não há competências.
+    const competencyWhere: Prisma.UserCompetencyWhereInput | null = filters.skillType
+      ? null
+      : {
+          targetLevel: { not: null },
+          user: {
+            active: true,
+            ...(filters.departmentId ? { departmentId: filters.departmentId } : {}),
+          },
+        };
+
+    const [records, competencyRows] = await Promise.all([
+      this.prisma.read.legacyEmployeeSkill.findMany({
+        where,
+        include: {
+          skill: { include: { category: true } },
+          user: {
+            select: { id: true, fullName: true, department: { select: { id: true, name: true } } },
+          },
         },
-      },
-    });
+      }),
+      competencyWhere
+        ? this.prisma.read.userCompetency.findMany({
+            where: competencyWhere,
+            include: {
+              competency: { select: { id: true, name: true, category: true } },
+              user: {
+                select: {
+                  id: true,
+                  fullName: true,
+                  department: { select: { id: true, name: true } },
+                },
+              },
+            },
+          })
+        : Promise.resolve([]),
+    ]);
 
     interface TrainingNeed {
       skill: { id: number; name: string; type: string };
+      kind: 'SKILL' | 'COMPETENCY';
       category: string | null;
+      maxLevel: number;
       users: {
         id: number;
         fullName: string;
@@ -900,61 +940,102 @@ export class TalentDevelopmentService {
       totalGap: number;
       count: number;
     }
-    const bySkill: Record<number, TrainingNeed> = {};
-    for (const es of records) {
-      const id = es.skillId;
-      const gap = (es.targetLevel ?? es.skill.maxLevel) - es.currentLevel;
-      if (gap <= 0) continue;
+    const byKey: Record<string, TrainingNeed> = {};
+    const add = (
+      key: string,
+      init: () => Omit<TrainingNeed, 'users' | 'totalGap' | 'count'>,
+      user: TrainingNeed['users'][number],
+    ) => {
+      if (!byKey[key]) byKey[key] = { ...init(), users: [], totalGap: 0, count: 0 };
+      byKey[key].users.push(user);
+      byKey[key].totalGap += user.gap;
+      byKey[key].count++;
+    };
 
-      if (!bySkill[id]) {
-        bySkill[id] = {
+    for (const es of records) {
+      const target = es.targetLevel ?? es.skill.maxLevel;
+      const gap = target - es.currentLevel;
+      if (gap <= 0) continue;
+      add(
+        `S${es.skillId}`,
+        () => ({
           skill: { id: es.skill.id, name: es.skill.name, type: es.skill.type },
+          kind: 'SKILL',
           category: es.skill.category?.name ?? null,
-          users: [],
-          totalGap: 0,
-          count: 0,
-        };
-      }
-      bySkill[id].users.push({
-        id: es.user.id,
-        fullName: es.user.fullName,
-        department: es.user.department,
-        currentLevel: es.currentLevel,
-        targetLevel: es.targetLevel ?? es.skill.maxLevel,
-        gap,
-      });
-      bySkill[id].totalGap += gap;
-      bySkill[id].count++;
+          maxLevel: es.skill.maxLevel,
+        }),
+        {
+          id: es.user.id,
+          fullName: es.user.fullName,
+          department: es.user.department,
+          currentLevel: es.currentLevel,
+          targetLevel: target,
+          gap,
+        },
+      );
     }
 
-    return Object.values(bySkill)
+    for (const uc of competencyRows) {
+      const target = uc.targetLevel ?? 0;
+      const gap = target - uc.currentLevel;
+      if (gap <= 0) continue;
+      add(
+        `C${uc.competencyId}`,
+        () => ({
+          skill: { id: uc.competency.id, name: uc.competency.name, type: 'COMPETENCY' },
+          kind: 'COMPETENCY',
+          category: String(uc.competency.category),
+          maxLevel: TalentDevelopmentService.COMPETENCY_MAX_LEVEL,
+        }),
+        {
+          id: uc.user.id,
+          fullName: uc.user.fullName,
+          department: uc.user.department,
+          currentLevel: uc.currentLevel,
+          targetLevel: target,
+          gap,
+        },
+      );
+    }
+
+    return Object.values(byKey)
       .map(s => ({ ...s, avgGap: +(s.totalGap / s.count).toFixed(1) }))
       .sort((a, b) => b.avgGap - a.avgGap);
   }
 
+  /** Mapa de calor: nível médio por habilidade/competência e departamento. */
   async getOrgSkillHeatmap(departmentId?: number) {
     const where: Prisma.LegacyEmployeeSkillWhereInput = {};
     if (departmentId) where.user = { departmentId };
 
-    const data = await this.prisma.read.legacyEmployeeSkill.findMany({
-      where,
-      include: {
-        skill: { select: { id: true, name: true, type: true } },
-        user: {
-          select: { id: true, fullName: true, department: { select: { id: true, name: true } } },
+    const [data, competencyRows] = await Promise.all([
+      this.prisma.read.legacyEmployeeSkill.findMany({
+        where,
+        include: {
+          skill: { select: { id: true, name: true, type: true } },
+          user: {
+            select: { id: true, fullName: true, department: { select: { id: true, name: true } } },
+          },
         },
-      },
-    });
+      }),
+      this.prisma.read.userCompetency.findMany({
+        where: { user: { active: true, ...(departmentId ? { departmentId } : {}) } },
+        include: {
+          competency: { select: { id: true, name: true } },
+          user: { select: { id: true, department: { select: { id: true, name: true } } } },
+        },
+      }),
+    ]);
 
-    // Aggregate: skill → department → avg level
+    // Aggregate: nome → departamento → níveis
     const heatmap: Record<string, Record<string, number[]>> = {};
-    for (const es of data) {
-      const dept = es.user.department?.name ?? 'N/A';
-      const skill = es.skill.name;
-      if (!heatmap[skill]) heatmap[skill] = {};
-      if (!heatmap[skill][dept]) heatmap[skill][dept] = [];
-      heatmap[skill][dept].push(es.currentLevel);
-    }
+    const push = (name: string, dept: string, level: number) => {
+      heatmap[name] ??= {};
+      (heatmap[name][dept] ??= []).push(level);
+    };
+    for (const es of data) push(es.skill.name, es.user.department?.name ?? 'N/A', es.currentLevel);
+    for (const uc of competencyRows)
+      push(uc.competency.name, uc.user.department?.name ?? 'N/A', uc.currentLevel);
 
     return Object.entries(heatmap).map(([skill, depts]) => ({
       skill,
@@ -1000,7 +1081,7 @@ export class TalentDevelopmentService {
               position: { select: { name: true } },
             },
           },
-          sessions: { orderBy: { sessionDate: 'desc' }, take: 1 },
+          sessions: { select: { id: true, status: true }, orderBy: { number: 'asc' } },
           _count: { select: { sessions: true } },
         },
         orderBy: { startedAt: 'desc' },
@@ -1036,27 +1117,15 @@ export class TalentDevelopmentService {
         menteeId: dto.menteeId,
         objective: dto.objective,
         durationMonths: dto.durationMonths,
+        totalSessions: dto.totalSessions,
         reverseMentoring: dto.reverseMentoring ?? false,
-        status: 'ACTIVE',
+        status: 'DRAFT',
       },
       include: {
         mentor: { select: { id: true, fullName: true } },
         mentee: { select: { id: true, fullName: true } },
       },
     });
-
-    await Promise.all([
-      createNotificationSafe(this.prisma, this.logger, {
-        userId: dto.menteeId,
-        type: 'MENTORING_STARTED',
-        message: `Nova mentoria iniciada com ${mentor.fullName}`,
-      }),
-      createNotificationSafe(this.prisma, this.logger, {
-        userId: dto.mentorId,
-        type: 'MENTORING_ASSIGNED',
-        message: `Foste designado mentor de ${mentee.fullName}`,
-      }),
-    ]);
 
     return mentoring;
   }
@@ -1081,7 +1150,7 @@ export class TalentDevelopmentService {
             position: { select: { name: true } },
           },
         },
-        sessions: { orderBy: { sessionDate: 'desc' } },
+        sessions: { orderBy: [{ number: 'asc' }, { sessionDate: 'desc' }] },
       },
     });
     if (!m) throw new NotFoundException('Mentoria não encontrada');
@@ -1182,10 +1251,172 @@ export class TalentDevelopmentService {
       .slice(0, 10);
   }
 
+  async updateMentoring(id: number, dto: UpdateMentoringDto) {
+    const m = await this.prisma.read.mentoring.findUnique({ where: { id } });
+    if (!m) throw new NotFoundException('Mentoria não encontrada');
+    if (m.status !== 'DRAFT')
+      throw new BadRequestException('Só é possível editar mentorias em rascunho');
+
+    const mentorId = dto.mentorId ?? m.mentorId;
+    const menteeId = dto.menteeId ?? m.menteeId;
+    if (mentorId === menteeId)
+      throw new BadRequestException('Mentor e mentorado têm de ser pessoas diferentes');
+    if (dto.mentorId || dto.menteeId) {
+      const users = await this.prisma.read.user.findMany({
+        where: { id: { in: [mentorId, menteeId] } },
+        select: { id: true },
+      });
+      if (users.length !== 2) throw new NotFoundException('Mentor ou mentorado não encontrado');
+    }
+
+    return this.prisma.mentoring.update({
+      where: { id },
+      data: {
+        mentorId,
+        menteeId,
+        objective: dto.objective,
+        durationMonths: dto.durationMonths,
+        totalSessions: dto.totalSessions,
+        reverseMentoring: dto.reverseMentoring,
+      },
+    });
+  }
+
+  async publishMentoring(id: number) {
+    const m = await this.prisma.read.mentoring.findUnique({
+      where: { id },
+      include: {
+        mentor: { select: { id: true, fullName: true } },
+        mentee: { select: { id: true, fullName: true } },
+      },
+    });
+    if (!m) throw new NotFoundException('Mentoria não encontrada');
+    if (m.status !== 'DRAFT') throw new BadRequestException('A mentoria já foi publicada');
+    if (!m.totalSessions)
+      throw new BadRequestException('Defina o número de sessões antes de publicar');
+
+    const clash = await this.prisma.mentoring.findFirst({
+      where: { mentorId: m.mentorId, menteeId: m.menteeId, status: 'ACTIVE', id: { not: id } },
+    });
+    if (clash) throw new ConflictException('Já existe mentoria activa entre este par');
+
+    const total = m.totalSessions;
+    const published = await this.prisma.$transaction(async tx => {
+      await tx.mentoringSession.deleteMany({ where: { mentoringId: id, status: 'PENDING' } });
+      await tx.mentoringSession.createMany({
+        data: Array.from({ length: total }, (_, i) => ({
+          mentoringId: id,
+          number: i + 1,
+          sessionDate: new Date(),
+          summary: '',
+          status: 'PENDING',
+        })),
+      });
+      return tx.mentoring.update({
+        where: { id },
+        data: { status: 'ACTIVE', startedAt: new Date() },
+      });
+    });
+
+    await Promise.all([
+      createNotificationSafe(this.prisma, this.logger, {
+        userId: m.menteeId,
+        type: 'MENTORING_STARTED',
+        message: `Nova mentoria iniciada com ${m.mentor.fullName}`,
+      }),
+      createNotificationSafe(this.prisma, this.logger, {
+        userId: m.mentorId,
+        type: 'MENTORING_ASSIGNED',
+        message: `Foste designado mentor de ${m.mentee.fullName}`,
+      }),
+    ]);
+    return published;
+  }
+
+  private async loadSessionForAction(mentoringId: number, sessionId: number) {
+    const s = await this.prisma.read.mentoringSession.findFirst({
+      where: { id: sessionId, mentoringId },
+      include: { mentoring: { select: { status: true, mentorId: true, menteeId: true } } },
+    });
+    if (!s) throw new NotFoundException('Sessão não encontrada');
+    if (s.mentoring.status !== 'ACTIVE') throw new BadRequestException('Mentoria não está activa');
+    return s;
+  }
+
+  /** Mentor assina feita (→ DONE); mentorado assinala feita (→ AWAITING_APPROVAL). */
+  async completeMentoringSession(
+    mentoringId: number,
+    sessionId: number,
+    user: CurrentUserData,
+    summary?: string,
+  ) {
+    const s = await this.loadSessionForAction(mentoringId, sessionId);
+    if (s.status !== 'PENDING') throw new BadRequestException('Sessão já foi assinalada');
+    const uid = Number(user.id);
+    const isMentor = uid === s.mentoring.mentorId;
+    const isMentee = uid === s.mentoring.menteeId;
+    if (!isMentor && !isMentee)
+      throw new ForbiddenException('Só o mentor ou o mentorado podem assinalar a sessão');
+
+    const data: Prisma.MentoringSessionUpdateInput = {
+      markedById: uid,
+      sessionDate: new Date(),
+      ...(summary ? { summary } : {}),
+      ...(isMentor ? { status: 'DONE', completedAt: new Date() } : { status: 'AWAITING_APPROVAL' }),
+    };
+    const updated = await this.prisma.mentoringSession.update({ where: { id: sessionId }, data });
+
+    if (!isMentor) {
+      await createNotificationSafe(this.prisma, this.logger, {
+        userId: s.mentoring.mentorId,
+        type: 'MENTORING_SESSION_APPROVAL',
+        message: `O mentorado assinalou a sessão ${s.number ?? ''} como feita e aguarda a tua aprovação`,
+      });
+    }
+    return updated;
+  }
+
+  /** O mentor aprova a sessão assinalada pelo mentorado. */
+  async approveMentoringSession(mentoringId: number, sessionId: number, user: CurrentUserData) {
+    const s = await this.loadSessionForAction(mentoringId, sessionId);
+    if (Number(user.id) !== s.mentoring.mentorId)
+      throw new ForbiddenException('Só o mentor pode aprovar a sessão');
+    if (s.status !== 'AWAITING_APPROVAL')
+      throw new BadRequestException('A sessão não está a aguardar aprovação');
+    return this.prisma.mentoringSession.update({
+      where: { id: sessionId },
+      data: { status: 'DONE', completedAt: new Date() },
+    });
+  }
+
+  /** O mentor devolve a sessão ao mentorado (volta a "por realizar"). */
+  async rejectMentoringSession(mentoringId: number, sessionId: number, user: CurrentUserData) {
+    const s = await this.loadSessionForAction(mentoringId, sessionId);
+    if (Number(user.id) !== s.mentoring.mentorId)
+      throw new ForbiddenException('Só o mentor pode devolver a sessão');
+    if (s.status !== 'AWAITING_APPROVAL')
+      throw new BadRequestException('A sessão não está a aguardar aprovação');
+    const updated = await this.prisma.mentoringSession.update({
+      where: { id: sessionId },
+      data: { status: 'PENDING', markedById: null },
+    });
+    await createNotificationSafe(this.prisma, this.logger, {
+      userId: s.mentoring.menteeId,
+      type: 'MENTORING_SESSION_REJECTED',
+      message: `O mentor devolveu a sessão ${s.number ?? ''}: ainda não foi dada como feita`,
+    });
+    return updated;
+  }
+
   async completeMentoring(id: number) {
     const m = await this.prisma.read.mentoring.findUnique({ where: { id } });
     if (!m) throw new NotFoundException('Mentoria não encontrada');
     if (m.status !== 'ACTIVE') throw new BadRequestException('Mentoria não está activa');
+    const open = await this.prisma.read.mentoringSession.count({
+      where: { mentoringId: id, status: { not: 'DONE' } },
+    });
+    if (open > 0)
+      throw new BadRequestException('Ainda há sessões por realizar ou a aguardar aprovação');
     return this.prisma.mentoring.update({
       where: { id },
       data: { status: 'COMPLETED', completedAt: new Date() },

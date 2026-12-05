@@ -1352,6 +1352,8 @@ model Department {
   status                   DepartmentStatus        @default(ACTIVE)
   closedAt                 DateTime?
   closureReason            String?
+  deactivationRequestedById Int?
+  deactivationRequestedAt  DateTime?
   color                    String?
   icon                     String?
   costCenter               String?
@@ -1890,6 +1892,8 @@ model CareerGoal {
   createdAt    DateTime       @default(now())
   updatedAt    DateTime       @updatedAt
 
+  pdiGoals     PdiGoal[]
+
   @@index([careerPlanId, status])
   @@index([skillId])
 }
@@ -2237,6 +2241,8 @@ model DevelopmentPlanAction {
   // pelo DTO desde sempre mas nunca tinha coluna para gravar; ver
   // development-plans.service.ts#addAction.
   competencyIds Int[]           @default([])
+  // Meta do PDI a que esta acção contribui (o progresso da meta deriva das acções ligadas)
+  goalId        Int?
   xpReward      Int             @default(20)
   seq           Int             @default(0)
   mandatory     Boolean         @default(false)
@@ -2244,6 +2250,7 @@ model DevelopmentPlanAction {
   createdAt     DateTime        @default(now())
   updatedAt     DateTime        @updatedAt
   plan          DevelopmentPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
+  goal          PdiGoal?        @relation(fields: [goalId], references: [id], onDelete: SetNull)
   evidence      PdiEvidence[]
 
   leadershipPlanActions    LeadershipParticipantPlanAction[]
@@ -2251,6 +2258,7 @@ model DevelopmentPlanAction {
 
   @@index([planId])
   @@index([status])
+  @@index([goalId])
 }
 
 enum EvidenceType {
@@ -2312,8 +2320,14 @@ model PdiGoal {
   createdAt        DateTime        @default(now())
   updatedAt        DateTime        @updatedAt
   plan             DevelopmentPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
+  checkpoints      PdiCheckpoint[]
+  actions          DevelopmentPlanAction[]
+  // Meta do módulo de Carreira de que esta meta herda o progresso
+  careerGoalId     Int?
+  careerGoal       CareerGoal?     @relation(fields: [careerGoalId], references: [id], onDelete: SetNull)
 
   @@index([planId])
+  @@index([careerGoalId])
 }
 
 enum CheckinType {
@@ -2329,6 +2343,7 @@ enum CheckpointStatus {
 model PdiCheckpoint {
   id          Int              @id @default(autoincrement())
   planId      Int
+  goalId      Int?
   title       String
   description String?
   type        CheckinType      @default(QUICK)
@@ -2339,8 +2354,10 @@ model PdiCheckpoint {
   notes       String?
   createdAt   DateTime         @default(now())
   plan        DevelopmentPlan  @relation(fields: [planId], references: [id], onDelete: Cascade)
+  goal        PdiGoal?         @relation(fields: [goalId], references: [id], onDelete: SetNull)
 
   @@index([planId])
+  @@index([goalId])
   @@index([scheduledAt])
 }
 
@@ -2421,6 +2438,7 @@ model Course {
   knowledgeArea           String?
   tags                    String[]
   thumbnailUrl            String?
+  thumbnailOriginalUrl    String?                 @db.Text // Imagem original (inteira) para reajustar o recorte
   introVideoUrl           String?
   workloadHours           Int?
   estimatedDurationDays   Int?
@@ -5016,6 +5034,7 @@ model Mentoring {
   menteeId         Int
   objective        String?
   durationMonths   Int?
+  totalSessions    Int?
   reverseMentoring Boolean            @default(false)
   status           String             @default("ACTIVE")
   startedAt        DateTime           @default(now())
@@ -5038,6 +5057,13 @@ model MentoringSession {
   summary         String
   actionItems     String?
   rating          Int?
+  // Slot numerado (1..totalSessions) criado ao publicar a mentoria.
+  // status: PENDING | AWAITING_APPROVAL (mentorado marcou feita) | DONE
+  // (assinada pelo mentor ou aprovada por ele). Sessões antigas ficam DONE.
+  number          Int?
+  status          String    @default("DONE")
+  completedAt     DateTime?
+  markedById      Int?
   createdAt       DateTime  @default(now())
   mentoring       Mentoring @relation(fields: [mentoringId], references: [id], onDelete: Cascade)
 
@@ -5963,6 +5989,7 @@ model TrainingInstructorProfile {
   availability           String?
   hourlyCost             Float?
   documentUrl            String?
+  photoUrl               String?                  @db.Text
   status                 TrainingInstructorStatus @default(ACTIVE)
   notes                  String?
   createdAt              DateTime                 @default(now())

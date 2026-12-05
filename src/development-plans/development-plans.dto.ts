@@ -244,6 +244,11 @@ export class CreatePlanActionDto {
   @IsInt({ each: true })
   competencyIds?: number[];
 
+  @ApiPropertyOptional({ description: 'ID da meta do PDI a que a acção contribui' })
+  @IsOptional()
+  @IsInt()
+  goalId?: number;
+
   @ApiPropertyOptional({ description: 'ID do curso associado (tipo COURSE)' })
   @IsOptional()
   @IsInt()
@@ -328,6 +333,11 @@ export class CreatePlanGoalDto {
   @IsInt()
   planId!: number;
 
+  @ApiPropertyOptional({ description: 'Meta de carreira de que esta meta herda o progresso' })
+  @IsOptional()
+  @IsInt()
+  careerGoalId?: number;
+
   @ApiProperty()
   @IsString()
   @MaxLength(200)
@@ -379,6 +389,11 @@ export class CreateCheckpointDto {
   @ApiProperty()
   @IsInt()
   planId!: number;
+
+  @ApiPropertyOptional({ description: 'Meta do plano a que o checkpoint pertence' })
+  @IsOptional()
+  @IsInt()
+  goalId?: number;
 
   @ApiProperty()
   @IsString()
