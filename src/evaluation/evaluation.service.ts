@@ -784,7 +784,18 @@ export class EvaluationService {
   // TEMPLATES (aba "Modelos")
   // ══════════════════════════════════════════════════════
 
+  /** Os pesos dos critérios de um modelo são percentagens: têm de somar 100. */
+  private assertTemplateWeights(criteria: { weight?: number }[] | undefined) {
+    const total = Math.round((criteria ?? []).reduce((s, c) => s + (c.weight ?? 0), 0) * 100) / 100;
+    if (total !== 100) {
+      throw new BadRequestException(
+        `Os pesos dos critérios do modelo devem somar 100 (actual: ${total})`,
+      );
+    }
+  }
+
   async createTemplate(dto: CreateTemplateDto, createdById: number) {
+    this.assertTemplateWeights(dto.criteria);
     return this.prisma.evaluationTemplate.create({
       data: {
         name: dto.name,
@@ -831,6 +842,7 @@ export class EvaluationService {
   async updateTemplate(id: number, dto: UpdateTemplateDto) {
     await this.assertTemplateExists(id);
     const { criteria, ...rest } = dto;
+    if (criteria) this.assertTemplateWeights(criteria);
     return this.prisma.$transaction(async tx => {
       if (criteria) {
         await tx.evaluationTemplateCriteria.deleteMany({ where: { templateId: id } });
@@ -1425,7 +1437,14 @@ export class EvaluationService {
           await this.prisma.evaluationCampaignQuestion
             .findMany({
               where: { formId: cycleFormId },
-              select: { id: true, text: true, type: true, required: true, weight: true, scaleMax: true },
+              select: {
+                id: true,
+                text: true,
+                type: true,
+                required: true,
+                weight: true,
+                scaleMax: true,
+              },
             })
             .catch((): RatedQuestion[] => [])
         ).filter(isRateableQuestion)
