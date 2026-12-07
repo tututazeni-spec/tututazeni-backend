@@ -866,7 +866,7 @@ export class AssessmentsService {
             maxGrade: true,
           },
         },
-        user: { select: { id: true, fullName: true } },
+        user: { select: { id: true, fullName: true, avatarUrl: true } },
         answers: {
           include: { question: true },
           orderBy: { question: { seq: 'asc' } },
