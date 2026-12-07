@@ -32,6 +32,7 @@ const mockSvc = {
   finishEvaluationRequest: jest.fn().mockResolvedValue({}),
   reopenEvaluationRequest: jest.fn().mockResolvedValue({}),
   advanceStage: jest.fn().mockResolvedValue({}),
+  advanceStageChecked: jest.fn().mockResolvedValue({}),
   getOverviewDashboard: jest.fn().mockResolvedValue({ scope: 'personal' }),
   submitEvaluation: jest.fn().mockResolvedValue({}),
   create: jest.fn().mockResolvedValue({ id: 1 }),
@@ -191,9 +192,9 @@ describe('EvaluationController', () => {
     expect(mockSvc.reopenEvaluationRequest).toHaveBeenCalledWith(7);
   });
 
-  it('advanceStage → advanceStage(id)', async () => {
+  it('advanceStage → advanceStageChecked(id)', async () => {
     await controller.advanceStage(7);
-    expect(mockSvc.advanceStage).toHaveBeenCalledWith(7);
+    expect(mockSvc.advanceStageChecked).toHaveBeenCalledWith(7);
   });
 
   // ponto 1 do doc — overview() ramifica para KPIs organizacionais só quando

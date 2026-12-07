@@ -466,8 +466,8 @@ export class EvaluationService {
       });
     }
 
-    // Admins: sem autoavaliação aqui; o avaliador é outro admin (o gestor, se
-    // for admin; senão o primeiro outro admin activo).
+    // Admins: têm autoavaliação (SELF); a avaliação do gestor é feita por outro
+    // admin (o gestor, se for admin; senão o primeiro outro admin activo).
     const adminIds = await findActiveAdminIds(this.prisma);
     const adminSet = new Set(adminIds);
     const adminEvaluatorFor = (u: { id: number; managerId: number | null }): number | null => {
@@ -491,6 +491,9 @@ export class EvaluationService {
 
     for (const u of users) {
       if (u.role?.name === 'ADMIN') {
+        if (selfModels.includes(campaign.model)) {
+          assignments.push({ cycleId, evaluatorId: u.id, evaluatedId: u.id, type: EvalType.SELF });
+        }
         if (managerModels.includes(campaign.model)) {
           const evaluatorId = adminEvaluatorFor(u);
           if (evaluatorId) {
@@ -873,7 +876,7 @@ export class EvaluationService {
       if (!isTeamMember) throw new NotFoundException('Colaborador não encontrado');
     }
 
-    await assertAdminEvaluatedByOtherAdmin(this.prisma, dto.evaluatorId, dto.evaluatedId);
+    await assertAdminEvaluatedByOtherAdmin(this.prisma, dto.evaluatorId, dto.evaluatedId, dto.type);
 
     const existing = await this.prisma.evaluationRequest
       .findFirst({
@@ -1243,7 +1246,7 @@ export class EvaluationService {
             evaluator: null as { fullName: string } | null,
           },
         ];
-    const open = (types?: EvalType[]) =>
+    const open = (types?: string[]) =>
       group.filter(
         r =>
           r.status !== RequestStatus.COMPLETED &&
@@ -1261,10 +1264,7 @@ export class EvaluationService {
     };
 
     if (stage === EvalStage.DONE) {
-      block(
-        'a avaliação já está no resultado final.',
-        'Não há mais etapas a avançar.',
-      );
+      block('a avaliação já está no resultado final.', 'Não há mais etapas a avançar.');
     }
     if (stage === EvalStage.SELF_EVAL) {
       const pending = open([EvalType.SELF]);
@@ -1373,8 +1373,13 @@ export class EvaluationService {
     if (request.status === RequestStatus.COMPLETED) {
       throw new ConflictException('Avaliação já submetida');
     }
-    // Um admin não se avalia a si próprio (cobre pedidos já existentes).
-    await assertAdminEvaluatedByOtherAdmin(this.prisma, evaluatorId, request.evaluatedId);
+    // Um admin não se avalia a si próprio, excepto na autoavaliação (SELF).
+    await assertAdminEvaluatedByOtherAdmin(
+      this.prisma,
+      evaluatorId,
+      request.evaluatedId,
+      request.type,
+    );
 
     validateStructuredItems(dto, { requireEvidence: request.cycle?.requireEvidence ?? false });
     await this.structured.assertResponsiblesExist(dto.recommendationItems);
@@ -1420,7 +1425,7 @@ export class EvaluationService {
           await this.prisma.evaluationCampaignQuestion
             .findMany({
               where: { formId: cycleFormId },
-              select: { id: true, type: true, required: true, weight: true, scaleMax: true },
+              select: { id: true, text: true, type: true, required: true, weight: true, scaleMax: true },
             })
             .catch((): RatedQuestion[] => [])
         ).filter(isRateableQuestion)
@@ -1450,7 +1455,16 @@ export class EvaluationService {
     }
     if (!dto.isDraft && ratedQuestions.length && !rating.complete) {
       throw new BadRequestException(
-        `Avaliação incompleta (${rating.completionPct}% preenchida): responda aos critérios obrigatórios antes de submeter`,
+        `Avaliação incompleta (${rating.completionPct}% preenchida). Campos obrigatórios por preencher: ${
+          rating.missingRequired
+            .map(id => {
+              const q = (ratedQuestions as Array<{ id: number; text?: string }>).find(
+                x => x.id === id,
+              );
+              return `"${q?.text ?? `pergunta ${id}`}"`;
+            })
+            .join(', ') || 'nenhum identificado'
+        }`,
       );
     }
 
@@ -1694,7 +1708,20 @@ export class EvaluationService {
         });
         return [] as PendingRequest[];
       });
-    return pending;
+    // EvaluationRequest só tem o escalar cycleId: anexa-se o ciclo (id, nome,
+    // formulário) para o cliente saber a que ciclo pertence e carregar as
+    // perguntas — sem isto a avaliação abria sem critérios.
+    const cycleIds = [...new Set(pending.map(r => r.cycleId))];
+    const cycles = cycleIds.length
+      ? await this.prisma.evaluationCampaign
+          .findMany({
+            where: { id: { in: cycleIds } },
+            select: { id: true, name: true, formId: true },
+          })
+          .catch(() => [] as { id: number; name: string; formId: number | null }[])
+      : [];
+    const cycleById = new Map(cycles.map(c => [c.id, c]));
+    return pending.map(r => ({ ...r, cycle: cycleById.get(r.cycleId) ?? null }));
   }
 
   async getMyProgress(evaluatorId: number) {

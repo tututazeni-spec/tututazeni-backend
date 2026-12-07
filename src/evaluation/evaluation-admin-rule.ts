@@ -1,9 +1,9 @@
 // src/evaluation/evaluation-admin-rule.ts
 // Regra: um ADMIN nunca se avalia a si próprio nas avaliações do módulo
 // `evaluation` (desempenho, onboarding, etc.) — a avaliação de um
-// administrador tem de ser feita por OUTRO administrador. A única
-// autoavaliação permitida a um admin é a do módulo Avaliação 360
-// (evaluation360), que não passa por aqui.
+// administrador tem de ser feita por OUTRO administrador. Exceção: a
+// autoavaliação (tipo SELF) é permitida — o admin avalia-se a si próprio
+// nesse formulário, e só nele.
 
 import { BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
@@ -19,7 +19,10 @@ export async function assertAdminEvaluatedByOtherAdmin(
   prisma: PrismaService,
   evaluatorId: number,
   evaluatedId: number,
+  type?: string | null,
 ): Promise<void> {
+  // A regra não se aplica à autoavaliação.
+  if (type === 'SELF' && evaluatorId === evaluatedId) return;
   const users = await prisma.read.user.findMany({
     where: { id: { in: [evaluatorId, evaluatedId] } },
     select: { id: true, role: { select: { name: true } } },
