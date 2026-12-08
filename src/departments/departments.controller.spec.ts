@@ -111,7 +111,7 @@ describe('DepartmentsController', () => {
 
   it('deactivate', async () => {
     await controller.deactivate(1, mockUser as any);
-    expect(mockDeptSvc.deactivate).toHaveBeenCalledWith(1, mockUser.id);
+    expect(mockDeptSvc.deactivate).toHaveBeenCalledWith(1, mockUser.id, true);
   });
 
   it('activate', async () => {
