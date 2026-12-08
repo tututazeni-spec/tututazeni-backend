@@ -155,6 +155,8 @@
   },
   "overrides": {
     "multer": "2.5.0",
+    "unzipper": "0.12.5",
+    "mongoose": "9.13.3",
     "effect": "3.22.5",
     "node-gyp": {
       "tar": "8.0.4"
