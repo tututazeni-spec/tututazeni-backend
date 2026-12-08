@@ -34,7 +34,12 @@ export const FILE_POLICIES = {
   /** Imagem de cartão (capa de curso, plano de formação, PDI). 512 KB. */
   CARD_IMAGE: { name: 'CARD_IMAGE', mimes: IMAGE_MIMES, maxBytes: 512 * 1024, maxDimension: 4000 },
   /** Fotografia de formador. 1 MB. */
-  TRAINER_PHOTO: { name: 'TRAINER_PHOTO', mimes: IMAGE_MIMES, maxBytes: 1 * MB, maxDimension: 4000 },
+  TRAINER_PHOTO: {
+    name: 'TRAINER_PHOTO',
+    mimes: IMAGE_MIMES,
+    maxBytes: 1 * MB,
+    maxDimension: 4000,
+  },
   /** Logótipo/assinatura/fundo de certificado. */
   IMAGE: { name: 'IMAGE', mimes: IMAGE_MIMES, maxBytes: 2 * MB, maxDimension: 4000 },
   /** Imagem de avatar de formação (aceita GIF). */
