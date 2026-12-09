@@ -135,3 +135,6 @@ prisma/generated/
 
 # Pool de JWTs gerada por load-tests/scripts/prepare-data.js (credenciais vivas)
 load-tests/data/tokens.csv
+
+Irbal-analise-inovacao.pdf
+backend-run.err

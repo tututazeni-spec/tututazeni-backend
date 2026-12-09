@@ -554,6 +554,37 @@ async function seedFeedbackTagCompetencies(prisma: PrismaClient) {
   console.log('✅ Banco de competências do Feedback Contínuo marcado:', names.join(', '));
 }
 
+// Biblioteca base de critérios do módulo Avaliação (separador "Critérios" e
+// selector "Critérios e pesos" do Novo Modelo). Idempotente por nome: não
+// duplica nem sobrescreve critérios já criados/editados pelo RH.
+async function seedEvaluationCriteria(prisma: PrismaClient, createdById: number) {
+  const base: Array<[string, string, string, string]> = [
+    ['Orientação para Resultados', 'Resultados', 'Cumpre metas e prazos e assume a responsabilidade pelos resultados.', 'RESULTADOS'],
+    ['Qualidade do Trabalho', 'Critérios de desempenho', 'Entrega trabalho rigoroso, completo e com poucos erros.', 'QUALIDADE'],
+    ['Produtividade', 'Critérios de desempenho', 'Gere bem o tempo e entrega o volume de trabalho esperado.', 'PRODUTIVIDADE'],
+    ['Comunicação', 'Competências comportamentais', 'Comunica de forma clara, respeitosa e atempada.', 'COMUNICACAO'],
+    ['Trabalho em Equipa', 'Competências comportamentais', 'Colabora ativamente e partilha conhecimento com os colegas.', 'EQUIPA'],
+    ['Orientação para o Cliente', 'Competências comportamentais', 'Procura compreender e satisfazer as necessidades do cliente interno e externo.', 'CLIENTE'],
+    ['Resolução de Problemas', 'Competências comportamentais', 'Analisa situações, propõe soluções e toma iniciativa.', 'PROBLEMAS'],
+    ['Adaptabilidade', 'Competências comportamentais', 'Adapta-se a mudanças e novos contextos com facilidade.', 'ADAPTABILIDADE'],
+    ['Conhecimento Técnico', 'Competências técnicas', 'Domina as ferramentas e os conhecimentos exigidos pela função.', 'TECNICO'],
+    ['Competências Digitais', 'Competências técnicas', 'Usa com eficácia as ferramentas digitais do trabalho.', 'DIGITAL'],
+    ['Profissionalismo e Valores', 'Valores', 'Atua com ética, assiduidade e de acordo com os valores da empresa.', 'VALORES'],
+    ['Liderança', 'Liderança', 'Inspira, orienta e desenvolve as pessoas da equipa.', 'LIDERANCA'],
+  ];
+  for (const [name, category, description, code] of base) {
+    const exists = await prisma.evaluationCriteria.findFirst({
+      where: { name: { equals: name, mode: 'insensitive' }, deletedAt: null },
+      select: { id: true },
+    });
+    if (exists) continue;
+    await prisma.evaluationCriteria.create({
+      data: { name, category, description, code, weight: 1, createdById },
+    });
+  }
+  console.log('✅ Biblioteca base de critérios de avaliação garantida');
+}
+
 async function main() {
   console.log('🌱 A iniciar seed...');
 
@@ -775,6 +806,8 @@ async function main() {
   await seedEvaluation360Competencies(prisma);
 
   await seedFeedbackTagCompetencies(prisma);
+
+  await seedEvaluationCriteria(prisma, admin.id);
 
   // docs/roi-impact.md §4 — modelo de avaliação por omissão do sistema
   // (Kirkpatrick 4 níveis + extensão Phillips). Sem @@unique em

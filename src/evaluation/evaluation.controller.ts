@@ -176,7 +176,7 @@ export class EvaluationController {
   }
 
   @Get('forms/:id')
-  @Roles(...MGMT_ROLES)
+  @Roles(...ALL_ROLES)
   @ApiOperation({ summary: 'Detalhe do formulário com perguntas' })
   getForm(@Param('id', ParseIntPipe) id: number) {
     return this.svc.getForm(id);
@@ -349,7 +349,7 @@ export class EvaluationController {
       'Avançar a etapa do fluxo (Autoavaliação→Gestor→RH→Calibração→1:1→Aprovação→Resultado)',
   })
   advanceStage(@Param('id', ParseIntPipe) id: number) {
-    return this.svc.advanceStage(id);
+    return this.svc.advanceStageChecked(id);
   }
 
   // ─── Submit ──────────────────────────────────────────────────

@@ -203,12 +203,16 @@ describe('EvaluationService', () => {
       });
     });
 
-    it('recusa eliminar um ciclo que já tem avaliações atribuídas', async () => {
+    it('elimina logicamente um ciclo que já tem avaliações atribuídas (os dados ficam guardados)', async () => {
       mockPrisma.evaluationCampaign.findFirst.mockResolvedValue({ id: 1, name: 'Ciclo 2024' });
       mockPrisma.evaluationRequest.count.mockResolvedValue(3);
       mockPrisma.evaluationCampaign.update.mockClear();
-      await expect(service.deleteCycle(1)).rejects.toThrow(/já tem avaliações atribuídas/);
-      expect(mockPrisma.evaluationCampaign.update).not.toHaveBeenCalled();
+      const result = await service.deleteCycle(1);
+      expect(result).toEqual({ id: 1, deleted: true });
+      expect(mockPrisma.evaluationCampaign.update).toHaveBeenCalledWith({
+        where: { id: 1 },
+        data: { deletedAt: expect.any(Date) },
+      });
     });
 
     it('ciclo inexistente ou já eliminado → 404', async () => {

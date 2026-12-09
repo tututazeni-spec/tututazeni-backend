@@ -366,18 +366,11 @@ export class EvaluationService {
   }
 
   /**
-   * Elimina (eliminação lógica) um ciclo que ainda não tem avaliações atribuídas.
-   * Com avaliações já lançadas o ciclo não se elimina — os pedidos ficariam órfãos
-   * e os resultados perdidos; nesse caso encerra-se.
+   * Elimina (eliminação lógica) um ciclo em qualquer estado. Os dados
+   * (avaliações e respostas) ficam guardados na base de dados.
    */
   async deleteCycle(id: number) {
     await this.assertCampaignExists(id);
-    const assigned = await this.prisma.evaluationRequest.count({ where: { cycleId: id } });
-    if (assigned > 0) {
-      throw new ConflictException(
-        'Este ciclo já tem avaliações atribuídas e não pode ser eliminado. Encerre-o em vez disso.',
-      );
-    }
     await this.prisma.evaluationCampaign.update({
       where: { id },
       data: { deletedAt: new Date() },
@@ -473,8 +466,8 @@ export class EvaluationService {
       });
     }
 
-    // Admins: sem autoavaliação aqui; o avaliador é outro admin (o gestor, se
-    // for admin; senão o primeiro outro admin activo).
+    // Admins: têm autoavaliação (SELF); a avaliação do gestor é feita por outro
+    // admin (o gestor, se for admin; senão o primeiro outro admin activo).
     const adminIds = await findActiveAdminIds(this.prisma);
     const adminSet = new Set(adminIds);
     const adminEvaluatorFor = (u: { id: number; managerId: number | null }): number | null => {
@@ -498,6 +491,9 @@ export class EvaluationService {
 
     for (const u of users) {
       if (u.role?.name === 'ADMIN') {
+        if (selfModels.includes(campaign.model)) {
+          assignments.push({ cycleId, evaluatorId: u.id, evaluatedId: u.id, type: EvalType.SELF });
+        }
         if (managerModels.includes(campaign.model)) {
           const evaluatorId = adminEvaluatorFor(u);
           if (evaluatorId) {
@@ -788,7 +784,18 @@ export class EvaluationService {
   // TEMPLATES (aba "Modelos")
   // ══════════════════════════════════════════════════════
 
+  /** Os pesos dos critérios de um modelo são percentagens: têm de somar 100. */
+  private assertTemplateWeights(criteria: { weight?: number }[] | undefined) {
+    const total = Math.round((criteria ?? []).reduce((s, c) => s + (c.weight ?? 0), 0) * 100) / 100;
+    if (total !== 100) {
+      throw new BadRequestException(
+        `Os pesos dos critérios do modelo devem somar 100 (actual: ${total})`,
+      );
+    }
+  }
+
   async createTemplate(dto: CreateTemplateDto, createdById: number) {
+    this.assertTemplateWeights(dto.criteria);
     return this.prisma.evaluationTemplate.create({
       data: {
         name: dto.name,
@@ -835,6 +842,7 @@ export class EvaluationService {
   async updateTemplate(id: number, dto: UpdateTemplateDto) {
     await this.assertTemplateExists(id);
     const { criteria, ...rest } = dto;
+    if (criteria) this.assertTemplateWeights(criteria);
     return this.prisma.$transaction(async tx => {
       if (criteria) {
         await tx.evaluationTemplateCriteria.deleteMany({ where: { templateId: id } });
@@ -880,7 +888,7 @@ export class EvaluationService {
       if (!isTeamMember) throw new NotFoundException('Colaborador não encontrado');
     }
 
-    await assertAdminEvaluatedByOtherAdmin(this.prisma, dto.evaluatorId, dto.evaluatedId);
+    await assertAdminEvaluatedByOtherAdmin(this.prisma, dto.evaluatorId, dto.evaluatedId, dto.type);
 
     const existing = await this.prisma.evaluationRequest
       .findFirst({
@@ -1217,6 +1225,94 @@ export class EvaluationService {
     EvalStage.DONE,
   ];
 
+  /**
+   * Avanço pedido por uma pessoa: só avança se a etapa actual foi mesmo
+   * executada por quem tem acesso a ela; senão explica porquê e o que fazer.
+   * (`advanceStage` fica sem validação para os fluxos internos — calibração
+   * em lote e registo da conversa 1:1 — que já garantem a condição.)
+   */
+  async advanceStageChecked(id: number) {
+    const request = await this.prisma.evaluationRequest.findUnique({
+      where: { id },
+      include: {
+        evaluated: { select: { fullName: true } },
+        oneOnOneMeeting: { select: { status: true } },
+      },
+    });
+    if (!request) throw new NotFoundException('Avaliação não encontrada');
+
+    const stage = request.stage ?? EvalStage.SELF_EVAL;
+    const group = request.cycleId
+      ? await this.prisma.evaluationRequest.findMany({
+          where: { evaluatedId: request.evaluatedId, cycleId: request.cycleId },
+          select: {
+            type: true,
+            status: true,
+            evaluator: { select: { fullName: true } },
+          },
+        })
+      : [
+          {
+            type: request.type,
+            status: request.status,
+            evaluator: null as { fullName: string } | null,
+          },
+        ];
+    const open = (types?: string[]) =>
+      group.filter(
+        r =>
+          r.status !== RequestStatus.COMPLETED &&
+          r.status !== RequestStatus.SKIPPED &&
+          (!types || (r.type != null && types.includes(r.type))),
+      );
+    const names = (rows: typeof group) =>
+      rows
+        .map(r => r.evaluator?.fullName)
+        .filter(Boolean)
+        .join(', ');
+    const who = request.evaluated.fullName;
+    const block = (why: string, todo: string): never => {
+      throw new BadRequestException(`Não é possível avançar: ${why} ${todo}`);
+    };
+
+    if (stage === EvalStage.DONE) {
+      block('a avaliação já está no resultado final.', 'Não há mais etapas a avançar.');
+    }
+    if (stage === EvalStage.SELF_EVAL) {
+      const pending = open([EvalType.SELF]);
+      if (pending.length)
+        block(
+          `a autoavaliação de ${who} ainda não foi submetida.`,
+          `Peça a ${who} para a submeter (Avaliações pendentes) e volte a avançar.`,
+        );
+    }
+    if (stage === EvalStage.MANAGER_EVAL) {
+      const pending = open([EvalType.MANAGER]);
+      if (pending.length)
+        block(
+          `a avaliação do gestor${names(pending) ? ` (${names(pending)})` : ''} ainda não foi submetida.`,
+          'Peça ao gestor para a submeter ou use «Enviar lembrete» e volte a avançar.',
+        );
+    }
+    if (stage === EvalStage.HR_REVIEW || stage === EvalStage.CALIBRATION) {
+      const pending = open();
+      if (pending.length)
+        block(
+          `ainda há avaliações por submeter${names(pending) ? ` (${names(pending)})` : ''}.`,
+          'Aguarde que todos os avaliadores submetam, ou envie um lembrete, e só depois avance.',
+        );
+    }
+    if (stage === EvalStage.ONE_ON_ONE) {
+      if (request.oneOnOneMeeting?.status !== 'COMPLETED')
+        block(
+          'a conversa 1:1 ainda não foi registada.',
+          'Na secção «Conversa 1:1» agende a conversa e preencha «Registar Conversa»; a etapa avança sozinha.',
+        );
+    }
+
+    return this.advanceStage(id);
+  }
+
   async advanceStage(id: number) {
     const request = await this.prisma.evaluationRequest.findUnique({
       where: { id },
@@ -1289,8 +1385,13 @@ export class EvaluationService {
     if (request.status === RequestStatus.COMPLETED) {
       throw new ConflictException('Avaliação já submetida');
     }
-    // Um admin não se avalia a si próprio (cobre pedidos já existentes).
-    await assertAdminEvaluatedByOtherAdmin(this.prisma, evaluatorId, request.evaluatedId);
+    // Um admin não se avalia a si próprio, excepto na autoavaliação (SELF).
+    await assertAdminEvaluatedByOtherAdmin(
+      this.prisma,
+      evaluatorId,
+      request.evaluatedId,
+      request.type,
+    );
 
     validateStructuredItems(dto, { requireEvidence: request.cycle?.requireEvidence ?? false });
     await this.structured.assertResponsiblesExist(dto.recommendationItems);
@@ -1336,7 +1437,14 @@ export class EvaluationService {
           await this.prisma.evaluationCampaignQuestion
             .findMany({
               where: { formId: cycleFormId },
-              select: { id: true, type: true, required: true, weight: true, scaleMax: true },
+              select: {
+                id: true,
+                text: true,
+                type: true,
+                required: true,
+                weight: true,
+                scaleMax: true,
+              },
             })
             .catch((): RatedQuestion[] => [])
         ).filter(isRateableQuestion)
@@ -1366,7 +1474,16 @@ export class EvaluationService {
     }
     if (!dto.isDraft && ratedQuestions.length && !rating.complete) {
       throw new BadRequestException(
-        `Avaliação incompleta (${rating.completionPct}% preenchida): responda aos critérios obrigatórios antes de submeter`,
+        `Avaliação incompleta (${rating.completionPct}% preenchida). Campos obrigatórios por preencher: ${
+          rating.missingRequired
+            .map(id => {
+              const q = (ratedQuestions as Array<{ id: number; text?: string }>).find(
+                x => x.id === id,
+              );
+              return `"${q?.text ?? `pergunta ${id}`}"`;
+            })
+            .join(', ') || 'nenhum identificado'
+        }`,
       );
     }
 
@@ -1610,7 +1727,20 @@ export class EvaluationService {
         });
         return [] as PendingRequest[];
       });
-    return pending;
+    // EvaluationRequest só tem o escalar cycleId: anexa-se o ciclo (id, nome,
+    // formulário) para o cliente saber a que ciclo pertence e carregar as
+    // perguntas — sem isto a avaliação abria sem critérios.
+    const cycleIds = [...new Set(pending.map(r => r.cycleId))];
+    const cycles = cycleIds.length
+      ? await this.prisma.evaluationCampaign
+          .findMany({
+            where: { id: { in: cycleIds } },
+            select: { id: true, name: true, formId: true },
+          })
+          .catch(() => [] as { id: number; name: string; formId: number | null }[])
+      : [];
+    const cycleById = new Map(cycles.map(c => [c.id, c]));
+    return pending.map(r => ({ ...r, cycle: cycleById.get(r.cycleId) ?? null }));
   }
 
   async getMyProgress(evaluatorId: number) {

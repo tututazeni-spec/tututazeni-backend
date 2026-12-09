@@ -39,4 +39,26 @@ describe('assertAdminEvaluatedByOtherAdmin', () => {
     await expect(assertAdminEvaluatedByOtherAdmin(prisma, 4, 3)).resolves.toBeUndefined();
     await expect(assertAdminEvaluatedByOtherAdmin(prisma, 3, 3)).resolves.toBeUndefined();
   });
+
+  it('permite a autoavaliação (SELF) de um admin', async () => {
+    const prisma = prismaWith([{ id: 1, role: { name: 'ADMIN' } }]);
+    await expect(assertAdminEvaluatedByOtherAdmin(prisma, 1, 1, 'SELF')).resolves.toBeUndefined();
+  });
+
+  it('a exceção SELF não permite que um não-admin avalie um admin', async () => {
+    const prisma = prismaWith([
+      { id: 1, role: { name: 'ADMIN' } },
+      { id: 2, role: { name: 'GESTOR' } },
+    ]);
+    await expect(assertAdminEvaluatedByOtherAdmin(prisma, 2, 1, 'SELF')).rejects.toThrow(
+      BadRequestException,
+    );
+  });
+
+  it('um admin continua a não poder dar a sua própria avaliação de gestor', async () => {
+    const prisma = prismaWith([{ id: 1, role: { name: 'ADMIN' } }]);
+    await expect(assertAdminEvaluatedByOtherAdmin(prisma, 1, 1, 'MANAGER')).rejects.toThrow(
+      BadRequestException,
+    );
+  });
 });
