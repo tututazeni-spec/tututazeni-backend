@@ -296,13 +296,26 @@ describe('Talent Development Integration', () => {
   });
 
   describe('Mentoria', () => {
-    it('RH cria mentoria', async () => {
+    it('RH cria mentoria (nasce em rascunho)', async () => {
       const res = await request(app.getHttpServer())
         .post('/talent/mentoring')
         .set('Authorization', `Bearer ${rhToken}`)
-        .send({ mentorId: managerId, menteeId: employeeId, objective: 'Desenvolver soft skills' })
+        .send({
+          mentorId: managerId,
+          menteeId: employeeId,
+          objective: 'Desenvolver soft skills',
+          totalSessions: 1,
+        })
         .expect(201);
       mentoringId = res.body.id;
+      expect(res.body.status).toBe('DRAFT');
+    });
+
+    it('RH publica a mentoria → ACTIVE e cria as sessões pendentes', async () => {
+      const res = await request(app.getHttpServer())
+        .post(`/talent/mentoring/${mentoringId}/publish`)
+        .set('Authorization', `Bearer ${rhToken}`)
+        .expect(201);
       expect(res.body.status).toBe('ACTIVE');
     });
 
@@ -327,7 +340,8 @@ describe('Talent Development Integration', () => {
         .get(`/talent/mentoring/${mentoringId}`)
         .set('Authorization', `Bearer ${employeeToken}`)
         .expect(200);
-      expect(res.body.sessions.length).toBe(1);
+      // 1 sessão pendente criada na publicação + a registada pelo mentor
+      expect(res.body.sessions.length).toBe(2);
     });
 
     it('recomendações de mentor não rebentam', async () => {
@@ -337,7 +351,17 @@ describe('Talent Development Integration', () => {
         .expect(200);
     });
 
-    it('conclui a mentoria', async () => {
+    it('conclui a mentoria (só depois de o mentor assinalar a sessão pendente)', async () => {
+      const detail = await request(app.getHttpServer())
+        .get(`/talent/mentoring/${mentoringId}`)
+        .set('Authorization', `Bearer ${rhToken}`)
+        .expect(200);
+      const pending = detail.body.sessions.find((x: { status: string }) => x.status === 'PENDING');
+      await request(app.getHttpServer())
+        .post(`/talent/mentoring/${mentoringId}/sessions/${pending.id}/complete`)
+        .set('Authorization', `Bearer ${managerToken}`)
+        .send({})
+        .expect(201);
       const res = await request(app.getHttpServer())
         .post(`/talent/mentoring/${mentoringId}/complete`)
         .set('Authorization', `Bearer ${rhToken}`)
