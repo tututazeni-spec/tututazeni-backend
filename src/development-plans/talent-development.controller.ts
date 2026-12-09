@@ -33,6 +33,7 @@ import {
   TalentFilterDto,
   SkillGapFilterDto,
   TalentDevelopmentCreateMentoringDto,
+  UpdateMentoringDto,
   CreateMentoringSessionDto,
   MentoringFilterDto,
   CareerSimulationDto,
@@ -271,7 +272,7 @@ export class TalentDevelopmentController {
   }
 
   @Get('skill-heatmap')
-  @Roles(...ADMIN_ROLES)
+  @Roles(...MGMT_ROLES)
   @ApiOperation({ summary: 'Heatmap de skills por departamento' })
   skillHeatmap(@Query('departmentId') departmentId?: string) {
     return this.svc.getOrgSkillHeatmap(departmentId ? +departmentId : undefined);
@@ -305,6 +306,56 @@ export class TalentDevelopmentController {
   @ApiOperation({ summary: 'Criar mentoria (pareamento)' })
   createMentoring(@Body() dto: TalentDevelopmentCreateMentoringDto) {
     return this.svc.createMentoring(dto);
+  }
+
+  @Patch('mentoring/:id')
+  @Roles(...MGMT_ROLES)
+  @ApiOperation({ summary: 'Editar mentoria em rascunho' })
+  updateMentoring(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateMentoringDto) {
+    return this.svc.updateMentoring(id, dto);
+  }
+
+  @Post('mentoring/:id/publish')
+  @Roles(...MGMT_ROLES)
+  @ApiOperation({ summary: 'Publicar mentoria (rascunho → activa, cria as sessões)' })
+  publishMentoring(@Param('id', ParseIntPipe) id: number) {
+    return this.svc.publishMentoring(id);
+  }
+
+  @Post('mentoring/:id/sessions/:sessionId/complete')
+  @Roles(...ALL_ROLES)
+  @ApiOperation({
+    summary: 'Assinalar sessão como feita (mentor assina; mentorado aguarda aprovação)',
+  })
+  completeSession(
+    @Param('id', ParseIntPipe) id: number,
+    @Param('sessionId', ParseIntPipe) sessionId: number,
+    @CurrentUser() user: CurrentUserData,
+    @Body() body: { summary?: string },
+  ) {
+    return this.svc.completeMentoringSession(id, sessionId, user, body?.summary);
+  }
+
+  @Post('mentoring/:id/sessions/:sessionId/approve')
+  @Roles(...ALL_ROLES)
+  @ApiOperation({ summary: 'Mentor aprova sessão assinalada pelo mentorado' })
+  approveSession(
+    @Param('id', ParseIntPipe) id: number,
+    @Param('sessionId', ParseIntPipe) sessionId: number,
+    @CurrentUser() user: CurrentUserData,
+  ) {
+    return this.svc.approveMentoringSession(id, sessionId, user);
+  }
+
+  @Post('mentoring/:id/sessions/:sessionId/reject')
+  @Roles(...ALL_ROLES)
+  @ApiOperation({ summary: 'Mentor devolve sessão assinalada pelo mentorado' })
+  rejectSession(
+    @Param('id', ParseIntPipe) id: number,
+    @Param('sessionId', ParseIntPipe) sessionId: number,
+    @CurrentUser() user: CurrentUserData,
+  ) {
+    return this.svc.rejectMentoringSession(id, sessionId, user);
   }
 
   @Post('mentoring/:id/sessions')
