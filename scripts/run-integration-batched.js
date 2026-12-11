@@ -36,7 +36,7 @@ const BATCHES = [
   // bootstrap Nest de cada spec ficou mais pesado à medida que app.module.ts
   // acumulou módulos de outras features entretanto integradas. Mesmo split
   // usado acima nos batches 7 e 9.
-  ['course-modules', 'courses', 'crm-beneficiaries', 'crm-funders', 'crm-partners'],
+  ['course-modules', 'courses'],
   ['dashboard', 'dashboard-institutional', 'dashboard-rh', 'declarations'],
   // Split preventivo (mesmo motivo dos batches 3/7/9): 9 módulos por processo
   // já não cabe folgadamente na heap de 4 GB com o app.module.ts actual.

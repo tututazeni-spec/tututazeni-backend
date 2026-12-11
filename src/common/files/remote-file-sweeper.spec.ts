@@ -439,7 +439,7 @@ describe('catálogo de ficheiros guardados', () => {
     const labels = STORED_FILE_TARGETS.map(t => `${t.model}.${t.field}`);
     expect(new Set(labels).size).toBe(labels.length);
     expect(labels).toEqual(
-      expect.arrayContaining(['document.fileUrl', 'partner.logoUrl', 'declarationAttachment.url']),
+      expect.arrayContaining(['document.fileUrl', 'libraryItem.fileUrl', 'declarationAttachment.url']),
     );
     expect(labels).not.toContain('contentAsset.url'); // ligações livres (YouTube) nunca se descarregam
   });

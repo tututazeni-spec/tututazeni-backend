@@ -276,25 +276,6 @@ export const INTEGRATION_CATALOG: CatalogEntry[] = [
     aliases: ['API', 'ERP', 'SSO', 'Integrations'],
   },
   {
-    key: 'CrmBeneficiaries',
-    label: 'CRM — Beneficiários',
-    description: 'Aprovação de registos, actualizações e procedimentos relativos a beneficiários.',
-    aliases: ['Beneficiarios'],
-  },
-  {
-    key: 'CrmPartners',
-    label: 'CRM — Parceiros',
-    description: 'Validação de parceiros, documentação e alterações de registo.',
-    aliases: ['Parceiros'],
-  },
-  {
-    key: 'CrmFunders',
-    label: 'CRM — Financiadores',
-    description:
-      'Revisão de informação, documentação e processos de relacionamento com financiadores.',
-    aliases: ['Financiadores'],
-  },
-  {
     key: 'Processes',
     label: 'Processes',
     description: 'Execução dos próprios fluxos, tarefas, aprovações e subprocessos.',

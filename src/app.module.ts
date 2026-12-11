@@ -84,9 +84,6 @@ import { ApiIntegrationModule } from './api-integration/api-integration.module';
 import { AutomationModule } from './automation/automation.module';
 import { SearchModule } from './search/search.module';
 import { PdfModule } from './pdf/pdf.module';
-import { CrmBeneficiariesModule } from './crm-beneficiaries/crm-beneficiaries.module';
-import { CrmPartnersModule } from './crm-partners/crm-partners.module';
-import { CrmFundersModule } from './crm-funders/crm-funders.module';
 // LibraryModule único junta LibraryController (/library — repositório
 // documental), ContentLibraryController (/content-library — catálogo
 // multimédia) e KnowledgeController (/knowledge — base de conhecimento) —
@@ -240,9 +237,6 @@ const accessPath = (url = ''): string => url.split('?')[0];
     ApiIntegrationModule,
     AutomationModule,
     SearchModule,
-    CrmBeneficiariesModule,
-    CrmPartnersModule,
-    CrmFundersModule,
     LibraryModule,
     DashboardInstitutionalModule,
     HealthModule,

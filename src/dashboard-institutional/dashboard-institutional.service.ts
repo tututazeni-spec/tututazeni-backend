@@ -60,10 +60,6 @@ export class DashboardInstitutionalService {
           courses,
           activeEnrollments,
           completedThisYear,
-          beneficiaries,
-          partners,
-          funders,
-          totalFundingAgg,
           libraryItems,
           certificates,
           badgesIssued,
@@ -74,19 +70,6 @@ export class DashboardInstitutionalService {
           this.prisma.read.enrollment.count({ where: { status: 'IN_PROGRESS' } }),
           this.prisma.read.enrollment.count({
             where: { status: 'COMPLETED', completedAt: { gte: startOfYear } },
-          }),
-          this.prisma.read.beneficiary.count({
-            where: { status: 'ACTIVE', deletedAt: null },
-          }),
-          this.prisma.read.partner.count({
-            where: { status: 'ACTIVE', deletedAt: null },
-          }),
-          this.prisma.read.funder.count({
-            where: { status: 'ACTIVE', deletedAt: null },
-          }),
-          this.prisma.read.fundingGrant.aggregate({
-            _sum: { amount: true },
-            where: { status: 'ACTIVE', deletedAt: null },
           }),
           this.prisma.read.libraryItem.count({ where: { deletedAt: null } }),
           // Fase F2: IssuedCertificate absorvido por Certificate. Restrito aos
@@ -101,23 +84,6 @@ export class DashboardInstitutionalService {
           }),
         ]);
 
-        const totalFunding = totalFundingAgg?._sum?.amount || 0;
-
-        // Financiamento activo do ano corrente por trimestre de início (T1..T4).
-        const grantsThisYear = await this.prisma.read.fundingGrant.findMany({
-          where: {
-            status: 'ACTIVE',
-            deletedAt: null,
-            startDate: { gte: startOfYear },
-          },
-          select: { amount: true, startDate: true },
-        });
-        const fundingByQuarter = [0, 1, 2, 3].map(q => ({
-          label: `T${q + 1}`,
-          value: grantsThisYear
-            .filter(g => Math.floor(g.startDate.getMonth() / 3) === q)
-            .reduce((s, g) => s + g.amount, 0),
-        }));
         const completionRate = users > 0 ? (completedThisYear / users) * 100 : 0;
 
         return {
@@ -127,13 +93,6 @@ export class DashboardInstitutionalService {
             activeEnrollments,
             completedThisYear,
             completionRate: Math.round(completionRate * 10) / 10,
-          },
-          crm: {
-            beneficiaries,
-            partners,
-            funders,
-            totalFunding,
-            fundingByQuarter,
           },
           knowledge: { libraryItems, certificates, badgesIssued },
         };
@@ -178,18 +137,6 @@ export class DashboardInstitutionalService {
     return data;
   }
 
-  // ─── DISTRIBUIÇÃO GEOGRÁFICA ─────────────────────────
-
-  async getGeographicDistribution() {
-    const beneficiariesByProvince = await this.prisma.read.beneficiary.groupBy({
-      by: ['province'],
-      where: { deletedAt: null, province: { not: null } },
-      _count: { id: true },
-      orderBy: { _count: { id: 'desc' } },
-    });
-    return { beneficiariesByProvince: beneficiariesByProvince || [] };
-  }
-
   // ─── ALERTAS INSTITUCIONAIS ──────────────────────────
 
   async getAlerts() {
@@ -199,10 +146,6 @@ export class DashboardInstitutionalService {
 
     const [
       expiredCerts,
-      overdueReports,
-      followUps,
-      expiringContracts,
-      overdueMilestones,
       pendingApprovals,
     ] = await this.prisma.$transaction([
       this.prisma.read.certificate.count({
@@ -213,45 +156,17 @@ export class DashboardInstitutionalService {
           deletedAt: null,
         },
       }),
-      this.prisma.read.funderReport.count({
-        where: { dueDate: { lt: now }, status: { in: ['PENDING', 'REJECTED'] } },
-      }),
-      this.prisma.read.beneficiary.count({
-        where: {
-          nextFollowUpAt: { lte: in7Days },
-          status: 'ACTIVE',
-          deletedAt: null,
-        },
-      }),
-      this.prisma.read.partner.count({
-        where: {
-          contractEnd: { lte: in30Days, gte: now },
-          status: 'ACTIVE',
-          deletedAt: null,
-        },
-      }),
-      this.prisma.read.partnerMilestone.count({
-        where: {
-          status: { in: ['PENDING', 'IN_PROGRESS'] },
-          dueDate: { lt: now },
-          deletedAt: null,
-        },
-      }),
       this.prisma.read.libraryItem.count({
         where: { isApproved: false, deletedAt: null },
       }),
     ]);
 
     return {
-      critical: expiredCerts + overdueReports + overdueMilestones,
-      warnings: expiringContracts + pendingApprovals,
-      reminders: followUps,
+      critical: expiredCerts,
+      warnings: pendingApprovals,
+      reminders: 0,
       details: {
         expiredCerts,
-        overdueReports,
-        followUps,
-        expiringContracts,
-        overdueMilestones,
         pendingApprovals,
       },
     };
@@ -275,8 +190,6 @@ export class DashboardInstitutionalService {
       metrics: JSON.stringify(summary),
       totalUsers: summary.people.total,
       totalEnrollments: summary.learning.activeEnrollments,
-      totalBeneficiaries: summary.crm.beneficiaries,
-      totalFunding: summary.crm.totalFunding,
       totalCertificates: summary.knowledge.certificates,
       completionRate: summary.learning.completionRate,
       createdById: userId,
@@ -367,8 +280,6 @@ export class DashboardInstitutionalService {
       comparison: {
         users: delta(s1.totalUsers, s2.totalUsers),
         enrollments: delta(s1.totalEnrollments, s2.totalEnrollments),
-        beneficiaries: delta(s1.totalBeneficiaries, s2.totalBeneficiaries),
-        funding: delta(s1.totalFunding, s2.totalFunding),
         certificates: delta(s1.totalCertificates, s2.totalCertificates),
         completionRate: delta(s1.completionRate, s2.completionRate),
       },
@@ -427,11 +338,10 @@ export class DashboardInstitutionalService {
   // chamava; isto é só a composição que o frontend consome de um único sítio.
 
   async getExecutive(period?: DashboardPeriod) {
-    const [organization, summary, growthTrend, geographic, alerts, modules] = await Promise.all([
+    const [organization, summary, growthTrend, alerts, modules] = await Promise.all([
       this.dashboardService.getExecutiveDashboard(period),
       this.getExecutiveSummary(),
       this.getGrowthTrend(6),
-      this.getGeographicDistribution(),
       this.getAlerts(),
       this.getModulesOverview(),
     ]);
@@ -440,7 +350,6 @@ export class DashboardInstitutionalService {
       organization,
       summary,
       growthTrend,
-      geographic,
       alerts,
       modules,
     };

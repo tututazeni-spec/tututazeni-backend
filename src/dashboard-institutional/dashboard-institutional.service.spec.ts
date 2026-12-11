@@ -17,12 +17,6 @@ const mockPrisma = {
   user: { count: jest.fn() },
   course: { count: jest.fn() },
   enrollment: { count: jest.fn() },
-  beneficiary: { count: jest.fn(), groupBy: jest.fn() },
-  partner: { count: jest.fn() },
-  partnerMilestone: { count: jest.fn() },
-  funder: { count: jest.fn() },
-  fundingGrant: { aggregate: jest.fn(), findMany: jest.fn().mockResolvedValue([]) },
-  funderReport: { count: jest.fn() },
   libraryItem: { count: jest.fn() },
   certificate: { count: jest.fn() },
   badgeAward: { count: jest.fn() },
@@ -131,17 +125,13 @@ describe('DashboardInstitutionalService', () => {
   });
 
   describe('getExecutiveSummary', () => {
-    it('deve retornar resumo com people, learning, crm, knowledge', async () => {
+    it('deve retornar resumo com people, learning, knowledge', async () => {
       mockPrisma.$transaction.mockResolvedValue([
         100,
         10,
         25,
         40,
         60,
-        30,
-        5,
-        3,
-        { _sum: { amount: 5000000 } },
         50,
         80,
         20,
@@ -149,10 +139,9 @@ describe('DashboardInstitutionalService', () => {
       const result = await service.getExecutiveSummary();
       expect(result).toHaveProperty('people');
       expect(result).toHaveProperty('learning');
-      expect(result).toHaveProperty('crm');
+      expect(result).not.toHaveProperty('crm');
       expect(result).toHaveProperty('knowledge');
       expect(result.people.total).toBe(100);
-      expect(result.crm.totalFunding).toBe(5000000);
     });
 
     it('getExecutiveSummary usa cache com chave e TTL certos', async () => {
@@ -171,10 +160,6 @@ describe('DashboardInstitutionalService', () => {
         25,
         40,
         50,
-        30,
-        5,
-        3,
-        { _sum: { amount: 0 } },
         50,
         80,
         20,
@@ -198,25 +183,14 @@ describe('DashboardInstitutionalService', () => {
 
   describe('getAlerts', () => {
     it('deve retornar críticos, avisos e lembretes', async () => {
-      mockPrisma.$transaction.mockResolvedValue([2, 1, 3, 1, 0, 4]);
+      mockPrisma.$transaction.mockResolvedValue([2, 4]);
       const result = await service.getAlerts();
       expect(result).toHaveProperty('critical');
       expect(result).toHaveProperty('warnings');
       expect(result).toHaveProperty('reminders');
-      expect(result.critical).toBe(3); // 2+1+0
-      expect(result.warnings).toBe(5); // 1+4
-      expect(result.reminders).toBe(3);
-    });
-  });
-
-  describe('getGeographicDistribution', () => {
-    it('deve retornar distribuição por província', async () => {
-      mockPrisma.beneficiary.groupBy.mockResolvedValue([
-        { province: 'LUANDA', _count: { id: 10 } },
-      ]);
-      const result = await service.getGeographicDistribution();
-      expect(result).toHaveProperty('beneficiariesByProvince');
-      expect(result.beneficiariesByProvince).toHaveLength(1);
+      expect(result.critical).toBe(2);
+      expect(result.warnings).toBe(4);
+      expect(result.reminders).toBe(0);
     });
   });
 
@@ -229,10 +203,6 @@ describe('DashboardInstitutionalService', () => {
         25,
         40,
         60,
-        30,
-        5,
-        3,
-        { _sum: { amount: 5000000 } },
         50,
         80,
         20,
@@ -275,16 +245,12 @@ describe('DashboardInstitutionalService', () => {
         {
           totalUsers: 100,
           totalEnrollments: 40,
-          totalBeneficiaries: 30,
-          totalFunding: 1000000,
           totalCertificates: 50,
           completionRate: 60,
         },
         {
           totalUsers: 120,
           totalEnrollments: 50,
-          totalBeneficiaries: 35,
-          totalFunding: 1500000,
           totalCertificates: 70,
           completionRate: 65,
         },
@@ -331,9 +297,6 @@ describe('DashboardInstitutionalService', () => {
     it('deve compor organização (DashboardService) + resumo institucional num único payload', async () => {
       jest.spyOn(service, 'getExecutiveSummary').mockResolvedValue({ mock: 'summary' } as any);
       jest.spyOn(service, 'getGrowthTrend').mockResolvedValue([{ month: 'Jan' }] as any);
-      jest
-        .spyOn(service, 'getGeographicDistribution')
-        .mockResolvedValue({ beneficiariesByProvince: [] } as any);
       jest.spyOn(service, 'getAlerts').mockResolvedValue({ critical: 0 } as any);
       jest.spyOn(service, 'getModulesOverview').mockResolvedValue({ engagement: null } as any);
 
@@ -343,7 +306,6 @@ describe('DashboardInstitutionalService', () => {
       expect(result.organization.talentHealth).toEqual({ healthScore: 72, grade: 'B' });
       expect(result.summary).toEqual({ mock: 'summary' });
       expect(result.growthTrend).toEqual([{ month: 'Jan' }]);
-      expect(result.geographic).toEqual({ beneficiariesByProvince: [] });
       expect(result.alerts).toEqual({ critical: 0 });
       expect(result.modules).toEqual({ engagement: null });
     });
