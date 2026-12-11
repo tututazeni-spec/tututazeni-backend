@@ -144,10 +144,7 @@ export class DashboardInstitutionalService {
     const in7Days = new Date(now.getTime() + 7 * 86400000);
     const in30Days = new Date(now.getTime() + 30 * 86400000);
 
-    const [
-      expiredCerts,
-      pendingApprovals,
-    ] = await this.prisma.$transaction([
+    const [expiredCerts, pendingApprovals] = await this.prisma.$transaction([
       this.prisma.read.certificate.count({
         where: {
           legacyIssuedCertId: { not: null },

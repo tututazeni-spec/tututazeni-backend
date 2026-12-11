@@ -126,16 +126,7 @@ describe('DashboardInstitutionalService', () => {
 
   describe('getExecutiveSummary', () => {
     it('deve retornar resumo com people, learning, knowledge', async () => {
-      mockPrisma.$transaction.mockResolvedValue([
-        100,
-        10,
-        25,
-        40,
-        60,
-        50,
-        80,
-        20,
-      ]);
+      mockPrisma.$transaction.mockResolvedValue([100, 10, 25, 40, 60, 50, 80, 20]);
       const result = await service.getExecutiveSummary();
       expect(result).toHaveProperty('people');
       expect(result).toHaveProperty('learning');
@@ -154,16 +145,7 @@ describe('DashboardInstitutionalService', () => {
     });
 
     it('deve calcular completionRate correctamente', async () => {
-      mockPrisma.$transaction.mockResolvedValue([
-        100,
-        10,
-        25,
-        40,
-        50,
-        50,
-        80,
-        20,
-      ]);
+      mockPrisma.$transaction.mockResolvedValue([100, 10, 25, 40, 50, 50, 80, 20]);
       const result = await service.getExecutiveSummary();
       expect(result.learning.completionRate).toBe(50);
     });
@@ -197,16 +179,7 @@ describe('DashboardInstitutionalService', () => {
   describe('createSnapshot', () => {
     it('deve criar snapshot com métricas em JSON', async () => {
       mockPrisma.institutionalSnapshot.findUnique.mockResolvedValue(null);
-      mockPrisma.$transaction.mockResolvedValue([
-        100,
-        10,
-        25,
-        40,
-        60,
-        50,
-        80,
-        20,
-      ]);
+      mockPrisma.$transaction.mockResolvedValue([100, 10, 25, 40, 60, 50, 80, 20]);
       mockPrisma.institutionalSnapshot.create.mockResolvedValue({
         id: 'snap-1',
         period: '2026-06',
