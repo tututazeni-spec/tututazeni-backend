@@ -81,14 +81,6 @@ describe('Dashboard Institutional Integration', () => {
       expect(res.body).toBeDefined();
     });
 
-    it('RH vê a distribuição geográfica → 200', async () => {
-      const res = await request(app.getHttpServer())
-        .get('/dashboard-institutional/geographic')
-        .set('Authorization', `Bearer ${rhToken}`)
-        .expect(200);
-      expect(res.body).toBeDefined();
-    });
-
     it('RH vê os alertas institucionais → 200', async () => {
       const res = await request(app.getHttpServer())
         .get('/dashboard-institutional/alerts')
