@@ -829,6 +829,26 @@ export class EventsService {
     return updated;
   }
 
+  /** Rótulos em português dos estados de inscrição (exportações CSV/PDF). */
+  private static readonly PARTICIPANT_STATUS_PT: Record<string, string> = {
+    PENDING: 'Pendente',
+    CONFIRMED: 'Confirmado',
+    WAITLIST: 'Lista de espera',
+    PRESENT: 'Presente',
+    ABSENT: 'Ausente',
+    CANCELLED: 'Cancelado',
+    NO_SHOW: 'Não apareceu',
+    REJECTED: 'Rejeitado',
+  };
+
+  private static readonly CHECKIN_STATE_PT: Record<string, string> = {
+    SAIDA_REGISTADA: 'Saída registada',
+    ENTRADA_REGISTADA: 'Entrada registada',
+    PRESENTE: 'Presente',
+    AUSENTE: 'Ausente',
+    PENDENTE: 'Pendente',
+  };
+
   async exportParticipantsCsv(
     eventId: number,
     filters: EventParticipantFilterDto,
@@ -843,7 +863,7 @@ export class EventsService {
       departamento: p.user.department?.name ?? '',
       unidade: p.user.unit?.name ?? '',
       dataInscricao: p.registeredAt.toISOString(),
-      estadoInscricao: p.status,
+      estadoInscricao: EventsService.PARTICIPANT_STATUS_PT[p.status] ?? p.status,
       dataConfirmacao: p.confirmedAt ? p.confirmedAt.toISOString() : '',
       checkIn: p.checkedInAt ? p.checkedInAt.toISOString() : '',
       checkOut: p.checkedOutAt ? p.checkedOutAt.toISOString() : '',
@@ -1014,7 +1034,7 @@ export class EventsService {
       saida: p.checkedOutAt ? p.checkedOutAt.toISOString() : '',
       duracaoMinutos: p.durationMinutes ?? '',
       metodo: p.checkinMethod ?? '',
-      estado: p.checkinState,
+      estado: EventsService.CHECKIN_STATE_PT[p.checkinState] ?? p.checkinState,
       observacao: p.checkinNote ?? '',
     }));
 
