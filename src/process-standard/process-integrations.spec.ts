@@ -10,10 +10,10 @@ import { auditActionLabel, csvCell, parseAuditMeta, auditRefs } from './process-
 import { inferAuditSource, resolveAuditFields } from './process-audit';
 
 describe('matriz de integração (§15)', () => {
-  it('cobre a matriz do documento (48 linhas; «Instructor» e «Instructor / Formadores» fundidas), sem chaves repetidas', () => {
+  it('cobre a matriz do documento (45 linhas; «Instructor» e «Instructor / Formadores» fundidas), sem chaves repetidas', () => {
     const keys = INTEGRATION_CATALOG.map(c => c.key);
     expect(new Set(keys).size).toBe(keys.length);
-    expect(keys.length).toBe(47);
+    expect(keys.length).toBe(44);
   });
 
   it('resolve nomes alternativos para o módulo certo', () => {

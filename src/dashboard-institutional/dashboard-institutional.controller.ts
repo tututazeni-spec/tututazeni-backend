@@ -59,13 +59,6 @@ export class DashboardInstitutionalController {
     return this.service.getGrowthTrend(months);
   }
 
-  @Get('geographic')
-  @Roles(Role.ADMIN, Role.RH, Role.GESTOR)
-  @ApiOperation({ summary: 'Distribuição geográfica' })
-  getGeographicDistribution() {
-    return this.service.getGeographicDistribution();
-  }
-
   @Get('alerts')
   @Roles(Role.ADMIN, Role.RH, Role.GESTOR)
   @ApiOperation({ summary: 'Alertas institucionais' })

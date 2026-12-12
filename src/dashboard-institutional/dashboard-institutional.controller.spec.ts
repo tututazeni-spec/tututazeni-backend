@@ -8,7 +8,6 @@ const mockSvc = {
   getExecutive: jest.fn().mockResolvedValue({}),
   getExecutiveSummary: jest.fn().mockResolvedValue({}),
   getGrowthTrend: jest.fn().mockResolvedValue([]),
-  getGeographicDistribution: jest.fn().mockResolvedValue([]),
   getAlerts: jest.fn().mockResolvedValue([]),
   getModulesOverview: jest.fn().mockResolvedValue({}),
   createSnapshot: jest.fn().mockResolvedValue({ id: 1 }),
@@ -52,11 +51,6 @@ describe('DashboardInstitutionalController', () => {
   it('getGrowthTrend → getGrowthTrend(months)', async () => {
     await controller.getGrowthTrend(6);
     expect(mockSvc.getGrowthTrend).toHaveBeenCalledWith(6);
-  });
-
-  it('getGeographicDistribution → getGeographicDistribution()', async () => {
-    await controller.getGeographicDistribution();
-    expect(mockSvc.getGeographicDistribution).toHaveBeenCalled();
   });
 
   it('getAlerts → getAlerts()', async () => {

@@ -215,7 +215,6 @@ export class AiDataAccessService {
       evaluation: /avaliac/,
       reports: /relatorio/,
       analytics: /indicador|desempenho/,
-      crm: /beneficiari|financiador|parceiro/,
       'live-classes': /aula.*vivo/,
       'content-library': /biblioteca/,
       certificates: /certificad/,
