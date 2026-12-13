@@ -6,6 +6,7 @@
 import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import PDFDocument from 'pdfkit';
+import { applyExportLogo, resolveExportLogo } from '../common/helpers/export-branding';
 import { PrismaService } from '../prisma/prisma.service';
 import { CurrentUserData } from '../common/decorators';
 import { isPrivileged } from '../common/authz/ownership';
@@ -642,8 +643,10 @@ export class AvatarTrainingReportsService {
             : String(v);
     const day = (d: string) => d.slice(0, 10);
 
+    const logo = await resolveExportLogo(this.prisma);
     const buffer = await new Promise<Buffer>((resolve, reject) => {
       const doc = new PDFDocument({ margin: 36, size: 'A4', layout: 'landscape' });
+      applyExportLogo(doc, logo);
       const chunks: Buffer[] = [];
       doc.on('data', (d: Buffer) => chunks.push(d));
       doc.on('end', () => resolve(Buffer.concat(chunks)));

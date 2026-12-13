@@ -1,5 +1,7 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, Optional } from '@nestjs/common';
 import PDFDocument from 'pdfkit';
+import { applyExportLogo, resolveExportLogo } from '../common/helpers/export-branding';
+import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../common/services/audit.service';
 import { buildXlsxBuffer } from '../common/utils/xlsx-export.util';
 import { AdminCertificateRow, CertificatesAdminService } from './certificates-admin.service';
@@ -65,6 +67,7 @@ export class CertificatesExportService {
     private readonly admin: CertificatesAdminService,
     private readonly scope: CertificateScopeService,
     private readonly audit: AuditService,
+    @Optional() private readonly prisma?: PrismaService,
   ) {}
 
   async exportCertificates(
@@ -124,8 +127,10 @@ export class CertificatesExportService {
     };
   }
 
-  private renderPdf(rows: string[][], now: Date): Promise<Buffer> {
+  private async renderPdf(rows: string[][], now: Date): Promise<Buffer> {
+    const logo = await resolveExportLogo(this.prisma);
     const doc = new PDFDocument({ size: 'A4', layout: 'landscape', margin: 40 });
+    applyExportLogo(doc, logo);
     const chunks: Buffer[] = [];
     const done = new Promise<Buffer>((resolve, reject) => {
       doc.on('data', (c: Buffer) => chunks.push(c));

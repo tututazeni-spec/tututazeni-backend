@@ -2,8 +2,10 @@
 // Exportação dos resultados de uma avaliação formal (um ficheiro por
 // avaliação) em CSV, Excel ou PDF — mesma lista que GET /assessments/:id/results.
 
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import PDFDocument from 'pdfkit';
+import { applyExportLogo, resolveExportLogo } from '../common/helpers/export-branding';
+import { PrismaService } from '../prisma/prisma.service';
 import { CurrentUserData } from '../common/decorators';
 import { AuditService } from '../common/services/audit.service';
 import { buildCsv } from '../common/utils/csv-safe.util';
@@ -46,6 +48,7 @@ export class AssessmentsExportService {
   constructor(
     private readonly assessments: AssessmentsService,
     private readonly audit: AuditService,
+    @Optional() private readonly prisma?: PrismaService,
   ) {}
 
   async exportResults(
@@ -95,8 +98,10 @@ export class AssessmentsExportService {
     };
   }
 
-  private renderPdf(title: string, rows: string[][], now: Date): Promise<Buffer> {
+  private async renderPdf(title: string, rows: string[][], now: Date): Promise<Buffer> {
+    const logo = await resolveExportLogo(this.prisma);
     const doc = new PDFDocument({ size: 'A4', layout: 'landscape', margin: 40 });
+    applyExportLogo(doc, logo);
     const chunks: Buffer[] = [];
     const done = new Promise<Buffer>((resolve, reject) => {
       doc.on('data', (c: Buffer) => chunks.push(c));

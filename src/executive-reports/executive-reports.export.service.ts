@@ -2,9 +2,11 @@
 // Exportação de relatórios executivos em PDF, Excel e CSV (docs §7). Exporta
 // sempre o conteúdo já guardado no relatório — o ficheiro reflecte exactamente
 // o que foi gerado, com data, autor, filtros e versões.
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import ExcelJS from 'exceljs';
 import PDFDocument from 'pdfkit';
+import { applyExportLogo, resolveExportLogo } from '../common/helpers/export-branding';
+import { PrismaService } from '../prisma/prisma.service';
 import type { ReportSection } from './executive-reports.builder.service';
 
 export type ExportFormat = 'PDF' | 'XLSX' | 'CSV';
@@ -42,6 +44,8 @@ function filterLines(filters: Record<string, unknown>): string[] {
 
 @Injectable()
 export class ExecutiveReportsExportService {
+  constructor(@Optional() private readonly prisma?: PrismaService) {}
+
   async export(content: ReportContent, format: ExportFormat): Promise<ExportedFile> {
     switch (format) {
       case 'XLSX':
@@ -136,9 +140,11 @@ export class ExecutiveReportsExportService {
 
   // ─── PDF ──────────────────────────────────────────────────────────────────
 
-  private toPdf(c: ReportContent): Promise<Buffer> {
+  private async toPdf(c: ReportContent): Promise<Buffer> {
+    const logo = await resolveExportLogo(this.prisma);
     return new Promise((resolve, reject) => {
       const doc = new PDFDocument({ margin: 40, size: 'A4', bufferPages: true });
+      applyExportLogo(doc, logo);
       const chunks: Buffer[] = [];
       doc.on('data', (d: Buffer) => chunks.push(d));
       doc.on('end', () => resolve(Buffer.concat(chunks)));
