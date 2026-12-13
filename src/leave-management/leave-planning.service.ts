@@ -192,8 +192,15 @@ export class LeavePlanningService {
     for (const l of pending)
       spread(l.startDate, l.endDate, l.user.departmentId, l.userId, 'pending');
 
-    // ── Equipas (departamentos com colaboradores no âmbito)
-    const deptIds = [...new Set([...headcountOf.keys()])];
+    // ── Equipas (departamentos com colaboradores no âmbito). A organização, sem
+    // filtros de unidade/departamento, vê também os departamentos sem
+    // colaboradores activos (efectivo 0, disponibilidade 100%), para a lista
+    // ficar completa.
+    const allDepartments =
+      leaveScopeOf(viewer) === 'ORGANIZATION' && !filters.unitId && !filters.departmentId;
+    const deptIds: Array<number | null> = [
+      ...new Set([...headcountOf.keys(), ...(allDepartments ? departments.map(d => d.id) : [])]),
+    ];
     const teams = deptIds
       .map(departmentId => {
         const headcount = headcountOf.get(departmentId) ?? 0;
