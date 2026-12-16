@@ -94,7 +94,7 @@ export class CompetenciesService {
         courses: { include: { course: { select: { id: true, title: true, status: true } } } },
         positions: { include: { position: { select: { id: true, name: true, level: true } } } },
         proficiencyLevels: { orderBy: { value: 'asc' } },
-        owner: { select: { id: true, fullName: true } },
+        owner: { select: { id: true, fullName: true, avatarUrl: true } },
         _count: { select: { userCompetencies: true, endorsements: true } },
       },
     });

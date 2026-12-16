@@ -7,6 +7,7 @@
 import { Injectable, Logger, NotFoundException, ConflictException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import PDFDocument from 'pdfkit';
+import { applyExportLogo, resolveExportLogo } from '../common/helpers/export-branding';
 import { PrismaService } from '../prisma/prisma.service';
 import { assertCanAccess, isPrivileged } from '../common/authz/ownership';
 import { CurrentUserData } from '../common/types/current-user';
@@ -490,8 +491,10 @@ export class TrainingPlanService {
       { label: 'Orçamento', w: 70, get: t => String(t.plannedBudget ?? 0) },
     ];
 
+    const logo = await resolveExportLogo(this.prisma);
     return new Promise<Buffer>((resolve, reject) => {
       const doc = new PDFDocument({ margin: 36, size: 'A4', layout: 'landscape' });
+      applyExportLogo(doc, logo);
       const chunks: Buffer[] = [];
       doc.on('data', (d: Buffer) => chunks.push(d));
       doc.on('end', () => resolve(Buffer.concat(chunks)));

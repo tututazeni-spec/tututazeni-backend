@@ -38,6 +38,8 @@ export const LARGE_BODY_PREFIXES: readonly string[] = [
   '/onboarding/documents',
   // Respostas com ficheiro (FILE_UPLOAD) vão inline em base64 no save/submit da tentativa.
   '/assessments/attempts',
+  // Comprovativos de licenças e ausências: PDF/imagem até 4 MB em data URL (~5,5 MB no JSON).
+  '/leave',
 ];
 
 export function applyLargeBodyLimits(

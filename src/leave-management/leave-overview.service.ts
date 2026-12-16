@@ -165,6 +165,23 @@ export class LeaveOverviewService {
       })
       .sort((a, b) => b.rate - a.rate);
 
+    // Departamentos sem colaboradores activos também aparecem (taxa 0), para
+    // a organização ver a lista completa. Só sem filtros de unidade/departamento.
+    if (leaveScopeOf(user) === 'ORGANIZATION' && !filters.unitId && !filters.departmentId) {
+      const present = new Set(absenteeismByDepartment.map(d => d.departmentId));
+      for (const d of departments) {
+        if (!present.has(d.id)) {
+          absenteeismByDepartment.push({
+            departmentId: d.id,
+            department: d.name,
+            headcount: 0,
+            absenceDays: 0,
+            rate: 0,
+          });
+        }
+      }
+    }
+
     // ── Por estado
     const byStatus = Object.values(LeaveStatus)
       .filter(s => s !== LeaveStatus.DRAFT)

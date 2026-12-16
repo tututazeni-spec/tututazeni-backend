@@ -6,6 +6,7 @@ import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import ExcelJS from 'exceljs';
 import PDFDocument from 'pdfkit';
+import { applyExportLogo, resolveExportLogo } from '../common/helpers/export-branding';
 import { PrismaService } from '../prisma/prisma.service';
 import { CurrentUserData } from '../common/decorators';
 import { ProcessStandardService } from './process-standard.service';
@@ -653,15 +654,17 @@ export class ProcessReportsService {
     ] as Array<[string, string | number, string]>;
   }
 
-  private toPdf(
+  private async toPdf(
     o: Awaited<ReturnType<ProcessReportsService['overview']>>,
     indicators: Array<[string, string | number, string]>,
     f: ProcessReportFilterDto,
     user: CurrentUserData,
     now: Date,
   ): Promise<Buffer> {
+    const logo = await resolveExportLogo(this.prisma);
     return new Promise((resolve, reject) => {
       const doc = new PDFDocument({ margin: 40, size: 'A4' });
+      applyExportLogo(doc, logo);
       const chunks: Buffer[] = [];
       doc.on('data', (c: Buffer) => chunks.push(c));
       doc.on('end', () => resolve(Buffer.concat(chunks)));

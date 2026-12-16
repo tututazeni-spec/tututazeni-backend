@@ -6,6 +6,7 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import PDFDocument from 'pdfkit';
+import { applyExportLogo, resolveExportLogo } from '../common/helpers/export-branding';
 import { PrismaService } from '../prisma/prisma.service';
 import { buildXlsxBuffer } from '../common/utils/xlsx-export.util';
 import { HistoryEventType, HistoryReportDto, HistoryReportType, MovementType } from './history.dto';
@@ -245,8 +246,10 @@ export class HistoryReportsService {
       };
     }
 
+    const logo = await resolveExportLogo(this.prisma);
     const buffer = await new Promise<Buffer>((resolve, reject) => {
       const doc = new PDFDocument({ margin: 30, size: 'A4', layout: 'landscape' });
+      applyExportLogo(doc, logo);
       const chunks: Buffer[] = [];
       doc.on('data', (d: Buffer) => chunks.push(d));
       doc.on('end', () => resolve(Buffer.concat(chunks)));

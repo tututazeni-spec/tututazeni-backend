@@ -1,5 +1,7 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import PDFDocument from 'pdfkit';
+import { applyExportLogo, resolveExportLogo } from '../common/helpers/export-branding';
+import { PrismaService } from '../prisma/prisma.service';
 import { CurrentUserData } from '../common/decorators';
 import { AuditService } from '../common/services/audit.service';
 import { buildXlsxBuffer } from '../common/utils/xlsx-export.util';
@@ -56,6 +58,7 @@ export class CohortsExportService {
     private readonly courses: CoursesService,
     private readonly audit: AuditService,
     private readonly sessions: CohortSessionsService,
+    @Optional() private readonly prisma?: PrismaService,
   ) {}
 
   async export(
@@ -161,11 +164,13 @@ export class CohortsExportService {
     };
   }
 
-  private renderAttendancePdf(
+  private async renderAttendancePdf(
     sheet: Awaited<ReturnType<CoursesService['getCohortAttendanceSheet']>>,
     now: Date,
   ): Promise<Buffer> {
+    const logo = await resolveExportLogo(this.prisma);
     const doc = new PDFDocument({ size: 'A4', layout: 'landscape', margin: 40 });
+    applyExportLogo(doc, logo);
     const chunks: Buffer[] = [];
     const done = new Promise<Buffer>((resolve, reject) => {
       doc.on('data', (c: Buffer) => chunks.push(c));
@@ -272,8 +277,10 @@ export class CohortsExportService {
     return done;
   }
 
-  private renderPdf(title: string, rows: string[][], now: Date): Promise<Buffer> {
+  private async renderPdf(title: string, rows: string[][], now: Date): Promise<Buffer> {
+    const logo = await resolveExportLogo(this.prisma);
     const doc = new PDFDocument({ size: 'A4', layout: 'landscape', margin: 40 });
+    applyExportLogo(doc, logo);
     const chunks: Buffer[] = [];
     const done = new Promise<Buffer>((resolve, reject) => {
       doc.on('data', (c: Buffer) => chunks.push(c));
@@ -428,7 +435,7 @@ export class CohortsExportService {
     };
   }
 
-  private renderReportPdf(
+  private async renderReportPdf(
     report: Awaited<ReturnType<CohortSessionsService['getReport']>>,
     headers: string[],
     rows: Array<Record<string, string | number>>,
@@ -436,7 +443,9 @@ export class CohortsExportService {
     criteria: string,
     now: Date,
   ): Promise<Buffer> {
+    const logo = await resolveExportLogo(this.prisma);
     const doc = new PDFDocument({ size: 'A4', layout: 'landscape', margin: 40 });
+    applyExportLogo(doc, logo);
     const chunks: Buffer[] = [];
     const done = new Promise<Buffer>((resolve, reject) => {
       doc.on('data', (c: Buffer) => chunks.push(c));

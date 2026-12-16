@@ -14,6 +14,7 @@ import {
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import PDFDocument from 'pdfkit';
+import { applyExportLogo, resolveExportLogo } from '../common/helpers/export-branding';
 import { PrismaService } from '../prisma/prisma.service';
 import { isPrivileged } from '../common/authz/ownership';
 import { instanceScopeWhere } from './process-scope';
@@ -1233,7 +1234,9 @@ export class ProcessDocumentsService {
     if (doc.origin !== 'GENERATED' || !doc.generatedContent) {
       throw new BadRequestException('Este documento não foi gerado a partir de um modelo');
     }
+    const logo = await resolveExportLogo(this.prisma);
     const pdf = new PDFDocument({ margin: 50, size: 'A4' });
+    applyExportLogo(pdf, logo);
     const chunks: Buffer[] = [];
     const done = new Promise<Buffer>((resolve, reject) => {
       pdf.on('data', (c: Buffer) => chunks.push(c));

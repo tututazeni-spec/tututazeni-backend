@@ -49,3 +49,31 @@ export async function resolveExportBranding(
     return { name: FALLBACK_EXPORT_NAME, logo: null };
   }
 }
+
+/** Logo (PNG/JPEG) do tenant, ou null. Nunca lança — ver `resolveExportBranding`. */
+export async function resolveExportLogo(
+  prisma?: Pick<PrismaService, 'tenantConfig'> | null,
+): Promise<Buffer | null> {
+  return (await resolveExportBranding(prisma)).logo;
+}
+
+/**
+ * Põe o logo do tenant no canto superior direito de cada página do PDF
+ * (a actual e as que o pdfkit vier a acrescentar). Fica na margem de topo,
+ * por isso não depende do layout de cada relatório. Sem logo, ou com um logo
+ * corrompido, o documento sai como antes.
+ */
+export function applyExportLogo(doc: PDFKit.PDFDocument, logo: Buffer | null): void {
+  if (!logo) return;
+  const draw = () => {
+    try {
+      const { width, margins } = doc.page;
+      const w = 90;
+      doc.image(logo, width - margins.right - w, 6, { fit: [w, Math.max(margins.top - 10, 20)] });
+    } catch {
+      // logo corrompido: o documento sai sem ele
+    }
+  };
+  draw();
+  doc.on('pageAdded', draw);
+}

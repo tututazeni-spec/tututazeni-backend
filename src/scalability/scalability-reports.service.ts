@@ -6,9 +6,11 @@
 // Capacity Planning e previsão de infraestrutura. Exportação CSV / XLSX / PDF;
 // cada exportação é registada no Audit com autor, relatório e formato.
 
-import { BadRequestException, Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, Optional } from '@nestjs/common';
 import ExcelJS from 'exceljs';
 import PDFDocument from 'pdfkit';
+import { applyExportLogo, resolveExportLogo } from '../common/helpers/export-branding';
+import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../common/services/audit.service';
 import { ScalabilityCapacityService } from './scalability-capacity.service';
 import { ScalabilityCostsService } from './scalability-costs.service';
@@ -130,6 +132,7 @@ export class ScalabilityReportsService {
     private readonly loadTests: ScalabilityLoadTestsService,
     private readonly costs: ScalabilityCostsService,
     private readonly storage: ScalabilityStorageService,
+    @Optional() private readonly prisma?: PrismaService,
   ) {}
 
   catalog() {
@@ -689,8 +692,10 @@ export class ScalabilityReportsService {
       };
     }
 
+    const logo = await resolveExportLogo(this.prisma);
     const buffer = await new Promise<Buffer>((resolve, reject) => {
       const doc = new PDFDocument({ margin: 36, size: 'A4', layout: 'landscape' });
+      applyExportLogo(doc, logo);
       const chunks: Buffer[] = [];
       doc.on('data', (d: Buffer) => chunks.push(d));
       doc.on('end', () => resolve(Buffer.concat(chunks)));
