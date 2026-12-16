@@ -2207,7 +2207,7 @@ export class Evaluation360Service {
       fromIds.length
         ? this.prisma.user.findMany({
             where: { id: { in: fromIds } },
-            select: { id: true, fullName: true },
+            select: { id: true, fullName: true, avatarUrl: true },
           })
         : Promise.resolve([]),
       competencyIds.length
@@ -2218,10 +2218,12 @@ export class Evaluation360Service {
         : Promise.resolve([]),
     ]);
     const nameById = new Map(fromUsers.map(u => [u.id, u.fullName]));
+    const avatarById = new Map(fromUsers.map(u => [u.id, u.avatarUrl]));
     const competencyNameById = new Map(competencies.map(c => [c.id, c.name]));
     const withNames = data.map(f => ({
       ...f,
       fromName: nameById.get(+f.fromUserId) ?? 'Colega',
+      fromAvatarUrl: avatarById.get(+f.fromUserId) ?? null,
       competencyName: f.competencyId ? (competencyNameById.get(f.competencyId) ?? null) : null,
     }));
 
