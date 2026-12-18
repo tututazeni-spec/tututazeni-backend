@@ -40,6 +40,7 @@ import {
   ymdToDate,
 } from '../core/ta-time.util';
 import { SchedulesService } from '../schedules/schedules.service';
+import { AttendanceRecordsService } from '../attendance-records/attendance-records.service';
 import { nearestAllowedPlace } from './ta-geo.util';
 import {
   BulkManualDto,
@@ -116,6 +117,7 @@ export class TimeClockService {
     private readonly audit: TaAuditService,
     private readonly notify: TaNotifyService,
     private readonly schedules: SchedulesService,
+    private readonly records: AttendanceRecordsService,
   ) {}
 
   // ─── Ecrã do colaborador ────────────────────────────────────────────────────
@@ -207,6 +209,7 @@ export class TimeClockService {
       createdById: user.id,
       strict: true,
     });
+    await this.records.recomputeUserDay(user.id, dateToYmd(entry.localDate));
     return { entry: this.view(entry), label: TYPE_LABEL[entry.type] };
   }
 
@@ -241,6 +244,7 @@ export class TimeClockService {
       `Foi registada uma marcação (${TYPE_LABEL[dto.type]}) no seu ponto. Motivo: ${dto.reason}`,
       { entryId: entry.id },
     );
+    await this.records.recomputeUserDay(dto.userId, dateToYmd(entry.localDate));
     return this.view(entry);
   }
 
@@ -507,6 +511,7 @@ export class TimeClockService {
         strict: false,
       });
       resultEntryId = entry.id;
+      await this.records.recomputeUserDay(req.userId, dateToYmd(entry.localDate));
     }
     const row = await this.prisma.attCorrectionRequest.update({
       where: { id },

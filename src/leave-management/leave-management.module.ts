@@ -37,6 +37,6 @@ import { AutomationModule } from '../automation/automation.module';
   // LeaveAbsencesController primeiro: `GET /leave/absences` não pode ser
   // engolido por `GET /leave/:id`.
   controllers: [LeaveAbsencesController, LeaveSettingsController, LeaveManagementController],
-  exports: [LeaveManagementService, LeaveSettingsService],
+  exports: [LeaveManagementService, LeaveSettingsService, LeaveAbsenceCalendarService],
 })
 export class LeaveManagementModule {}

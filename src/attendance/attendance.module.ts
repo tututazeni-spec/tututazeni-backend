@@ -14,6 +14,9 @@ import { SchedulesService } from './schedules/schedules.service';
 import { TaNotifyService } from './core/ta-notify.service';
 import { DevicePunchController, TimeClockController } from './time-clock/time-clock.controller';
 import { TimeClockService } from './time-clock/time-clock.service';
+import { ABSENCE_PROVIDER, LeaveAbsenceProvider } from './core/absence-provider';
+import { AttendanceRecordsController } from './attendance-records/attendance-records.controller';
+import { AttendanceRecordsService } from './attendance-records/attendance-records.service';
 
 // Módulo Time & Attendance (docs/assiduidade-horarios.md): as abas novas entram uma a uma,
 // cada uma como controller/service/dto na sua pasta, sob a rota `time-attendance/*`
@@ -28,6 +31,8 @@ import { TimeClockService } from './time-clock/time-clock.service';
     TaNotifyService,
     SchedulesService,
     TimeClockService,
+    AttendanceRecordsService,
+    { provide: ABSENCE_PROVIDER, useClass: LeaveAbsenceProvider },
   ],
   controllers: [
     AttendanceController,
@@ -35,7 +40,8 @@ import { TimeClockService } from './time-clock/time-clock.service';
     SchedulesController,
     TimeClockController,
     DevicePunchController,
+    AttendanceRecordsController,
   ],
-  exports: [AttendanceService, TaContextService, SchedulesService, TimeClockService],
+  exports: [AttendanceService, TaContextService, SchedulesService, TimeClockService, AttendanceRecordsService],
 })
 export class AttendanceModule {}

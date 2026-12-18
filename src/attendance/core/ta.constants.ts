@@ -78,3 +78,29 @@ export const DEFAULT_JUSTIFICATION_TYPES: ReadonlyArray<{
   { code: 'PERSONAL', name: 'Assunto pessoal (sem remuneração)', paid: false, requiresAttachment: false },
   { code: 'OTHER', name: 'Outro motivo', paid: false, requiresAttachment: false },
 ];
+
+/** Rótulos (PT) dos estados do apuramento diário. */
+export const DAY_STATUS_LABEL: Readonly<Record<string, string>> = {
+  PRESENT: 'Presente',
+  LATE: 'Atraso',
+  EARLY_LEAVE: 'Saída antecipada',
+  JUSTIFIED_ABSENCE: 'Falta justificada',
+  UNJUSTIFIED_ABSENCE: 'Falta injustificada',
+  DAY_OFF: 'Folga',
+  HOLIDAY: 'Feriado',
+  LEAVE: 'Férias/Licença',
+  INCOMPLETE: 'Incompleto',
+};
+
+/** Estados em que havia expectativa de trabalho (denominador das taxas de presença/absentismo). */
+export const EXPECTED_WORK_STATUSES = [
+  'PRESENT',
+  'LATE',
+  'EARLY_LEAVE',
+  'JUSTIFIED_ABSENCE',
+  'UNJUSTIFIED_ABSENCE',
+  'INCOMPLETE',
+] as const;
+
+/** Marca nas linhas de `UserAttendance` criadas no fecho (para as remover na reabertura). */
+export const PAYROLL_BRIDGE_PREFIX = 'ATT_CLOSE:';
