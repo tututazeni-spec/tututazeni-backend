@@ -5,6 +5,7 @@ import { Module } from '@nestjs/common';
 import { PrismaModule } from '../prisma/prisma.module';
 import { AuditModule } from '../common/modules/audit.module';
 import { NotificationsModule } from '../notifications/notifications.module';
+import { MailModule } from '../mail/mail.module';
 import { RecruitmentAuditService } from './recruitment-audit.service';
 import { RecruitmentSettingsController } from './settings/recruitment-settings.controller';
 import { RecruitmentSettingsService } from './settings/recruitment-settings.service';
@@ -12,21 +13,35 @@ import { RequisitionsController } from './requisitions/requisitions.controller';
 import { RequisitionsService } from './requisitions/requisitions.service';
 import { VacanciesController } from './vacancies/vacancies.controller';
 import { VacanciesService } from './vacancies/vacancies.service';
+import { CandidatesController } from './candidates/candidates.controller';
+import { CandidatesService } from './candidates/candidates.service';
+import { ApplicationsController } from './applications/applications.controller';
+import { ApplicationsService } from './applications/applications.service';
 
 @Module({
-  imports: [PrismaModule, AuditModule, NotificationsModule],
-  controllers: [RecruitmentSettingsController, RequisitionsController, VacanciesController],
+  imports: [PrismaModule, AuditModule, NotificationsModule, MailModule],
+  controllers: [
+    RecruitmentSettingsController,
+    RequisitionsController,
+    VacanciesController,
+    CandidatesController,
+    ApplicationsController,
+  ],
   providers: [
     RecruitmentAuditService,
     RecruitmentSettingsService,
     RequisitionsService,
     VacanciesService,
+    CandidatesService,
+    ApplicationsService,
   ],
   exports: [
     RecruitmentAuditService,
     RecruitmentSettingsService,
     RequisitionsService,
     VacanciesService,
+    CandidatesService,
+    ApplicationsService,
   ],
 })
 export class RecruitmentModule {}
