@@ -733,7 +733,8 @@ export class OffersService {
   }
 
   private assertCanRead(user: CurrentUserData) {
-    if (isRecruitmentAdmin(user) || roleNameOf(user) === 'AUDITOR') return;
+    const role = roleNameOf(user);
+    if (isRecruitmentAdmin(user) || role === 'AUDITOR' || role === 'DIRECTOR') return;
     throw new ForbiddenException('Sem acesso às propostas.');
   }
 

@@ -30,7 +30,7 @@ import {
   UpdateOfferDto,
 } from './offers.dto';
 
-const READ = [...RECRUITMENT_ADMIN_ROLES, Role.AUDITOR];
+const READ = [...RECRUITMENT_ADMIN_ROLES, Role.DIRECTOR, Role.AUDITOR];
 
 @ApiTags('Recruitment — Propostas')
 @ApiBearerAuth()
