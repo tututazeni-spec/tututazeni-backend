@@ -1,7 +1,13 @@
 // src/attendance/schedules/ta-schedule.resolver.ts
 // Resolução do horário efectivo de um colaborador num dia (puro, sem BD): a base de todos os
 // cálculos de assiduidade. Prioridade: individual > equipa > cargo > local > departamento > empresa.
-import { AttAssignmentScope, AttSchedule, AttScheduleAssignment, AttScheduleDay, AttScheduleType } from '@prisma/client';
+import {
+  AttAssignmentScope,
+  AttSchedule,
+  AttScheduleAssignment,
+  AttScheduleDay,
+  AttScheduleType,
+} from '@prisma/client';
 import { Ymd, crossesMidnight, dateToYmd, weekdayOf } from '../core/ta-time.util';
 
 export type ScheduleWithDays = AttSchedule & { days: AttScheduleDay[] };
@@ -86,7 +92,12 @@ export class ScheduleBook {
   winner(user: ScheduleSubject, ymd: Ymd): AssignmentWithSchedule | null {
     let best: AssignmentWithSchedule | null = null;
     for (const a of this.assignments) {
-      if (!assignmentCovers(a, ymd) || !scheduleValidOn(a.schedule, ymd) || !matchesSubject(a, user)) continue;
+      if (
+        !assignmentCovers(a, ymd) ||
+        !scheduleValidOn(a.schedule, ymd) ||
+        !matchesSubject(a, user)
+      )
+        continue;
       if (
         !best ||
         SCOPE_PRIORITY[a.scope] > SCOPE_PRIORITY[best.scope] ||
@@ -134,10 +145,6 @@ export class ScheduleBook {
 }
 
 /** Minutos previstos de um dia: duração do período menos o intervalo não pago. */
-export function expectedMinutesOf(
-  span: number,
-  breakMinutes: number,
-  breakPaid: boolean,
-): number {
+export function expectedMinutesOf(span: number, breakMinutes: number, breakPaid: boolean): number {
   return Math.max(0, span - (breakPaid ? 0 : breakMinutes));
 }

@@ -53,7 +53,11 @@ interface HistoryItem {
 }
 
 interface LimitCheck {
-  exceeded: Array<{ scope: 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'ANNUAL'; used: number; limit: number }>;
+  exceeded: Array<{
+    scope: 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'ANNUAL';
+    used: number;
+    limit: number;
+  }>;
   near: Array<{ scope: 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'ANNUAL'; used: number; limit: number }>;
 }
 
@@ -85,16 +89,25 @@ export class OvertimeService {
     if (!isYmd(date)) throw new BadRequestException('Data inválida.');
     await this.ctx.assertPeriodOpen(settings.tenantId, targetUser, date);
     const minutes = spanMinutes(dto.startTime, dto.endTime);
-    if (minutes < 15 || minutes > 16 * 60) throw new BadRequestException('Duração inválida (entre 15 min e 16 h).');
+    if (minutes < 15 || minutes > 16 * 60)
+      throw new BadRequestException('Duração inválida (entre 15 min e 16 h).');
     const overlap = await this.prisma.attOvertimeRequest.findFirst({
-      where: { tenantId: settings.tenantId, userId: targetUser, date: ymdToDate(date), status: { in: ACTIVE } },
+      where: {
+        tenantId: settings.tenantId,
+        userId: targetUser,
+        date: ymdToDate(date),
+        status: { in: ACTIVE },
+      },
     });
-    if (overlap) throw new ConflictException('Já existe um pedido de horas extra activo para este dia.');
+    if (overlap)
+      throw new ConflictException('Já existe um pedido de horas extra activo para este dia.');
 
     const dayType = await this.classifyDay(settings, targetUser, date, dto.startTime, dto.endTime);
     const limits = await this.checkLimits(settings, targetUser, date, minutes);
     if (limits.exceeded.length && settings.overtimeOverLimitPolicy === 'BLOCK') {
-      throw new ConflictException(`Limite de horas extra excedido (${limits.exceeded.map(e => e.scope).join(', ')}).`);
+      throw new ConflictException(
+        `Limite de horas extra excedido (${limits.exceeded.map(e => e.scope).join(', ')}).`,
+      );
     }
     const hrRequired =
       limits.exceeded.length > 0 ||
@@ -145,7 +158,8 @@ export class OvertimeService {
     if (r.userId !== user.id && r.requestedById !== user.id) {
       throw new ForbiddenException('Só quem fez o pedido o pode alterar.');
     }
-    if (!['RETURNED', 'PENDING'].includes(r.status)) throw new ConflictException('Este pedido já não pode ser alterado.');
+    if (!['RETURNED', 'PENDING'].includes(r.status))
+      throw new ConflictException('Este pedido já não pode ser alterado.');
     const date = (dto.date ?? dateToYmd(r.date)).slice(0, 10);
     const startTime = dto.startTime ?? r.startTime;
     const endTime = dto.endTime ?? r.endTime;
@@ -183,8 +197,10 @@ export class OvertimeService {
   async cancel(user: CurrentUserData, id: string) {
     const settings = await this.ctx.settings();
     const r = await this.byId(settings.tenantId, id);
-    if (r.userId !== user.id && r.requestedById !== user.id) throw new ForbiddenException('Só quem fez o pedido o pode cancelar.');
-    if (!['PENDING', 'RETURNED'].includes(r.status)) throw new ConflictException('Este pedido já não pode ser cancelado.');
+    if (r.userId !== user.id && r.requestedById !== user.id)
+      throw new ForbiddenException('Só quem fez o pedido o pode cancelar.');
+    if (!['PENDING', 'RETURNED'].includes(r.status))
+      throw new ConflictException('Este pedido já não pode ser cancelado.');
     const row = await this.prisma.attOvertimeRequest.update({
       where: { id },
       data: { status: 'CANCELLED', history: this.append(r, this.event(user.id, 'CANCEL', null)) },
@@ -199,8 +215,10 @@ export class OvertimeService {
     assertCanWrite(user);
     const settings = await this.ctx.settings();
     const r = await this.byId(settings.tenantId, id);
-    if (r.userId === user.id) throw new ForbiddenException('Não pode decidir as suas próprias horas extra.');
-    if (!['PENDING', 'PENDING_HR'].includes(r.status)) throw new ConflictException('Este pedido já foi decidido.');
+    if (r.userId === user.id)
+      throw new ForbiddenException('Não pode decidir as suas próprias horas extra.');
+    if (!['PENDING', 'PENDING_HR'].includes(r.status))
+      throw new ConflictException('Este pedido já foi decidido.');
     if (r.status === 'PENDING_HR' && !isTaAdmin(user)) {
       throw new ForbiddenException('Este pedido aguarda a aprovação do RH.');
     }
@@ -255,7 +273,12 @@ export class OvertimeService {
       { overtimeId: id },
     );
     if (status === 'PENDING_HR') {
-      await this.notify.notify(await this.notify.hrUserIds(), 'Horas extra por aprovar (RH)', 'Um pedido excede o limite e aguarda a sua decisão.', { overtimeId: id });
+      await this.notify.notify(
+        await this.notify.hrUserIds(),
+        'Horas extra por aprovar (RH)',
+        'Um pedido excede o limite e aguarda a sua decisão.',
+        { overtimeId: id },
+      );
     }
     return this.view(row, user);
   }
@@ -265,7 +288,8 @@ export class OvertimeService {
     const settings = await this.ctx.settings();
     const from = dto.from.slice(0, 10);
     const to = dto.to.slice(0, 10);
-    if (!isYmd(from) || !isYmd(to) || to < from) throw new BadRequestException('Intervalo inválido.');
+    if (!isYmd(from) || !isYmd(to) || to < from)
+      throw new BadRequestException('Intervalo inválido.');
     const days = await this.prisma.attDay.findMany({
       where: {
         tenantId: settings.tenantId,
@@ -294,7 +318,10 @@ export class OvertimeService {
           ? 'REST_DAY'
           : 'WORKDAY';
       const limits = await this.checkLimits(settings, d.userId, ymd, d.overtimeMinutes);
-      const hrRequired = limits.exceeded.length > 0 || (settings.overtimeHrThresholdMin > 0 && d.overtimeMinutes > settings.overtimeHrThresholdMin);
+      const hrRequired =
+        limits.exceeded.length > 0 ||
+        (settings.overtimeHrThresholdMin > 0 &&
+          d.overtimeMinutes > settings.overtimeHrThresholdMin);
       await this.prisma.attOvertimeRequest.create({
         data: {
           tenantId: settings.tenantId,
@@ -328,7 +355,10 @@ export class OvertimeService {
       and.push({ userId: q.userId });
     }
     if (q.departmentId) {
-      const dep = await this.prisma.user.findMany({ where: { departmentId: q.departmentId }, select: { id: true } });
+      const dep = await this.prisma.user.findMany({
+        where: { departmentId: q.departmentId },
+        select: { id: true },
+      });
       and.push({ userId: { in: dep.map(d => d.id) } });
     }
     if (q.status) and.push({ status: q.status });
@@ -336,17 +366,27 @@ export class OvertimeService {
     if (q.from) and.push({ date: { gte: ymdToDate(q.from.slice(0, 10)) } });
     if (q.to) and.push({ date: { lte: ymdToDate(q.to.slice(0, 10)) } });
     if (q.awaitingMe) {
-      and.push(isTaAdmin(user) ? { status: { in: ['PENDING', 'PENDING_HR'] } } : { status: 'PENDING' });
+      and.push(
+        isTaAdmin(user) ? { status: { in: ['PENDING', 'PENDING_HR'] } } : { status: 'PENDING' },
+      );
       and.push({ userId: { not: user.id } });
     }
     const where: Prisma.AttOvertimeRequestWhereInput = { AND: and };
     const [rows, total] = await Promise.all([
-      this.prisma.attOvertimeRequest.findMany({ where, orderBy: [{ date: 'desc' }, { createdAt: 'desc' }], skip: p.skip, take: p.take }),
+      this.prisma.attOvertimeRequest.findMany({
+        where,
+        orderBy: [{ date: 'desc' }, { createdAt: 'desc' }],
+        skip: p.skip,
+        take: p.take,
+      }),
       this.prisma.attOvertimeRequest.count({ where }),
     ]);
     const users = await this.ctx.usersByIds(rows.map(r => r.userId));
     return buildPaginatedResponse(
-      rows.map(r => ({ ...this.view(r, user), userName: users.get(r.userId)?.fullName ?? `#${r.userId}` })),
+      rows.map(r => ({
+        ...this.view(r, user),
+        userName: users.get(r.userId)?.fullName ?? `#${r.userId}`,
+      })),
       total,
       p.page,
       p.limit,
@@ -406,7 +446,9 @@ export class OvertimeService {
         where: { ...where, status: 'APPROVED' },
         _sum: { minutes: true, estimatedCost: true },
       }),
-      this.prisma.attOvertimeRequest.count({ where: { ...where, status: { in: ['PENDING', 'PENDING_HR'] } } }),
+      this.prisma.attOvertimeRequest.count({
+        where: { ...where, status: { in: ['PENDING', 'PENDING_HR'] } },
+      }),
       this.prisma.attOvertimeRequest.groupBy({
         by: ['userId'],
         where: { ...where, status: { in: ['APPROVED', 'PENDING', 'PENDING_HR'] } },
@@ -416,8 +458,13 @@ export class OvertimeService {
       }),
     ]);
     const users = await this.ctx.usersByIds(byUser.map(b => b.userId));
-    const depIds = [...new Set([...users.values()].map(u => u.departmentId).filter((v): v is number => !!v))];
-    const deps = await this.prisma.department.findMany({ where: { id: { in: depIds } }, select: { id: true, name: true } });
+    const depIds = [
+      ...new Set([...users.values()].map(u => u.departmentId).filter((v): v is number => !!v)),
+    ];
+    const deps = await this.prisma.department.findMany({
+      where: { id: { in: depIds } },
+      select: { id: true, name: true },
+    });
     const depName = new Map(deps.map(d => [d.id, d.name]));
     const byDept = new Map<string, number>();
     for (const b of byUser) {
@@ -436,14 +483,23 @@ export class OvertimeService {
         fullName: users.get(b.userId)?.fullName ?? `#${b.userId}`,
         minutes: b._sum.minutes ?? 0,
       })),
-      topDepartments: [...byDept.entries()].map(([name, minutes]) => ({ name, minutes })).sort((a, b) => b.minutes - a.minutes).slice(0, 5),
+      topDepartments: [...byDept.entries()]
+        .map(([name, minutes]) => ({ name, minutes }))
+        .sort((a, b) => b.minutes - a.minutes)
+        .slice(0, 5),
     };
   }
 
   // ─── Folha de salários ──────────────────────────────────────────────────────
 
   /** No fecho do período: as horas aprovadas destinadas a pagamento seguem para a folha (OvertimeRecord). */
-  async syncToPayroll(closeId: string, userIds: number[], from: Ymd, to: Ymd, actorId: number): Promise<number> {
+  async syncToPayroll(
+    closeId: string,
+    userIds: number[],
+    from: Ymd,
+    to: Ymd,
+    actorId: number,
+  ): Promise<number> {
     const tenantId = await this.ctx.tenantId();
     const rows = await this.prisma.attOvertimeRequest.findMany({
       where: {
@@ -469,7 +525,10 @@ export class OvertimeService {
             reviewedAt: new Date(),
           },
         }),
-        this.prisma.attOvertimeRequest.update({ where: { id: r.id }, data: { payrollCloseId: closeId } }),
+        this.prisma.attOvertimeRequest.update({
+          where: { id: r.id },
+          data: { payrollCloseId: closeId },
+        }),
       ]);
     }
     return rows.length;
@@ -477,8 +536,13 @@ export class OvertimeService {
 
   /** Reabertura: retira da folha o que o fecho tinha enviado. */
   async unsyncFromPayroll(closeId: string): Promise<void> {
-    await this.prisma.overtimeRecord.deleteMany({ where: { reason: { startsWith: `ATT_CLOSE:${closeId}|` } } });
-    await this.prisma.attOvertimeRequest.updateMany({ where: { payrollCloseId: closeId }, data: { payrollCloseId: null } });
+    await this.prisma.overtimeRecord.deleteMany({
+      where: { reason: { startsWith: `ATT_CLOSE:${closeId}|` } },
+    });
+    await this.prisma.attOvertimeRequest.updateMany({
+      where: { payrollCloseId: closeId },
+      data: { payrollCloseId: null },
+    });
   }
 
   /** Pedidos ainda por decidir que impedem o fecho. */
@@ -571,7 +635,12 @@ export class OvertimeService {
     const rest = restByShift || (sched ? !sched.isWorkday : [0, 6].includes(weekdayOf(date)));
     if (rest) return 'REST_DAY';
     const s = hhmmToMin(start);
-    const night = nightMinutes(s, s + spanMinutes(start, end), settings.nightStart, settings.nightEnd);
+    const night = nightMinutes(
+      s,
+      s + spanMinutes(start, end),
+      settings.nightStart,
+      settings.nightEnd,
+    );
     return night * 2 >= spanMinutes(start, end) ? 'NIGHT' : 'WORKDAY';
   }
 
@@ -601,7 +670,13 @@ export class OvertimeService {
     return { daily, weekly, monthly, annual };
   }
 
-  private async checkLimits(settings: TaSettings, userId: number, date: Ymd, minutes: number, excludeId?: string): Promise<LimitCheck> {
+  private async checkLimits(
+    settings: TaSettings,
+    userId: number,
+    date: Ymd,
+    minutes: number,
+    excludeId?: string,
+  ): Promise<LimitCheck> {
     const used = await this.usedMinutes(settings.tenantId, userId, date, excludeId);
     const defs = [
       { scope: 'DAILY' as const, used: used.daily, limit: settings.overtimeDailyLimitMin },
@@ -613,7 +688,8 @@ export class OvertimeService {
     for (const d of defs) {
       const total = d.used + minutes;
       if (total > d.limit) out.exceeded.push({ scope: d.scope, used: total, limit: d.limit });
-      else if (total * 100 >= d.limit * settings.overtimeWarnPct) out.near.push({ scope: d.scope, used: total, limit: d.limit });
+      else if (total * 100 >= d.limit * settings.overtimeWarnPct)
+        out.near.push({ scope: d.scope, used: total, limit: d.limit });
     }
     return out;
   }
@@ -648,7 +724,7 @@ export class OvertimeService {
       ...rest,
       date: dateToYmd(r.date),
       rate: r.rate === null ? null : Number(r.rate),
-            estimatedCost: isTaAdmin(viewer) && estimatedCost !== null ? Number(estimatedCost) : null,
+      estimatedCost: isTaAdmin(viewer) && estimatedCost !== null ? Number(estimatedCost) : null,
     };
   }
 }

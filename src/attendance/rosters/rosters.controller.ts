@@ -1,5 +1,18 @@
 // src/attendance/rosters/rosters.controller.ts
-import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Patch, Post, Put, Query, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  Patch,
+  Post,
+  Put,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
@@ -46,7 +59,11 @@ export class RostersController {
   @Put('rules/:id')
   @Roles(...TA_MANAGER_ROLES)
   @ApiOperation({ summary: 'Actualizar regra de cobertura' })
-  updateRule(@CurrentUser() user: CurrentUserData, @Param('id') id: string, @Body() dto: CoverageRuleDto) {
+  updateRule(
+    @CurrentUser() user: CurrentUserData,
+    @Param('id') id: string,
+    @Body() dto: CoverageRuleDto,
+  ) {
     return this.rosters.saveRule(user, dto, id);
   }
 
@@ -96,7 +113,11 @@ export class RostersController {
   @Patch('slots/:slotId')
   @Roles(...TA_MANAGER_ROLES)
   @ApiOperation({ summary: 'Atribuir/libertar/alterar um posto-turno (arrastar e largar)' })
-  updateSlot(@CurrentUser() user: CurrentUserData, @Param('slotId') slotId: string, @Body() dto: UpdateSlotDto) {
+  updateSlot(
+    @CurrentUser() user: CurrentUserData,
+    @Param('slotId') slotId: string,
+    @Body() dto: UpdateSlotDto,
+  ) {
     return this.rosters.updateSlot(user, slotId, dto);
   }
 
@@ -138,7 +159,11 @@ export class RostersController {
   @Post(':id/slots')
   @Roles(...TA_MANAGER_ROLES)
   @ApiOperation({ summary: 'Acrescentar postos-turno à escala' })
-  addSlots(@CurrentUser() user: CurrentUserData, @Param('id') id: string, @Body() dto: CreateSlotsDto) {
+  addSlots(
+    @CurrentUser() user: CurrentUserData,
+    @Param('id') id: string,
+    @Body() dto: CreateSlotsDto,
+  ) {
     return this.rosters.addSlots(user, id, dto);
   }
 
@@ -151,7 +176,9 @@ export class RostersController {
 
   @Get(':id/kpis')
   @Roles(...TA_READ_ROLES)
-  @ApiOperation({ summary: 'KPIs: taxa de cobertura, descobertos, horas extra por falta de cobertura, equidade' })
+  @ApiOperation({
+    summary: 'KPIs: taxa de cobertura, descobertos, horas extra por falta de cobertura, equidade',
+  })
   kpis(@CurrentUser() user: CurrentUserData, @Param('id') id: string) {
     return this.rosters.kpis(user, id);
   }
@@ -159,7 +186,9 @@ export class RostersController {
   @Post(':id/suggest')
   @HttpCode(HttpStatus.OK)
   @Roles(...TA_MANAGER_ROLES)
-  @ApiOperation({ summary: 'Sugestão automática (cobertura, descanso, ausências, preferências, equidade)' })
+  @ApiOperation({
+    summary: 'Sugestão automática (cobertura, descanso, ausências, preferências, equidade)',
+  })
   suggest(@CurrentUser() user: CurrentUserData, @Param('id') id: string, @Body() dto: SuggestDto) {
     return this.rosters.suggest(user, id, dto);
   }
@@ -168,7 +197,11 @@ export class RostersController {
   @HttpCode(HttpStatus.OK)
   @Roles(...TA_MANAGER_ROLES)
   @ApiOperation({ summary: 'Publicar a escala (cria os turnos e notifica)' })
-  publish(@CurrentUser() user: CurrentUserData, @Param('id') id: string, @Body() dto: PublishRosterDto) {
+  publish(
+    @CurrentUser() user: CurrentUserData,
+    @Param('id') id: string,
+    @Body() dto: PublishRosterDto,
+  ) {
     return this.rosters.publish(user, id, dto);
   }
 
@@ -187,4 +220,3 @@ export class RostersController {
     return this.rosters.versions(user, id);
   }
 }
-

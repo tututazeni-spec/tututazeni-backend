@@ -9,13 +9,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import {
-  AttCoverageRule,
-  AttRoster,
-  AttRosterSlot,
-  AttShiftKind,
-  Prisma,
-} from '@prisma/client';
+import { AttCoverageRule, AttRoster, AttRosterSlot, AttShiftKind, Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CurrentUserData } from '../../common/types/current-user';
 import { ABSENCE_PROVIDER, AbsenceProvider } from '../core/absence-provider';
@@ -85,7 +79,13 @@ function kindFor(start: string): AttShiftKind {
 }
 
 function slotToDay(s: { date: Date; startTime: string; endTime: string }): ShiftDay {
-  return { date: dateToYmd(s.date), start: s.startTime, end: s.endTime, breakMinutes: 0, kind: kindFor(s.startTime) };
+  return {
+    date: dateToYmd(s.date),
+    start: s.startTime,
+    end: s.endTime,
+    breakMinutes: 0,
+    kind: kindFor(s.startTime),
+  };
 }
 
 @Injectable()
@@ -143,7 +143,10 @@ export class RostersService {
     const tenantId = await this.ctx.tenantId();
     const cur = await this.prisma.attCoverageRule.findFirst({ where: { id, tenantId } });
     if (!cur) throw new NotFoundException('Regra não encontrada.');
-    const row = await this.prisma.attCoverageRule.update({ where: { id }, data: { active: false } });
+    const row = await this.prisma.attCoverageRule.update({
+      where: { id },
+      data: { active: false },
+    });
     await this.audit.log(user.id, 'DEACTIVATE', TA_AUDIT.coverageRule, id, {});
     return row;
   }
@@ -187,7 +190,12 @@ export class RostersService {
         createdById: user.id,
       },
     });
-    await this.audit.log(user.id, 'CREATE', TA_AUDIT.roster, row.id, { name: row.name, from, to, departmentId: dto.departmentId ?? null });
+    await this.audit.log(user.id, 'CREATE', TA_AUDIT.roster, row.id, {
+      name: row.name,
+      from,
+      to,
+      departmentId: dto.departmentId ?? null,
+    });
     return row;
   }
 
@@ -199,11 +207,17 @@ export class RostersService {
       where: { rosterId: id },
       orderBy: [{ date: 'asc' }, { startTime: 'asc' }, { postName: 'asc' }],
     });
-    const users = await this.ctx.usersByIds(slots.map(s => s.userId).filter((v): v is number => !!v));
+    const users = await this.ctx.usersByIds(
+      slots.map(s => s.userId).filter((v): v is number => !!v),
+    );
     const coverage = await this.coverageOf(roster, slots);
     const violations = await this.violationsOf(settings, roster, slots, users);
     return {
-      roster: { ...roster, startDate: dateToYmd(roster.startDate), endDate: dateToYmd(roster.endDate) },
+      roster: {
+        ...roster,
+        startDate: dateToYmd(roster.startDate),
+        endDate: dateToYmd(roster.endDate),
+      },
       slots: slots.map(s => ({
         ...s,
         date: dateToYmd(s.date),
@@ -217,7 +231,8 @@ export class RostersService {
 
   async archive(user: CurrentUserData, id: string) {
     const r = await this.rosterOrThrow(id);
-    if (r.status === 'PUBLISHED') throw new ConflictException('Reabra a escala para rascunho antes de a arquivar.');
+    if (r.status === 'PUBLISHED')
+      throw new ConflictException('Reabra a escala para rascunho antes de a arquivar.');
     const row = await this.prisma.attRoster.update({ where: { id }, data: { status: 'ARCHIVED' } });
     await this.audit.log(user.id, 'ARCHIVE', TA_AUDIT.roster, id, {});
     return row;
@@ -235,7 +250,13 @@ export class RostersService {
       this.assertSlot(roster, s);
       if (s.userId) {
         await this.ctx.assertCanManageUser(user, s.userId);
-        const w = await this.eligibility(roster, s.userId, s.date.slice(0, 10), s.startTime, s.endTime);
+        const w = await this.eligibility(
+          roster,
+          s.userId,
+          s.date.slice(0, 10),
+          s.startTime,
+          s.endTime,
+        );
         warnings.push(...w);
       }
       created.push(
@@ -272,7 +293,9 @@ export class RostersService {
       await this.ctx.assertCanManageUser(user, userId);
       warnings = await this.eligibility(roster, userId, dateToYmd(slot.date), start, end, slot.id);
       if (warnings.length && !dto.force) {
-        throw new ConflictException(`Não é possível atribuir: ${warnings.map(w => w.message).join(' ')}`);
+        throw new ConflictException(
+          `Não é possível atribuir: ${warnings.map(w => w.message).join(' ')}`,
+        );
       }
       if (warnings.length && dto.force && !isTaAdmin(user)) {
         throw new ForbiddenException('Só o RH pode atribuir ignorando as regras.');
@@ -328,11 +351,21 @@ export class RostersService {
     this.assertDraft(roster);
     const slots = await this.prisma.attRosterSlot.findMany({ where: { rosterId: id } });
     const cells = await this.coverageOf(roster, slots);
-    const users = await this.ctx.activeUsersInScope(user, { departmentId: roster.departmentId ?? undefined });
+    const users = await this.ctx.activeUsersInScope(user, {
+      departmentId: roster.departmentId ?? undefined,
+    });
     const load = new Map<number, number>(users.map(u => [u.id, 0]));
-    for (const s of slots) if (s.userId) load.set(s.userId, (load.get(s.userId) ?? 0) + this.weight(dateToYmd(s.date), s.startTime));
+    for (const s of slots)
+      if (s.userId)
+        load.set(s.userId, (load.get(s.userId) ?? 0) + this.weight(dateToYmd(s.date), s.startTime));
     const proposals: Proposal[] = [];
-    const added: Array<{ date: Ymd; userId: number; start: string; end: string; postName: string }> = [];
+    const added: Array<{
+      date: Ymd;
+      userId: number;
+      start: string;
+      end: string;
+      postName: string;
+    }> = [];
 
     for (const c of cells.filter(c => c.state === 'RED' || c.state === 'YELLOW')) {
       const need = Math.max(c.required, c.ideal ?? 0) - c.assigned;
@@ -343,15 +376,31 @@ export class RostersService {
           if (added.some(a => a.userId === u.id && a.date === c.date)) continue;
           const dup = slots.some(s => s.userId === u.id && dateToYmd(s.date) === c.date);
           if (dup) continue;
-          const extra = added.filter(a => a.userId === u.id).map(a => slotToDay({ date: ymdToDate(a.date), startTime: a.start, endTime: a.end }));
-          const w = await this.eligibility(roster, u.id, c.date, c.startTime, c.endTime, undefined, extra);
+          const extra = added
+            .filter(a => a.userId === u.id)
+            .map(a => slotToDay({ date: ymdToDate(a.date), startTime: a.start, endTime: a.end }));
+          const w = await this.eligibility(
+            roster,
+            u.id,
+            c.date,
+            c.startTime,
+            c.endTime,
+            undefined,
+            extra,
+          );
           if (w.length === 0) {
             picked = u;
             break;
           }
         }
         if (picked) {
-          added.push({ date: c.date, userId: picked.id, start: c.startTime, end: c.endTime, postName: c.postName });
+          added.push({
+            date: c.date,
+            userId: picked.id,
+            start: c.startTime,
+            end: c.endTime,
+            postName: c.postName,
+          });
           load.set(picked.id, (load.get(picked.id) ?? 0) + this.weight(c.date, c.startTime));
         }
         proposals.push({
@@ -397,19 +446,34 @@ export class RostersService {
   async substitutes(user: CurrentUserData, slotId: string) {
     const slot = await this.slotOrThrow(slotId);
     const roster = await this.rosterOrThrow(slot.rosterId);
-    const users = await this.ctx.activeUsersInScope(user, { departmentId: roster.departmentId ?? undefined });
+    const users = await this.ctx.activeUsersInScope(user, {
+      departmentId: roster.departmentId ?? undefined,
+    });
     const out: Array<{ userId: number; fullName: string; preferred: boolean }> = [];
     for (const u of users) {
       if (u.id === slot.userId) continue;
-      const w = await this.eligibility(roster, u.id, dateToYmd(slot.date), slot.startTime, slot.endTime, slot.id);
+      const w = await this.eligibility(
+        roster,
+        u.id,
+        dateToYmd(slot.date),
+        slot.startTime,
+        slot.endTime,
+        slot.id,
+      );
       if (w.length === 0) {
         const av = await this.prisma.attAvailability.findUnique({
-          where: { tenantId_userId_date: { tenantId: roster.tenantId, userId: u.id, date: slot.date } },
+          where: {
+            tenantId_userId_date: { tenantId: roster.tenantId, userId: u.id, date: slot.date },
+          },
         });
         out.push({ userId: u.id, fullName: u.fullName, preferred: av?.kind === 'PREFERRED' });
       }
     }
-    return out.sort((a, b) => Number(b.preferred) - Number(a.preferred) || a.fullName.localeCompare(b.fullName)).slice(0, 30);
+    return out
+      .sort(
+        (a, b) => Number(b.preferred) - Number(a.preferred) || a.fullName.localeCompare(b.fullName),
+      )
+      .slice(0, 30);
   }
 
   /** Vagas de turno abertas em escalas publicadas, a que o colaborador elegível se pode candidatar. */
@@ -418,7 +482,12 @@ export class RostersService {
     const settings = await this.ctx.settings(tenantId);
     const today = this.ctx.today(settings);
     const slots = await this.prisma.attRosterSlot.findMany({
-      where: { tenantId, status: 'OPEN', date: { gte: ymdToDate(today) }, roster: { status: 'PUBLISHED' } },
+      where: {
+        tenantId,
+        status: 'OPEN',
+        date: { gte: ymdToDate(today) },
+        roster: { status: 'PUBLISHED' },
+      },
       include: { roster: true },
       orderBy: { date: 'asc' },
       take: 200,
@@ -426,8 +495,16 @@ export class RostersService {
     const me = await this.ctx.userOrThrow(user.id);
     const out = [];
     for (const s of slots) {
-      if (s.roster.departmentId && s.roster.departmentId !== me.departmentId && !isTaAdmin(user)) continue;
-      const w = await this.eligibility(s.roster, user.id, dateToYmd(s.date), s.startTime, s.endTime, s.id);
+      if (s.roster.departmentId && s.roster.departmentId !== me.departmentId && !isTaAdmin(user))
+        continue;
+      const w = await this.eligibility(
+        s.roster,
+        user.id,
+        dateToYmd(s.date),
+        s.startTime,
+        s.endTime,
+        s.id,
+      );
       out.push({
         id: s.id,
         rosterId: s.rosterId,
@@ -450,8 +527,18 @@ export class RostersService {
     const roster = await this.rosterOrThrow(slot.rosterId);
     if (slot.status !== 'OPEN') throw new ConflictException('Esta vaga já foi preenchida.');
     if (roster.status !== 'PUBLISHED') throw new ConflictException('A escala não está publicada.');
-    const w = await this.eligibility(roster, user.id, dateToYmd(slot.date), slot.startTime, slot.endTime, slot.id);
-    if (w.length) throw new ConflictException(`Não é elegível para esta vaga: ${w.map(x => x.message).join(' ')}`);
+    const w = await this.eligibility(
+      roster,
+      user.id,
+      dateToYmd(slot.date),
+      slot.startTime,
+      slot.endTime,
+      slot.id,
+    );
+    if (w.length)
+      throw new ConflictException(
+        `Não é elegível para esta vaga: ${w.map(x => x.message).join(' ')}`,
+      );
     await this.ctx.assertPeriodOpen(roster.tenantId, user.id, dateToYmd(slot.date));
     // updateMany garante que duas pessoas não ficam com a mesma vaga.
     const res = await this.prisma.attRosterSlot.updateMany({
@@ -460,7 +547,10 @@ export class RostersService {
     });
     if (res.count === 0) throw new ConflictException('Esta vaga acabou de ser preenchida.');
     await this.materialize(roster, [{ ...slot, userId: user.id }], user.id);
-    await this.audit.log(user.id, 'CLAIM_SLOT', TA_AUDIT.roster, roster.id, { slotId, date: dateToYmd(slot.date) });
+    await this.audit.log(user.id, 'CLAIM_SLOT', TA_AUDIT.roster, roster.id, {
+      slotId,
+      date: dateToYmd(slot.date),
+    });
     const managers = await this.notify.managersOf(user.id);
     await this.notify.notify(
       managers.length ? managers : await this.notify.hrUserIds(),
@@ -475,24 +565,32 @@ export class RostersService {
 
   async publish(user: CurrentUserData, id: string, dto: PublishRosterDto) {
     assertCanWrite(user);
-    if (dto.force && !isTaAdmin(user)) throw new ForbiddenException('Só o RH pode publicar com violações ou descobertos.');
+    if (dto.force && !isTaAdmin(user))
+      throw new ForbiddenException('Só o RH pode publicar com violações ou descobertos.');
     const roster = await this.rosterOrThrow(id);
     this.assertDraft(roster);
     const settings = await this.ctx.settings();
     const slots = await this.prisma.attRosterSlot.findMany({ where: { rosterId: id } });
-    const users = await this.ctx.usersByIds(slots.map(s => s.userId).filter((v): v is number => !!v));
+    const users = await this.ctx.usersByIds(
+      slots.map(s => s.userId).filter((v): v is number => !!v),
+    );
     const cells = await this.coverageOf(roster, slots);
     const violations = await this.violationsOf(settings, roster, slots, users);
     const warnings: string[] = [];
     const red = cells.filter(c => c.state === 'RED').length;
     if (red) warnings.push(`${red} posto(s)/turno(s) descoberto(s).`);
-    if (violations.length) warnings.push(`${violations.length} violação(ões) das regras de descanso/horas.`);
+    if (violations.length)
+      warnings.push(`${violations.length} violação(ões) das regras de descanso/horas.`);
     if (warnings.length && !dto.force) {
-      throw new ConflictException(`Não é possível publicar: ${warnings.join(' ')} Corrija a escala ou peça ao RH para forçar.`);
+      throw new ConflictException(
+        `Não é possível publicar: ${warnings.join(' ')} Corrija a escala ou peça ao RH para forçar.`,
+      );
     }
     const assigned = slots.filter(s => s.userId);
-    for (const uid of new Set(assigned.map(s => s.userId as number))) await this.ctx.assertCanManageUser(user, uid);
-    for (const s of assigned) await this.ctx.assertPeriodOpen(roster.tenantId, s.userId as number, dateToYmd(s.date));
+    for (const uid of new Set(assigned.map(s => s.userId as number)))
+      await this.ctx.assertCanManageUser(user, uid);
+    for (const s of assigned)
+      await this.ctx.assertPeriodOpen(roster.tenantId, s.userId as number, dateToYmd(s.date));
 
     const now = new Date();
     await this.prisma.$transaction([
@@ -504,7 +602,10 @@ export class RostersService {
           rosterId: id,
           version: roster.version,
           publishedById: user.id,
-          snapshot: slots.map(s => ({ ...s, date: dateToYmd(s.date) })) as unknown as Prisma.InputJsonValue,
+          snapshot: slots.map(s => ({
+            ...s,
+            date: dateToYmd(s.date),
+          })) as unknown as Prisma.InputJsonValue,
         },
       }),
       this.prisma.attRoster.update({
@@ -533,7 +634,8 @@ export class RostersService {
   async revise(user: CurrentUserData, id: string) {
     assertCanWrite(user);
     const roster = await this.rosterOrThrow(id);
-    if (roster.status !== 'PUBLISHED') throw new ConflictException('Só uma escala publicada pode ser revista.');
+    if (roster.status !== 'PUBLISHED')
+      throw new ConflictException('Só uma escala publicada pode ser revista.');
     const row = await this.prisma.attRoster.update({
       where: { id },
       data: { status: 'DRAFT', version: roster.version + 1 },
@@ -545,8 +647,13 @@ export class RostersService {
   async versions(user: CurrentUserData, id: string) {
     await this.rosterOrThrow(id);
     void user;
-    const rows = await this.prisma.attRosterVersion.findMany({ where: { rosterId: id }, orderBy: { version: 'desc' } });
-    const users = await this.ctx.usersByIds(rows.map(r => r.publishedById).filter((v): v is number => !!v));
+    const rows = await this.prisma.attRosterVersion.findMany({
+      where: { rosterId: id },
+      orderBy: { version: 'desc' },
+    });
+    const users = await this.ctx.usersByIds(
+      rows.map(r => r.publishedById).filter((v): v is number => !!v),
+    );
     return rows.map(r => ({
       id: r.id,
       version: r.version,
@@ -563,8 +670,13 @@ export class RostersService {
     const slots = await this.prisma.attRosterSlot.findMany({ where: { rosterId: id } });
     const cells = await this.coverageOf(roster, slots);
     const summary = this.summarize(cells);
-    const users = await this.ctx.usersByIds(slots.map(s => s.userId).filter((v): v is number => !!v));
-    const per = new Map<number, { userId: number; fullName: string; nights: number; weekends: number; total: number }>();
+    const users = await this.ctx.usersByIds(
+      slots.map(s => s.userId).filter((v): v is number => !!v),
+    );
+    const per = new Map<
+      number,
+      { userId: number; fullName: string; nights: number; weekends: number; total: number }
+    >();
     for (const s of slots.filter(s => s.userId)) {
       const u = per.get(s.userId as number) ?? {
         userId: s.userId as number,
@@ -580,11 +692,18 @@ export class RostersService {
     }
     const loads = [...per.values()].map(p => p.nights * 2 + p.weekends * 2 + p.total);
     const mean = loads.length ? loads.reduce((a, b) => a + b, 0) / loads.length : 0;
-    const sd = loads.length ? Math.sqrt(loads.reduce((a, b) => a + (b - mean) ** 2, 0) / loads.length) : 0;
+    const sd = loads.length
+      ? Math.sqrt(loads.reduce((a, b) => a + (b - mean) ** 2, 0) / loads.length)
+      : 0;
     const equityIndex = mean > 0 ? Math.max(0, Math.round((1 - sd / mean) * 100)) : 100;
     // Horas extra geradas por falta de cobertura: detectadas no departamento durante a escala.
     const deptUsers = roster.departmentId
-      ? (await this.prisma.user.findMany({ where: { departmentId: roster.departmentId }, select: { id: true } })).map(u => u.id)
+      ? (
+          await this.prisma.user.findMany({
+            where: { departmentId: roster.departmentId },
+            select: { id: true },
+          })
+        ).map(u => u.id)
       : null;
     const ot = await this.prisma.attOvertimeRequest.aggregate({
       where: {
@@ -627,7 +746,9 @@ export class RostersService {
     for (const it of dto.items) {
       const date = ymdToDate(it.date.slice(0, 10));
       if (it.kind === 'AVAILABLE') {
-        await this.prisma.attAvailability.deleteMany({ where: { tenantId, userId: user.id, date } });
+        await this.prisma.attAvailability.deleteMany({
+          where: { tenantId, userId: user.id, date },
+        });
         continue;
       }
       await this.prisma.attAvailability.upsert({
@@ -659,17 +780,24 @@ export class RostersService {
     const settings = await this.ctx.settings(roster.tenantId);
     const out: ShiftViolation[] = [];
     const abs = await this.absences.absencesFor([userId], date, date);
-    if (abs.length) out.push({ date, rule: 'MIN_REST', message: 'Tem uma ausência aprovada nesse dia.' });
+    if (abs.length)
+      out.push({ date, rule: 'MIN_REST', message: 'Tem uma ausência aprovada nesse dia.' });
     const av = await this.prisma.attAvailability.findUnique({
       where: { tenantId_userId_date: { tenantId: roster.tenantId, userId, date: ymdToDate(date) } },
     });
-    if (av?.kind === 'UNAVAILABLE') out.push({ date, rule: 'MIN_REST', message: 'Marcou-se como indisponível nesse dia.' });
+    if (av?.kind === 'UNAVAILABLE')
+      out.push({ date, rule: 'MIN_REST', message: 'Marcou-se como indisponível nesse dia.' });
 
     const padFrom = ymdToDate(addDays(date, -8));
     const padTo = ymdToDate(addDays(date, 8));
     const [shifts, slots, templates] = await Promise.all([
       this.prisma.attShiftAssignment.findMany({
-        where: { tenantId: roster.tenantId, userId, status: { not: 'CANCELLED' }, date: { gte: padFrom, lte: padTo } },
+        where: {
+          tenantId: roster.tenantId,
+          userId,
+          status: { not: 'CANCELLED' },
+          date: { gte: padFrom, lte: padTo },
+        },
       }),
       this.prisma.attRosterSlot.findMany({
         where: {
@@ -684,17 +812,27 @@ export class RostersService {
     ]);
     const tplBy = new Map(templates.map(t => [t.id, t]));
     // Um turno publicado (de outra origem) no mesmo dia impede o slot.
-    const sameDayShift = shifts.find(s => dateToYmd(s.date) === date && s.templateId && s.source !== 'ROSTER');
-    if (sameDayShift) out.push({ date, rule: 'MIN_REST', message: 'Já tem um turno atribuído nesse dia.' });
+    const sameDayShift = shifts.find(
+      s => dateToYmd(s.date) === date && s.templateId && s.source !== 'ROSTER',
+    );
+    if (sameDayShift)
+      out.push({ date, rule: 'MIN_REST', message: 'Já tem um turno atribuído nesse dia.' });
     const sameDaySlot = slots.find(s => dateToYmd(s.date) === date);
-    if (sameDaySlot) out.push({ date, rule: 'MIN_REST', message: 'Já está noutro posto nesse dia.' });
+    if (sameDaySlot)
+      out.push({ date, rule: 'MIN_REST', message: 'Já está noutro posto nesse dia.' });
 
     const days: ShiftDay[] = [
       ...shifts
         .filter(s => s.templateId && s.source !== 'ROSTER')
         .map(s => {
           const t = tplBy.get(s.templateId as string);
-          return { date: dateToYmd(s.date), start: t?.startTime ?? null, end: t?.endTime ?? null, breakMinutes: t?.breakMinutes ?? 0, kind: t?.kind ?? null } as ShiftDay;
+          return {
+            date: dateToYmd(s.date),
+            start: t?.startTime ?? null,
+            end: t?.endTime ?? null,
+            breakMinutes: t?.breakMinutes ?? 0,
+            kind: t?.kind ?? null,
+          } as ShiftDay;
         }),
       ...slots.map(slotToDay),
       ...extraDays,
@@ -724,7 +862,8 @@ export class RostersService {
         maxConsecutiveDays: settings.maxConsecutiveDays,
         weeklyMaxMinutes: settings.weeklyNormalMinutes,
       });
-      for (const x of v) out.push({ ...x, userId, fullName: users.get(userId)?.fullName ?? `#${userId}` });
+      for (const x of v)
+        out.push({ ...x, userId, fullName: users.get(userId)?.fullName ?? `#${userId}` });
     }
     void roster;
     return out;
@@ -736,7 +875,9 @@ export class RostersService {
       where: {
         tenantId: roster.tenantId,
         active: true,
-        ...(roster.departmentId ? { OR: [{ departmentId: roster.departmentId }, { departmentId: null }] } : {}),
+        ...(roster.departmentId
+          ? { OR: [{ departmentId: roster.departmentId }, { departmentId: null }] }
+          : {}),
       },
     });
     const from = dateToYmd(roster.startDate);
@@ -772,7 +913,9 @@ export class RostersService {
         });
       }
     }
-    return cells.sort((a, b) => a.date.localeCompare(b.date) || a.postName.localeCompare(b.postName));
+    return cells.sort(
+      (a, b) => a.date.localeCompare(b.date) || a.postName.localeCompare(b.postName),
+    );
   }
 
   private summarize(cells: CoverageCell[]) {
@@ -784,7 +927,9 @@ export class RostersService {
       red,
       yellow,
       green,
-      coverageRate: cells.length ? Math.round(((cells.length - red) / cells.length) * 1000) / 10 : 100,
+      coverageRate: cells.length
+        ? Math.round(((cells.length - red) / cells.length) * 1000) / 10
+        : 100,
     };
   }
 
@@ -794,16 +939,27 @@ export class RostersService {
    */
   private async materialize(
     roster: AttRoster,
-    slots: Array<Pick<AttRosterSlot, 'date' | 'startTime' | 'endTime' | 'shiftTemplateId' | 'userId'>>,
+    slots: Array<
+      Pick<AttRosterSlot, 'date' | 'startTime' | 'endTime' | 'shiftTemplateId' | 'userId'>
+    >,
     actorId: number,
   ): Promise<number> {
     let n = 0;
     for (const s of slots) {
       if (!s.userId) continue;
-      const templateId = s.shiftTemplateId ?? (await this.templateFor(roster.tenantId, s.startTime, s.endTime));
+      const templateId =
+        s.shiftTemplateId ?? (await this.templateFor(roster.tenantId, s.startTime, s.endTime));
       await this.prisma.attShiftAssignment.upsert({
-        where: { tenantId_userId_date: { tenantId: roster.tenantId, userId: s.userId, date: s.date } },
-        update: { templateId, status: 'PUBLISHED', source: 'ROSTER', publishedAt: new Date(), createdById: actorId },
+        where: {
+          tenantId_userId_date: { tenantId: roster.tenantId, userId: s.userId, date: s.date },
+        },
+        update: {
+          templateId,
+          status: 'PUBLISHED',
+          source: 'ROSTER',
+          publishedAt: new Date(),
+          createdById: actorId,
+        },
         create: {
           tenantId: roster.tenantId,
           userId: s.userId,
@@ -822,7 +978,9 @@ export class RostersService {
 
   /** Modelo de turno com estas horas (cria um automático se ainda não existir). */
   private async templateFor(tenantId: string, start: string, end: string): Promise<string> {
-    const found = await this.prisma.attShiftTemplate.findFirst({ where: { tenantId, startTime: start, endTime: end, active: true } });
+    const found = await this.prisma.attShiftTemplate.findFirst({
+      where: { tenantId, startTime: start, endTime: end, active: true },
+    });
     if (found) return found.id;
     const created = await this.prisma.attShiftTemplate.create({
       data: {
@@ -838,14 +996,19 @@ export class RostersService {
   }
 
   private assertRule(dto: CoverageRuleDto): void {
-    if (dto.startTime === dto.endTime) throw new BadRequestException('A faixa horária não pode começar e acabar à mesma hora.');
-    if (dto.idealPeople && dto.idealPeople < dto.minPeople) throw new BadRequestException('O ideal não pode ser inferior ao mínimo.');
-    if (dto.maxPeople && dto.maxPeople < dto.minPeople) throw new BadRequestException('O máximo não pode ser inferior ao mínimo.');
+    if (dto.startTime === dto.endTime)
+      throw new BadRequestException('A faixa horária não pode começar e acabar à mesma hora.');
+    if (dto.idealPeople && dto.idealPeople < dto.minPeople)
+      throw new BadRequestException('O ideal não pode ser inferior ao mínimo.');
+    if (dto.maxPeople && dto.maxPeople < dto.minPeople)
+      throw new BadRequestException('O máximo não pode ser inferior ao mínimo.');
   }
 
   private assertRange(from: Ymd, to: Ymd): void {
-    if (!isYmd(from) || !isYmd(to) || to < from) throw new BadRequestException('Intervalo de datas inválido.');
-    if (diffDays(from, to) + 1 > MAX_ROSTER_DAYS) throw new BadRequestException(`A escala não pode exceder ${MAX_ROSTER_DAYS} dias.`);
+    if (!isYmd(from) || !isYmd(to) || to < from)
+      throw new BadRequestException('Intervalo de datas inválido.');
+    if (diffDays(from, to) + 1 > MAX_ROSTER_DAYS)
+      throw new BadRequestException(`A escala não pode exceder ${MAX_ROSTER_DAYS} dias.`);
   }
 
   private assertSlot(roster: AttRoster, s: SlotInputDto): void {
@@ -853,11 +1016,15 @@ export class RostersService {
     if (!isYmd(d) || d < dateToYmd(roster.startDate) || d > dateToYmd(roster.endDate)) {
       throw new BadRequestException(`A data ${d} está fora do período da escala.`);
     }
-    if (s.startTime === s.endTime) throw new BadRequestException('O turno não pode começar e acabar à mesma hora.');
+    if (s.startTime === s.endTime)
+      throw new BadRequestException('O turno não pode começar e acabar à mesma hora.');
   }
 
   private assertDraft(r: AttRoster): void {
-    if (r.status !== 'DRAFT') throw new ConflictException('Só é possível alterar uma escala em rascunho (reveja a publicada para criar nova versão).');
+    if (r.status !== 'DRAFT')
+      throw new ConflictException(
+        'Só é possível alterar uma escala em rascunho (reveja a publicada para criar nova versão).',
+      );
   }
 
   private async rosterOrThrow(id: string): Promise<AttRoster> {

@@ -1,13 +1,26 @@
 // src/attendance/overtime/overtime.dto.ts
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsBoolean, IsDateString, IsEnum, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
+import {
+  IsBoolean,
+  IsDateString,
+  IsEnum,
+  IsInt,
+  IsOptional,
+  IsString,
+  Matches,
+  Max,
+  MaxLength,
+  Min,
+} from 'class-validator';
 import { AttCompensationTarget, AttOvertimeOrigin, AttOvertimeStatus } from '@prisma/client';
 
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 export class CreateOvertimeDto {
-  @ApiPropertyOptional({ description: 'Colaborador (por omissão, o próprio; a chefia pode pedir em nome da equipa).' })
+  @ApiPropertyOptional({
+    description: 'Colaborador (por omissão, o próprio; a chefia pode pedir em nome da equipa).',
+  })
   @IsOptional()
   @IsInt()
   userId?: number;
@@ -27,7 +40,10 @@ export class UpdateOvertimeDto {
   @ApiPropertyOptional() @IsOptional() @Matches(HHMM) endTime?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(500) reason?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(120) project?: string;
-  @ApiPropertyOptional({ enum: AttCompensationTarget }) @IsOptional() @IsEnum(AttCompensationTarget) target?: AttCompensationTarget;
+  @ApiPropertyOptional({ enum: AttCompensationTarget })
+  @IsOptional()
+  @IsEnum(AttCompensationTarget)
+  target?: AttCompensationTarget;
 }
 
 export class OvertimeDecisionDto {
@@ -39,15 +55,24 @@ export class OvertimeDecisionDto {
   @IsString()
   @MaxLength(500)
   comment?: string;
-  @ApiPropertyOptional({ description: 'Detectadas: destino de compensação a aplicar na aprovação.', enum: AttCompensationTarget })
+  @ApiPropertyOptional({
+    description: 'Detectadas: destino de compensação a aplicar na aprovação.',
+    enum: AttCompensationTarget,
+  })
   @IsOptional()
   @IsEnum(AttCompensationTarget)
   target?: AttCompensationTarget;
 }
 
 export class OvertimeQueryDto {
-  @ApiPropertyOptional({ enum: AttOvertimeStatus }) @IsOptional() @IsEnum(AttOvertimeStatus) status?: AttOvertimeStatus;
-  @ApiPropertyOptional({ enum: AttOvertimeOrigin }) @IsOptional() @IsEnum(AttOvertimeOrigin) origin?: AttOvertimeOrigin;
+  @ApiPropertyOptional({ enum: AttOvertimeStatus })
+  @IsOptional()
+  @IsEnum(AttOvertimeStatus)
+  status?: AttOvertimeStatus;
+  @ApiPropertyOptional({ enum: AttOvertimeOrigin })
+  @IsOptional()
+  @IsEnum(AttOvertimeOrigin)
+  origin?: AttOvertimeOrigin;
   @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsInt() userId?: number;
   @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsInt() departmentId?: number;
   @ApiPropertyOptional({ example: '2027-02-01' }) @IsOptional() @IsDateString() from?: string;
@@ -58,7 +83,13 @@ export class OvertimeQueryDto {
   @IsBoolean()
   awaitingMe?: boolean;
   @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsInt() page?: number;
-  @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(200) limit?: number;
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(200)
+  limit?: number;
 }
 
 export class DetectOvertimeDto {

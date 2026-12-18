@@ -11,7 +11,14 @@ import {
 
 let seq = 0;
 function e(type: AttEntryType, iso: string, extra: Partial<EntryLike> = {}): EntryLike {
-  return { id: `e${++seq}`, type, occurredAt: new Date(iso), correctsId: null, isVoid: false, ...extra };
+  return {
+    id: `e${++seq}`,
+    type,
+    occurredAt: new Date(iso),
+    correctsId: null,
+    isVoid: false,
+    ...extra,
+  };
 }
 
 describe('ta-entries', () => {
@@ -19,7 +26,10 @@ describe('ta-entries', () => {
     const original = e('CLOCK_IN', '2027-01-04T07:00:00Z');
     const corrected = e('CLOCK_IN', '2027-01-04T07:10:00Z', { correctsId: original.id });
     const voided = e('CLOCK_OUT', '2027-01-04T16:00:00Z');
-    const voidMark = e('CLOCK_OUT', '2027-01-04T16:00:00Z', { correctsId: voided.id, isVoid: true });
+    const voidMark = e('CLOCK_OUT', '2027-01-04T16:00:00Z', {
+      correctsId: voided.id,
+      isVoid: true,
+    });
     const eff = effectiveEntries([original, corrected, voided, voidMark]);
     expect(eff.map(x => x.id)).toEqual([corrected.id]);
   });

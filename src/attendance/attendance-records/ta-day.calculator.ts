@@ -126,7 +126,8 @@ export function calculateDay(input: DayCalcInput): DayCalcResult | null {
   }
   const exempt = schedule?.type === 'EXEMPT' && !shift;
   if (exempt) expected = 0;
-  if (input.leave && input.leave.factor < 1) expected = Math.round(expected * (1 - input.leave.factor));
+  if (input.leave && input.leave.factor < 1)
+    expected = Math.round(expected * (1 - input.leave.factor));
 
   // ── Horas trabalhadas ─────────────────────────────────────────────────────
   const incomplete = hasEntries && ((openSession && isPast) || anomalies > 0);
@@ -135,18 +136,25 @@ export function calculateDay(input: DayCalcInput): DayCalcResult | null {
   let worked = workedMinutesOf(base, now);
   let breaks = base.reduce(
     (acc, s) =>
-      acc +
-      s.breaks.reduce((a, b) => a + (b.end ? minutesBetween(b.start, b.end) : 0), 0),
+      acc + s.breaks.reduce((a, b) => a + (b.end ? minutesBetween(b.start, b.end) : 0), 0),
     0,
   );
   if (breakPaid) worked += breaks;
-  if (schedule?.breakDeductionMode === 'AUTO_DEDUCT' && breaks === 0 && worked > scheduledBreak * 2) {
+  if (
+    schedule?.breakDeductionMode === 'AUTO_DEDUCT' &&
+    breaks === 0 &&
+    worked > scheduledBreak * 2
+  ) {
     worked = Math.max(0, worked - scheduledBreak);
     breaks = scheduledBreak;
   }
   worked = roundMinutes(worked, schedule?.roundingMinutes ?? settings.roundingMinutes);
 
-  const dayType: DayCalcResult['dayType'] = input.isHoliday ? 'HOLIDAY' : isWorkday ? 'WORKDAY' : 'REST_DAY';
+  const dayType: DayCalcResult['dayType'] = input.isHoliday
+    ? 'HOLIDAY'
+    : isWorkday
+      ? 'WORKDAY'
+      : 'REST_DAY';
   const result = (status: AttDayStatus, extra: Partial<DayCalcResult> = {}): DayCalcResult => ({
     ...EMPTY,
     status,
@@ -179,7 +187,8 @@ export function calculateDay(input: DayCalcInput): DayCalcResult | null {
   }
 
   // ── Dia de trabalho ───────────────────────────────────────────────────────
-  const window = startTime && endTime ? plannedWindow(date, startTime, endTime, settings.timezone) : null;
+  const window =
+    startTime && endTime ? plannedWindow(date, startTime, endTime, settings.timezone) : null;
 
   if (!hasEntries) {
     if (exempt) return null;

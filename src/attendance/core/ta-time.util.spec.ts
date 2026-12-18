@@ -17,11 +17,18 @@ describe('ta-time.util', () => {
   });
 
   it('converte hora local para UTC', () => {
-    expect(zonedToUtc('2027-01-04', 8 * 60, 'Africa/Luanda').toISOString()).toBe('2027-01-04T07:00:00.000Z');
+    expect(zonedToUtc('2027-01-04', 8 * 60, 'Africa/Luanda').toISOString()).toBe(
+      '2027-01-04T07:00:00.000Z',
+    );
   });
 
   it('percorre dias e semanas', () => {
-    expect(eachDay('2027-01-30', '2027-02-02')).toEqual(['2027-01-30', '2027-01-31', '2027-02-01', '2027-02-02']);
+    expect(eachDay('2027-01-30', '2027-02-02')).toEqual([
+      '2027-01-30',
+      '2027-01-31',
+      '2027-02-01',
+      '2027-02-02',
+    ]);
     expect(addDays('2027-02-28', 1)).toBe('2027-03-01');
     expect(weekdayOf('2027-01-04')).toBe(1); // segunda-feira
   });

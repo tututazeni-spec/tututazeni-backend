@@ -107,7 +107,10 @@ describe('normalizeDays', () => {
   });
 
   it('suporta horários nocturnos e rejeita dias repetidos', () => {
-    const [n] = normalizeDays([{ weekday: 2, isWorkday: true, startTime: '22:00', endTime: '06:00', breakMinutes: 30 }], false);
+    const [n] = normalizeDays(
+      [{ weekday: 2, isWorkday: true, startTime: '22:00', endTime: '06:00', breakMinutes: 30 }],
+      false,
+    );
     expect(n.expectedMinutes).toBe(450);
     expect(() =>
       normalizeDays(

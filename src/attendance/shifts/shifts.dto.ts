@@ -28,11 +28,16 @@ export class ShiftTemplateDto {
   @ApiPropertyOptional({ example: '#0F1F3D' }) @IsOptional() @Matches(COLOR) color?: string;
   @ApiProperty({ enum: AttShiftKind }) @IsEnum(AttShiftKind) kind!: AttShiftKind;
   @ApiProperty({ example: '22:00' }) @Matches(HHMM) startTime!: string;
-  @ApiProperty({ example: '06:00', description: 'Pode ser anterior ao início (turno que atravessa a meia-noite).' })
+  @ApiProperty({
+    example: '06:00',
+    description: 'Pode ser anterior ao início (turno que atravessa a meia-noite).',
+  })
   @Matches(HHMM)
   endTime!: string;
   @ApiPropertyOptional() @IsOptional() @IsInt() @Min(0) @Max(480) breakMinutes?: number;
-  @ApiPropertyOptional({ description: 'Acréscimo nocturno (%) específico do turno; por omissão, o das definições.' })
+  @ApiPropertyOptional({
+    description: 'Acréscimo nocturno (%) específico do turno; por omissão, o das definições.',
+  })
   @IsOptional()
   @IsNumber()
   @Min(0)
@@ -44,7 +49,8 @@ export class ShiftTemplateDto {
 export class RotationDto {
   @ApiProperty() @IsString() @MaxLength(80) name!: string;
   @ApiProperty({
-    description: 'Sequência do ciclo: id do modelo de turno por dia, ou null para folga. Ex.: [M, M, N, N, null, null].',
+    description:
+      'Sequência do ciclo: id do modelo de turno por dia, ou null para folga. Ex.: [M, M, N, N, null, null].',
     type: [String],
   })
   @IsArray()
@@ -109,7 +115,9 @@ export class PublishShiftsDto {
   @ApiProperty({ example: '2027-01-04' }) @IsDateString() from!: string;
   @ApiProperty({ example: '2027-01-31' }) @IsDateString() to!: string;
   @ApiPropertyOptional() @IsOptional() @IsInt() departmentId?: number;
-  @ApiPropertyOptional({ description: 'Publicar mesmo com violações e/ou sem a antecedência mínima (só RH).' })
+  @ApiPropertyOptional({
+    description: 'Publicar mesmo com violações e/ou sem a antecedência mínima (só RH).',
+  })
   @IsOptional()
   @IsBoolean()
   force?: boolean;
@@ -117,8 +125,12 @@ export class PublishShiftsDto {
 
 export class CreateSwapDto {
   @ApiProperty({ description: 'Colega com quem se propõe trocar.' }) @IsInt() peerId!: number;
-  @ApiProperty({ example: '2027-01-12', description: 'O meu dia a ceder.' }) @IsDateString() requesterDate!: string;
-  @ApiProperty({ example: '2027-01-13', description: 'O dia do colega a receber.' }) @IsDateString() peerDate!: string;
+  @ApiProperty({ example: '2027-01-12', description: 'O meu dia a ceder.' })
+  @IsDateString()
+  requesterDate!: string;
+  @ApiProperty({ example: '2027-01-13', description: 'O dia do colega a receber.' })
+  @IsDateString()
+  peerDate!: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(300) note?: string;
 }
 
@@ -132,5 +144,8 @@ export class DecideSwapDto {
 }
 
 export class SwapQueryDto {
-  @ApiPropertyOptional({ enum: AttSwapStatus }) @IsOptional() @IsEnum(AttSwapStatus) status?: AttSwapStatus;
+  @ApiPropertyOptional({ enum: AttSwapStatus })
+  @IsOptional()
+  @IsEnum(AttSwapStatus)
+  status?: AttSwapStatus;
 }

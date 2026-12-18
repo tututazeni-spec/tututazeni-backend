@@ -1,5 +1,16 @@
 // src/attendance/settings/ta-settings.controller.ts
-import { Body, Controller, Delete, Get, Param, Patch, Post, Put, Query, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  Patch,
+  Post,
+  Put,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
@@ -25,7 +36,9 @@ export class TaSettingsController {
 
   @Get()
   @Roles(...TA_SELF_ROLES)
-  @ApiOperation({ summary: 'Definições do tenant (regras legais, tolerâncias, banco de horas, alertas)' })
+  @ApiOperation({
+    summary: 'Definições do tenant (regras legais, tolerâncias, banco de horas, alertas)',
+  })
   get() {
     return this.settings.get();
   }

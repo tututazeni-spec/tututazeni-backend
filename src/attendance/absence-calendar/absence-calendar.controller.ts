@@ -1,5 +1,14 @@
 // src/attendance/absence-calendar/absence-calendar.controller.ts
-import { Body, Controller, Get, HttpCode, HttpStatus, Post, Query, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Post,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
@@ -19,7 +28,9 @@ export class AbsenceCalendarController {
 
   @Get()
   @Roles(...TA_SELF_ROLES)
-  @ApiOperation({ summary: 'Calendário (o meu, da equipa/departamento ou da empresa) com cobertura e privacidade' })
+  @ApiOperation({
+    summary: 'Calendário (o meu, da equipa/departamento ou da empresa) com cobertura e privacidade',
+  })
   get(@CurrentUser() user: CurrentUserData, @Query() q: CalendarQueryDto) {
     return this.calendar.getCalendar(user, q);
   }

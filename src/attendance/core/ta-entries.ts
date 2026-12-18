@@ -57,7 +57,10 @@ export interface Session {
  * Agrupa as marcações efectivas em sessões (entrada → saída) com os seus intervalos.
  * Marcações fora de sequência não se perdem: ficam em `anomalies` (apuramento → «Incompleto»).
  */
-export function buildSessions(entries: readonly EntryLike[]): { sessions: Session[]; anomalies: number } {
+export function buildSessions(entries: readonly EntryLike[]): {
+  sessions: Session[];
+  anomalies: number;
+} {
   const sessions: Session[] = [];
   let current: Session | null = null;
   let anomalies = 0;
@@ -72,7 +75,8 @@ export function buildSessions(entries: readonly EntryLike[]): { sessions: Sessio
         break;
       case 'BREAK_START':
         if (!current) anomalies++;
-        else if (current.breaks.length && !current.breaks[current.breaks.length - 1].end) anomalies++;
+        else if (current.breaks.length && !current.breaks[current.breaks.length - 1].end)
+          anomalies++;
         else current.breaks.push({ start: e.occurredAt, end: null });
         break;
       case 'BREAK_END': {
@@ -115,7 +119,8 @@ export function workedMinutesOf(sessions: readonly Session[], now: Date = new Da
 export function breakMinutesOf(sessions: readonly Session[], now: Date = new Date()): number {
   let ms = 0;
   for (const s of sessions) {
-    for (const b of s.breaks) ms += Math.max(0, (b.end ?? s.end ?? now).getTime() - b.start.getTime());
+    for (const b of s.breaks)
+      ms += Math.max(0, (b.end ?? s.end ?? now).getTime() - b.start.getTime());
   }
   return Math.round(ms / 60_000);
 }

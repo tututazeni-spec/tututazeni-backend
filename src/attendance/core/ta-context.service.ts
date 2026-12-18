@@ -1,7 +1,12 @@
 // src/attendance/core/ta-context.service.ts
 // Contexto partilhado por todos os serviços do módulo: tenant, definições (com valores por
 // omissão), feriados, directório de utilizadores e verificação de âmbito/ownership por colaborador.
-import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { AttHoliday, AttSettings } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { resolveDefaultTenantId } from '../../common/helpers/tenant.helper';
@@ -11,7 +16,10 @@ import { isTaAdmin, taScopeOf, taUserScopeWhere } from './ta-access';
 import { Ymd, dateToYmd, eachDay, localDateOf, weekdayOf, ymdToDate } from './ta-time.util';
 
 /** Definições devolvidas à API: JSON sempre preenchido e Decimal como número. */
-export type TaSettings = Omit<AttSettings, 'nightPremiumPct' | 'overtimeRates' | 'timeBankFactors'> & {
+export type TaSettings = Omit<
+  AttSettings,
+  'nightPremiumPct' | 'overtimeRates' | 'timeBankFactors'
+> & {
   nightPremiumPct: number;
   overtimeRates: Record<string, number>;
   timeBankFactors: Record<string, number>;
@@ -105,7 +113,10 @@ export class TaContextService {
   async usersByIds(ids: number[]): Promise<Map<number, TaUserLite>> {
     const unique = [...new Set(ids)];
     if (unique.length === 0) return new Map();
-    const rows = await this.prisma.user.findMany({ where: { id: { in: unique } }, select: USER_LITE });
+    const rows = await this.prisma.user.findMany({
+      where: { id: { in: unique } },
+      select: USER_LITE,
+    });
     return new Map(rows.map(u => [u.id, u]));
   }
 
@@ -148,13 +159,18 @@ export class TaContextService {
 
   async assertCanManageUser(user: CurrentUserData, targetUserId: number): Promise<void> {
     if (!(await this.canManageUser(user, targetUserId))) {
-      throw new ForbiddenException('Só o gestor da equipa ou o RH podem decidir sobre este colaborador.');
+      throw new ForbiddenException(
+        'Só o gestor da equipa ou o RH podem decidir sobre este colaborador.',
+      );
     }
   }
 
   /** Impede alterações num dia pertencente a um período fechado (as correcções exigem reabertura auditada). */
   async assertPeriodOpen(tenantId: string, userId: number, ymd: Ymd): Promise<void> {
-    const u = await this.prisma.user.findUnique({ where: { id: userId }, select: { departmentId: true } });
+    const u = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { departmentId: true },
+    });
     const closed = await this.prisma.attPeriodClose.findFirst({
       where: {
         tenantId,

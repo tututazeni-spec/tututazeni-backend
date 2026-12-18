@@ -56,7 +56,13 @@ export class LeaveAbsenceProvider implements AbsenceProvider {
           justificationStatus: 'VALIDATED',
           date: { gte: fromD, lte: toD },
         },
-        select: { userId: true, date: true, occurrenceType: true, customCategory: true, durationDays: true },
+        select: {
+          userId: true,
+          date: true,
+          occurrenceType: true,
+          customCategory: true,
+          durationDays: true,
+        },
       }),
       this.prisma.read.leaveTypeConfig.findMany({
         select: { code: true, name: true, isPaid: true, isSensitive: true },

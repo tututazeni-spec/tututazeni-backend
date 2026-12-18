@@ -27,7 +27,11 @@ export interface ShiftViolation {
   message: string;
 }
 
-const WORKING: ReadonlySet<AttShiftKind | null> = new Set(['MORNING', 'AFTERNOON', 'NIGHT'] as AttShiftKind[]);
+const WORKING: ReadonlySet<AttShiftKind | null> = new Set([
+  'MORNING',
+  'AFTERNOON',
+  'NIGHT',
+] as AttShiftKind[]);
 
 function isWork(d: ShiftDay): boolean {
   return !!d.start && !!d.end && d.kind !== null && WORKING.has(d.kind);
@@ -51,7 +55,10 @@ function mondayOf(ymd: Ymd): Ymd {
   return addDays(ymd, -((wd + 6) % 7));
 }
 
-export function validateShiftDays(days: readonly ShiftDay[], cfg: ShiftRuleConfig): ShiftViolation[] {
+export function validateShiftDays(
+  days: readonly ShiftDay[],
+  cfg: ShiftRuleConfig,
+): ShiftViolation[] {
   const sorted = [...days].sort((a, b) => a.date.localeCompare(b.date));
   const out: ShiftViolation[] = [];
   const work = sorted.filter(isWork);

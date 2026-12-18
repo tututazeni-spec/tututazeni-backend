@@ -4,7 +4,11 @@ import { ForbiddenException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { Role } from '../../auth/enums/role.enum';
 import { CurrentUserData } from '../../common/types/current-user';
-import { leaveScopeOf, leaveScopeWhere, LeaveScope } from '../../leave-management/leave-scope.helper';
+import {
+  leaveScopeOf,
+  leaveScopeWhere,
+  LeaveScope,
+} from '../../leave-management/leave-scope.helper';
 
 export function roleNameOf(user: CurrentUserData): string {
   return user.role?.name ?? '';

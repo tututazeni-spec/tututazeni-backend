@@ -75,7 +75,12 @@ export const DEFAULT_JUSTIFICATION_TYPES: ReadonlyArray<{
   { code: 'MEDICAL', name: 'Doença / consulta médica', paid: true, requiresAttachment: true },
   { code: 'FAMILY', name: 'Assistência a familiar', paid: true, requiresAttachment: true },
   { code: 'TRANSPORT', name: 'Falha de transporte', paid: true, requiresAttachment: false },
-  { code: 'PERSONAL', name: 'Assunto pessoal (sem remuneração)', paid: false, requiresAttachment: false },
+  {
+    code: 'PERSONAL',
+    name: 'Assunto pessoal (sem remuneração)',
+    paid: false,
+    requiresAttachment: false,
+  },
   { code: 'OTHER', name: 'Outro motivo', paid: false, requiresAttachment: false },
 ];
 

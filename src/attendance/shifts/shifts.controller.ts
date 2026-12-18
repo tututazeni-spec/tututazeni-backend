@@ -1,12 +1,31 @@
 // src/attendance/shifts/shifts.controller.ts
-import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Patch, Post, Put, Query, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  Patch,
+  Post,
+  Put,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { CurrentUserData } from '../../common/types/current-user';
-import { TA_ADMIN_ROLES, TA_BASE, TA_MANAGER_ROLES, TA_READ_ROLES, TA_SELF_ROLES } from '../core/ta.constants';
+import {
+  TA_ADMIN_ROLES,
+  TA_BASE,
+  TA_MANAGER_ROLES,
+  TA_READ_ROLES,
+  TA_SELF_ROLES,
+} from '../core/ta.constants';
 import { ShiftsService } from './shifts.service';
 import {
   AssignShiftDto,
@@ -72,7 +91,11 @@ export class ShiftsController {
   @Patch('templates/:id')
   @Roles(...TA_ADMIN_ROLES)
   @ApiOperation({ summary: 'Actualizar/desactivar modelo de turno' })
-  updateTemplate(@CurrentUser() user: CurrentUserData, @Param('id') id: string, @Body() dto: Partial<ShiftTemplateDto>) {
+  updateTemplate(
+    @CurrentUser() user: CurrentUserData,
+    @Param('id') id: string,
+    @Body() dto: Partial<ShiftTemplateDto>,
+  ) {
     return this.shifts.updateTemplate(user, id, dto);
   }
 
@@ -93,14 +116,22 @@ export class ShiftsController {
   @Put('rotations/:id')
   @Roles(...TA_ADMIN_ROLES)
   @ApiOperation({ summary: 'Actualizar rotação' })
-  updateRotation(@CurrentUser() user: CurrentUserData, @Param('id') id: string, @Body() dto: Partial<RotationDto>) {
+  updateRotation(
+    @CurrentUser() user: CurrentUserData,
+    @Param('id') id: string,
+    @Body() dto: Partial<RotationDto>,
+  ) {
     return this.shifts.updateRotation(user, id, dto);
   }
 
   @Post('rotations/:id/members')
   @Roles(...TA_MANAGER_ROLES)
   @ApiOperation({ summary: 'Pôr um colaborador numa rotação (data de início e posição no ciclo)' })
-  addMember(@CurrentUser() user: CurrentUserData, @Param('id') id: string, @Body() dto: RotationMemberDto) {
+  addMember(
+    @CurrentUser() user: CurrentUserData,
+    @Param('id') id: string,
+    @Body() dto: RotationMemberDto,
+  ) {
     return this.shifts.addMember(user, id, dto);
   }
 
@@ -115,13 +146,19 @@ export class ShiftsController {
   @HttpCode(HttpStatus.OK)
   @Roles(...TA_MANAGER_ROLES)
   @ApiOperation({ summary: 'Gerar automaticamente os turnos (rascunho) de um intervalo de datas' })
-  generate(@CurrentUser() user: CurrentUserData, @Param('id') id: string, @Body() dto: GenerateRotationDto) {
+  generate(
+    @CurrentUser() user: CurrentUserData,
+    @Param('id') id: string,
+    @Body() dto: GenerateRotationDto,
+  ) {
     return this.shifts.generate(user, id, dto);
   }
 
   @Post('assignments')
   @Roles(...TA_MANAGER_ROLES)
-  @ApiOperation({ summary: 'Atribuir/alterar o turno de um colaborador num dia (devolve avisos de regras)' })
+  @ApiOperation({
+    summary: 'Atribuir/alterar o turno de um colaborador num dia (devolve avisos de regras)',
+  })
   assign(@CurrentUser() user: CurrentUserData, @Body() dto: AssignShiftDto) {
     return this.shifts.assign(user, dto);
   }
@@ -159,7 +196,11 @@ export class ShiftsController {
   @HttpCode(HttpStatus.OK)
   @Roles(...TA_SELF_ROLES)
   @ApiOperation({ summary: 'O colega aceita ou recusa a troca' })
-  peer(@CurrentUser() user: CurrentUserData, @Param('id') id: string, @Body() dto: PeerResponseDto) {
+  peer(
+    @CurrentUser() user: CurrentUserData,
+    @Param('id') id: string,
+    @Body() dto: PeerResponseDto,
+  ) {
     return this.shifts.peerRespond(user, id, dto);
   }
 
@@ -167,7 +208,11 @@ export class ShiftsController {
   @HttpCode(HttpStatus.OK)
   @Roles(...TA_MANAGER_ROLES)
   @ApiOperation({ summary: 'O gestor aprova ou rejeita a troca (valida o descanso mínimo)' })
-  decide(@CurrentUser() user: CurrentUserData, @Param('id') id: string, @Body() dto: DecideSwapDto) {
+  decide(
+    @CurrentUser() user: CurrentUserData,
+    @Param('id') id: string,
+    @Body() dto: DecideSwapDto,
+  ) {
     return this.shifts.decideSwap(user, id, dto);
   }
 

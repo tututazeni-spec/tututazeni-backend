@@ -41,7 +41,12 @@ function input(over: Partial<DayCalcInput>): DayCalcInput {
     date: '2027-01-04',
     today: '2027-01-10',
     now: new Date('2027-01-10T12:00:00Z'),
-    settings: { timezone: tz, lateToleranceMinutes: 10, earlyLeaveToleranceMin: 0, roundingMinutes: 0 },
+    settings: {
+      timezone: tz,
+      lateToleranceMinutes: 10,
+      earlyLeaveToleranceMin: 0,
+      roundingMinutes: 0,
+    },
     schedule: fixed,
     shift: null,
     isHoliday: false,
@@ -69,15 +74,21 @@ describe('calculateDay', () => {
   });
 
   it('respeita a tolerância e conta o atraso para lá dela', () => {
-    const within = calculateDay(input({ entries: [at('CLOCK_IN', '07:08'), at('CLOCK_OUT', '16:08')] }))!;
+    const within = calculateDay(
+      input({ entries: [at('CLOCK_IN', '07:08'), at('CLOCK_OUT', '16:08')] }),
+    )!;
     expect(within.lateMinutes).toBe(0);
-    const late = calculateDay(input({ entries: [at('CLOCK_IN', '07:30'), at('CLOCK_OUT', '16:30')] }))!;
+    const late = calculateDay(
+      input({ entries: [at('CLOCK_IN', '07:30'), at('CLOCK_OUT', '16:30')] }),
+    )!;
     expect(late.status).toBe('LATE');
     expect(late.lateMinutes).toBe(30);
   });
 
   it('saída antecipada', () => {
-    const r = calculateDay(input({ entries: [at('CLOCK_IN', '07:00'), at('CLOCK_OUT', '15:00')] }))!;
+    const r = calculateDay(
+      input({ entries: [at('CLOCK_IN', '07:00'), at('CLOCK_OUT', '15:00')] }),
+    )!;
     expect(r.status).toBe('EARLY_LEAVE');
     expect(r.earlyLeaveMinutes).toBe(60);
   });
@@ -89,20 +100,28 @@ describe('calculateDay', () => {
     const paid = calculateDay(input({ justification: { id: 'j', kind: 'ABSENCE', paid: true } }))!;
     expect(paid.status).toBe('JUSTIFIED_ABSENCE');
     expect(paid.unpaidAbsence).toBe(false);
-    const unpaid = calculateDay(input({ justification: { id: 'j', kind: 'ABSENCE', paid: false } }))!;
+    const unpaid = calculateDay(
+      input({ justification: { id: 'j', kind: 'ABSENCE', paid: false } }),
+    )!;
     expect(unpaid.unpaidAbsence).toBe(true);
   });
 
   it('o dia de hoje só vira falta depois do fim do período previsto', () => {
-    const early = calculateDay(input({ date: '2027-01-10', today: '2027-01-10', now: new Date('2027-01-10T08:00:00Z') }));
+    const early = calculateDay(
+      input({ date: '2027-01-10', today: '2027-01-10', now: new Date('2027-01-10T08:00:00Z') }),
+    );
     expect(early).toBeNull();
-    const after = calculateDay(input({ date: '2027-01-10', today: '2027-01-10', now: new Date('2027-01-10T17:00:00Z') }))!;
+    const after = calculateDay(
+      input({ date: '2027-01-10', today: '2027-01-10', now: new Date('2027-01-10T17:00:00Z') }),
+    )!;
     expect(after.status).toBe('UNJUSTIFIED_ABSENCE');
   });
 
   it('feriado, folga e licença não geram falta; trabalhar em feriado gera extra', () => {
     expect(calculateDay(input({ isHoliday: true }))!.status).toBe('HOLIDAY');
-    expect(calculateDay(input({ schedule: { ...fixed, isWorkday: false } }))!.status).toBe('DAY_OFF');
+    expect(calculateDay(input({ schedule: { ...fixed, isWorkday: false } }))!.status).toBe(
+      'DAY_OFF',
+    );
     expect(calculateDay(input({ leave: { factor: 1 } }))!.status).toBe('LEAVE');
     const worked = calculateDay(input({ isHoliday: true, entries: fullDay }))!;
     expect(worked.overtimeMinutes).toBe(480);
@@ -110,7 +129,9 @@ describe('calculateDay', () => {
   });
 
   it('horas extra acima do previsto e saída em falta → incompleto', () => {
-    const extra = calculateDay(input({ entries: [at('CLOCK_IN', '07:00'), at('CLOCK_OUT', '18:00')] }))!;
+    const extra = calculateDay(
+      input({ entries: [at('CLOCK_IN', '07:00'), at('CLOCK_OUT', '18:00')] }),
+    )!;
     expect(extra.overtimeMinutes).toBe(660 - 480);
     const inc = calculateDay(input({ entries: [at('CLOCK_IN', '07:00')] }))!;
     expect(inc.status).toBe('INCOMPLETE');

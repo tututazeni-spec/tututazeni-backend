@@ -36,7 +36,9 @@ export class UpdateTaSettingsDto {
   @ApiPropertyOptional() @IsOptional() @Matches(HHMM) nightStart?: string;
   @ApiPropertyOptional() @IsOptional() @Matches(HHMM) nightEnd?: string;
   @ApiPropertyOptional() @IsOptional() @IsNumber() @Min(0) @Max(500) nightPremiumPct?: number;
-  @ApiPropertyOptional({ description: 'Majorações por tipo de dia: {WORKDAY,REST_DAY,HOLIDAY,NIGHT}.' })
+  @ApiPropertyOptional({
+    description: 'Majorações por tipo de dia: {WORKDAY,REST_DAY,HOLIDAY,NIGHT}.',
+  })
   @IsOptional()
   @IsObject()
   overtimeRates?: Record<string, number>;
@@ -116,9 +118,14 @@ export class HolidayQueryDto {
 }
 
 export class JustificationTypeDto {
-  @ApiProperty() @IsString() @Matches(/^[A-Z0-9_]{2,30}$/, { message: 'código inválido (A-Z, 0-9, _)' }) code!: string;
+  @ApiProperty()
+  @IsString()
+  @Matches(/^[A-Z0-9_]{2,30}$/, { message: 'código inválido (A-Z, 0-9, _)' })
+  code!: string;
   @ApiProperty() @IsString() @MaxLength(120) name!: string;
-  @ApiPropertyOptional({ description: 'Falta/atraso justificado com impacto remuneratório? true = pago.' })
+  @ApiPropertyOptional({
+    description: 'Falta/atraso justificado com impacto remuneratório? true = pago.',
+  })
   @IsOptional()
   @IsBoolean()
   paid?: boolean;

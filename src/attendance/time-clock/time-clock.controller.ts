@@ -21,7 +21,13 @@ import { Roles } from '../../common/decorators/roles.decorator';
 import { Public } from '../../common/decorators/public.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { CurrentUserData } from '../../common/types/current-user';
-import { TA_ADMIN_ROLES, TA_BASE, TA_MANAGER_ROLES, TA_READ_ROLES, TA_SELF_ROLES } from '../core/ta.constants';
+import {
+  TA_ADMIN_ROLES,
+  TA_BASE,
+  TA_MANAGER_ROLES,
+  TA_READ_ROLES,
+  TA_SELF_ROLES,
+} from '../core/ta.constants';
 import { RequestMeta, TimeClockService } from './time-clock.service';
 import {
   BulkManualDto,
@@ -52,7 +58,9 @@ export class TimeClockController {
 
   @Get('state')
   @Roles(...TA_SELF_ROLES)
-  @ApiOperation({ summary: 'Estado do ponto do próprio colaborador, acções válidas e marcações do dia' })
+  @ApiOperation({
+    summary: 'Estado do ponto do próprio colaborador, acções válidas e marcações do dia',
+  })
   state(@CurrentUser() user: CurrentUserData) {
     return this.clock.state(user);
   }
@@ -74,7 +82,10 @@ export class TimeClockController {
 
   @Get('board')
   @Roles(...TA_READ_ROLES)
-  @ApiOperation({ summary: 'Marcações por dia da equipa/empresa + KPIs (filtros: Todos, Em trabalho, Ausentes, Pendências)' })
+  @ApiOperation({
+    summary:
+      'Marcações por dia da equipa/empresa + KPIs (filtros: Todos, Em trabalho, Ausentes, Pendências)',
+  })
   board(@CurrentUser() user: CurrentUserData, @Query() q: DayBoardQueryDto) {
     return this.clock.board(user, q);
   }
@@ -145,7 +156,9 @@ export class TimeClockController {
 
   @Get('corrections')
   @Roles(...TA_SELF_ROLES)
-  @ApiOperation({ summary: 'Pedidos de correcção (do próprio, da equipa ou todos, conforme o perfil)' })
+  @ApiOperation({
+    summary: 'Pedidos de correcção (do próprio, da equipa ou todos, conforme o perfil)',
+  })
   corrections(@CurrentUser() user: CurrentUserData, @Query() q: CorrectionQueryDto) {
     return this.clock.listCorrections(user, q);
   }

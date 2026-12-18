@@ -1,12 +1,29 @@
 // src/attendance/overtime/overtime.controller.ts
-import { Body, Controller, Get, HttpCode, HttpStatus, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  Patch,
+  Post,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { CurrentUserData } from '../../common/types/current-user';
-import { TA_ADMIN_ROLES, TA_BASE, TA_MANAGER_ROLES, TA_READ_ROLES, TA_SELF_ROLES } from '../core/ta.constants';
+import {
+  TA_ADMIN_ROLES,
+  TA_BASE,
+  TA_MANAGER_ROLES,
+  TA_READ_ROLES,
+  TA_SELF_ROLES,
+} from '../core/ta.constants';
 import { OvertimeService } from './overtime.service';
 import {
   CreateOvertimeDto,
@@ -28,7 +45,10 @@ export class OvertimeController {
 
   @Get('kpis')
   @Roles(...TA_READ_ROLES)
-  @ApiOperation({ summary: 'KPIs: horas extra no mês, custo estimado (RH), pedidos pendentes, top colaboradores/departamentos' })
+  @ApiOperation({
+    summary:
+      'KPIs: horas extra no mês, custo estimado (RH), pedidos pendentes, top colaboradores/departamentos',
+  })
   kpis(@CurrentUser() user: CurrentUserData, @Query() q: OvertimeKpiQueryDto) {
     return this.overtime.kpis(user, q);
   }
@@ -36,7 +56,11 @@ export class OvertimeController {
   @Get('usage')
   @Roles(...TA_SELF_ROLES)
   @ApiOperation({ summary: 'Utilização dos limites diário/semanal/mensal/anual do colaborador' })
-  usage(@CurrentUser() user: CurrentUserData, @Query('userId') userId?: string, @Query('date') date?: string) {
+  usage(
+    @CurrentUser() user: CurrentUserData,
+    @Query('userId') userId?: string,
+    @Query('date') date?: string,
+  ) {
     return this.overtime.usage(user, userId ? Number(userId) : undefined, date);
   }
 
@@ -50,7 +74,9 @@ export class OvertimeController {
 
   @Get()
   @Roles(...TA_SELF_ROLES)
-  @ApiOperation({ summary: 'Pedidos de horas extra (próprios, da equipa ou todos, conforme o perfil)' })
+  @ApiOperation({
+    summary: 'Pedidos de horas extra (próprios, da equipa ou todos, conforme o perfil)',
+  })
   list(@CurrentUser() user: CurrentUserData, @Query() q: OvertimeQueryDto) {
     return this.overtime.list(user, q);
   }
@@ -72,7 +98,11 @@ export class OvertimeController {
   @Patch(':id')
   @Roles(...TA_SELF_ROLES)
   @ApiOperation({ summary: 'Corrigir e reenviar um pedido devolvido' })
-  resubmit(@CurrentUser() user: CurrentUserData, @Param('id') id: string, @Body() dto: UpdateOvertimeDto) {
+  resubmit(
+    @CurrentUser() user: CurrentUserData,
+    @Param('id') id: string,
+    @Body() dto: UpdateOvertimeDto,
+  ) {
     return this.overtime.resubmit(user, id, dto);
   }
 
@@ -88,7 +118,11 @@ export class OvertimeController {
   @HttpCode(HttpStatus.OK)
   @Roles(...TA_MANAGER_ROLES)
   @ApiOperation({ summary: 'Aprovar / rejeitar / devolver (gestor; RH quando excede o limite)' })
-  decide(@CurrentUser() user: CurrentUserData, @Param('id') id: string, @Body() dto: OvertimeDecisionDto) {
+  decide(
+    @CurrentUser() user: CurrentUserData,
+    @Param('id') id: string,
+    @Body() dto: OvertimeDecisionDto,
+  ) {
     return this.overtime.decide(user, id, dto);
   }
 }

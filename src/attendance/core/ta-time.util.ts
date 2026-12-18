@@ -154,7 +154,12 @@ export function overlapMinutes(aStart: number, aEnd: number, bStart: number, bEn
  * Minutos nocturnos num intervalo [startMin, endMin) do dia (endMin pode passar de 1440).
  * `nightStart`/`nightEnd` vêm da configuração (ex.: 20:00–06:00).
  */
-export function nightMinutes(startMin: number, endMin: number, nightStart: string, nightEnd: string): number {
+export function nightMinutes(
+  startMin: number,
+  endMin: number,
+  nightStart: string,
+  nightEnd: string,
+): number {
   const ns = hhmmToMin(nightStart);
   const ne = hhmmToMin(nightEnd);
   // Janelas nocturnas ao longo de dois dias consecutivos.

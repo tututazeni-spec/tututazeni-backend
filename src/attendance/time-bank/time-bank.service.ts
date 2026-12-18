@@ -63,8 +63,10 @@ export class TimeBankService {
   /** Regista um movimento, aplicando as regras de saldo mínimo/máximo da configuração. */
   async post(p: PostParams): Promise<AttTimeBankLedger> {
     const settings = await this.ctx.settings(p.tenantId);
-    if (!settings.timeBankEnabled) throw new ConflictException('O banco de horas não está activo na empresa.');
-    if (!Number.isInteger(p.minutes) || p.minutes === 0) throw new BadRequestException('Minutos inválidos.');
+    if (!settings.timeBankEnabled)
+      throw new ConflictException('O banco de horas não está activo na empresa.');
+    if (!Number.isInteger(p.minutes) || p.minutes === 0)
+      throw new BadRequestException('Minutos inválidos.');
     const balance = await this.balanceOf(p.tenantId, p.userId);
     const after = balance + p.minutes;
     if (p.minutes < 0 && !p.force) {
@@ -165,7 +167,13 @@ export class TimeBankService {
         balanceAfter: running,
       };
     });
-    return { from, to, openingBalance: opening._sum.minutes ?? 0, closingBalance: running, entries };
+    return {
+      from,
+      to,
+      openingBalance: opening._sum.minutes ?? 0,
+      closingBalance: running,
+      entries,
+    };
   }
 
   /** KPIs da empresa/equipa: saldo total, saldos elevados/negativos, horas a expirar. */
@@ -210,7 +218,12 @@ export class TimeBankService {
     });
     const by = new Map(grouped.map(g => [g.userId, g._sum.minutes ?? 0]));
     const all = users
-      .map(u => ({ userId: u.id, fullName: u.fullName, departmentId: u.departmentId, balanceMinutes: by.get(u.id) ?? 0 }))
+      .map(u => ({
+        userId: u.id,
+        fullName: u.fullName,
+        departmentId: u.departmentId,
+        balanceMinutes: by.get(u.id) ?? 0,
+      }))
       .sort((a, b) => b.balanceMinutes - a.balanceMinutes);
     const p = pageParams(page, limit ?? 50);
     return buildPaginatedResponse(all.slice(p.skip, p.skip + p.take), all.length, p.page, p.limit);
@@ -255,10 +268,12 @@ export class TimeBankService {
   async createCompensation(user: CurrentUserData, dto: CreateCompensationDto) {
     assertCanWrite(user);
     const settings = await this.ctx.settings();
-    if (!settings.timeBankEnabled) throw new ConflictException('O banco de horas não está activo na empresa.');
+    if (!settings.timeBankEnabled)
+      throw new ConflictException('O banco de horas não está activo na empresa.');
     const date = dto.date.slice(0, 10);
     if (!isYmd(date)) throw new BadRequestException('Data inválida.');
-    if (date < this.ctx.today(settings)) throw new BadRequestException('A compensação tem de ser para hoje ou para o futuro.');
+    if (date < this.ctx.today(settings))
+      throw new BadRequestException('A compensação tem de ser para hoje ou para o futuro.');
     const balance = await this.balanceOf(settings.tenantId, user.id);
     const floor = settings.timeBankAllowNegative ? settings.timeBankMinBalanceMin : 0;
     if (balance - dto.minutes < floor) {
@@ -275,7 +290,10 @@ export class TimeBankService {
         reason: dto.reason,
       },
     });
-    await this.audit.log(user.id, 'REQUEST_COMPENSATION', TA_AUDIT.compensation, row.id, { date, minutes: dto.minutes });
+    await this.audit.log(user.id, 'REQUEST_COMPENSATION', TA_AUDIT.compensation, row.id, {
+      date,
+      minutes: dto.minutes,
+    });
     const managers = await this.notify.managersOf(user.id);
     await this.notify.notify(
       managers.length ? managers : await this.notify.hrUserIds(),
@@ -296,12 +314,21 @@ export class TimeBankService {
       ...(q.status ? { status: q.status } : {}),
     };
     const [rows, total] = await Promise.all([
-      this.prisma.attTimeBankCompensation.findMany({ where, orderBy: { createdAt: 'desc' }, skip: p.skip, take: p.take }),
+      this.prisma.attTimeBankCompensation.findMany({
+        where,
+        orderBy: { createdAt: 'desc' },
+        skip: p.skip,
+        take: p.take,
+      }),
       this.prisma.attTimeBankCompensation.count({ where }),
     ]);
     const users = await this.ctx.usersByIds(rows.map(r => r.userId));
     return buildPaginatedResponse(
-      rows.map(r => ({ ...r, date: dateToYmd(r.date), userName: users.get(r.userId)?.fullName ?? `#${r.userId}` })),
+      rows.map(r => ({
+        ...r,
+        date: dateToYmd(r.date),
+        userName: users.get(r.userId)?.fullName ?? `#${r.userId}`,
+      })),
       total,
       p.page,
       p.limit,
@@ -312,10 +339,13 @@ export class TimeBankService {
   async decideCompensation(user: CurrentUserData, id: string, dto: DecideCompensationDto) {
     assertCanWrite(user);
     const settings = await this.ctx.settings();
-    const c = await this.prisma.attTimeBankCompensation.findFirst({ where: { id, tenantId: settings.tenantId } });
+    const c = await this.prisma.attTimeBankCompensation.findFirst({
+      where: { id, tenantId: settings.tenantId },
+    });
     if (!c) throw new NotFoundException('Pedido não encontrado.');
     if (c.status !== 'PENDING') throw new ConflictException('Este pedido já foi decidido.');
-    if (c.userId === user.id) throw new ForbiddenException('Não pode decidir o seu próprio pedido.');
+    if (c.userId === user.id)
+      throw new ForbiddenException('Não pode decidir o seu próprio pedido.');
     await this.ctx.assertCanManageUser(user, c.userId);
     let ledgerId: string | null = null;
     if (dto.approve) {
@@ -345,12 +375,18 @@ export class TimeBankService {
         ledgerId,
       },
     });
-    await this.audit.log(user.id, dto.approve ? 'APPROVE_COMPENSATION' : 'REJECT_COMPENSATION', TA_AUDIT.compensation, id, {
-      userId: c.userId,
-      minutes: c.minutes,
-      ledgerId,
-      note: dto.note ?? null,
-    });
+    await this.audit.log(
+      user.id,
+      dto.approve ? 'APPROVE_COMPENSATION' : 'REJECT_COMPENSATION',
+      TA_AUDIT.compensation,
+      id,
+      {
+        userId: c.userId,
+        minutes: c.minutes,
+        ledgerId,
+        note: dto.note ?? null,
+      },
+    );
     await this.notify.notify(
       [c.userId],
       dto.approve ? 'Compensação aprovada' : 'Compensação rejeitada',
@@ -366,7 +402,10 @@ export class TimeBankService {
     if (!c) throw new NotFoundException('Pedido não encontrado.');
     if (c.userId !== user.id) throw new ForbiddenException('Só quem pediu pode cancelar.');
     if (c.status !== 'PENDING') throw new ConflictException('O pedido já foi decidido.');
-    const row = await this.prisma.attTimeBankCompensation.update({ where: { id }, data: { status: 'CANCELLED' } });
+    const row = await this.prisma.attTimeBankCompensation.update({
+      where: { id },
+      data: { status: 'CANCELLED' },
+    });
     await this.audit.log(user.id, 'CANCEL_COMPENSATION', TA_AUDIT.compensation, id, {});
     return row;
   }
@@ -393,7 +432,11 @@ export class TimeBankService {
     return expired;
   }
 
-  private async expiringFor(settings: TaSettings, userId: number, today: Ymd): Promise<{ minutes: number; before: Ymd | null }> {
+  private async expiringFor(
+    settings: TaSettings,
+    userId: number,
+    today: Ymd,
+  ): Promise<{ minutes: number; before: Ymd | null }> {
     const limit = addDays(today, settings.alertTimeBankExpiryDays);
     const rows = await this.prisma.attTimeBankLedger.findMany({
       where: {
@@ -414,7 +457,8 @@ export class TimeBankService {
   @Cron('30 3 * * *')
   async expireOverdue(): Promise<{ users: number; minutes: number }> {
     const settings = await this.ctx.settings();
-    if (!settings.timeBankEnabled || settings.timeBankExpiryDays <= 0) return { users: 0, minutes: 0 };
+    if (!settings.timeBankEnabled || settings.timeBankExpiryDays <= 0)
+      return { users: 0, minutes: 0 };
     const today = this.ctx.today(settings);
     const candidates = await this.prisma.attTimeBankLedger.findMany({
       where: { tenantId: settings.tenantId, type: 'CREDIT', expiresAt: { lt: ymdToDate(today) } },
@@ -434,10 +478,14 @@ export class TimeBankService {
           type: 'EXPIRATION',
           minutes: -left,
           source: 'EXPIRY',
-          note: settings.timeBankExpiryPolicy === 'PAY' ? 'Horas expiradas convertidas em pagamento' : 'Horas expiradas (perdidas)',
+          note:
+            settings.timeBankExpiryPolicy === 'PAY'
+              ? 'Horas expiradas convertidas em pagamento'
+              : 'Horas expiradas (perdidas)',
           force: true,
         });
-        if (settings.timeBankExpiryPolicy === 'PAY') await this.convertToPayment(settings.tenantId, userId, today, left);
+        if (settings.timeBankExpiryPolicy === 'PAY')
+          await this.convertToPayment(settings.tenantId, userId, today, left);
         users++;
         total += left;
       } catch (e) {
@@ -450,7 +498,8 @@ export class TimeBankService {
 
   /** Transição de ano: o saldo acima do máximo é expirado (perda/pagamento) e fica registado no extracto. */
   async yearTransition(user: CurrentUserData, dto: YearTransitionDto) {
-    if (!isTaAdmin(user)) throw new ForbiddenException('Só o RH pode fechar o ano do banco de horas.');
+    if (!isTaAdmin(user))
+      throw new ForbiddenException('Só o RH pode fechar o ano do banco de horas.');
     const settings = await this.ctx.settings();
     const date = `${dto.year}-12-31`;
     const grouped = await this.prisma.attTimeBankLedger.groupBy({
@@ -475,7 +524,8 @@ export class TimeBankService {
         note: `Transição de ${dto.year}: excesso sobre o máximo permitido`,
         force: true,
       });
-      if (settings.timeBankExpiryPolicy === 'PAY') await this.convertToPayment(settings.tenantId, g.userId, date, excess);
+      if (settings.timeBankExpiryPolicy === 'PAY')
+        await this.convertToPayment(settings.tenantId, g.userId, date, excess);
       adjusted++;
       minutes += excess;
     }
@@ -485,11 +535,21 @@ export class TimeBankService {
       minutes,
       policy: settings.timeBankExpiryPolicy,
     });
-    return { year: dto.year, adjustedUsers: adjusted, minutes, policy: settings.timeBankExpiryPolicy };
+    return {
+      year: dto.year,
+      adjustedUsers: adjusted,
+      minutes,
+      policy: settings.timeBankExpiryPolicy,
+    };
   }
 
   /** Horas expiradas a pagar: viram um pedido de horas extra já aprovado, que segue para a folha no fecho. */
-  private async convertToPayment(tenantId: string, userId: number, date: Ymd, minutes: number): Promise<void> {
+  private async convertToPayment(
+    tenantId: string,
+    userId: number,
+    date: Ymd,
+    minutes: number,
+  ): Promise<void> {
     await this.prisma.attOvertimeRequest.create({
       data: {
         tenantId,
@@ -501,7 +561,14 @@ export class TimeBankService {
         target: 'PAYMENT',
         reason: 'Conversão de horas expiradas do banco de horas',
         status: 'APPROVED',
-        history: [{ at: new Date().toISOString(), by: null, action: 'AUTO_CONVERT', comment: 'Política de expiração: pagamento' }],
+        history: [
+          {
+            at: new Date().toISOString(),
+            by: null,
+            action: 'AUTO_CONVERT',
+            comment: 'Política de expiração: pagamento',
+          },
+        ],
       },
     });
   }

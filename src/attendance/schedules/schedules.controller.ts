@@ -30,7 +30,9 @@ export class SchedulesController {
 
   @Get('preview')
   @Roles(...TA_SELF_ROLES)
-  @ApiOperation({ summary: 'Horário efectivo por dia (o próprio ou, com âmbito, de um colaborador da equipa)' })
+  @ApiOperation({
+    summary: 'Horário efectivo por dia (o próprio ou, com âmbito, de um colaborador da equipa)',
+  })
   preview(@CurrentUser() user: CurrentUserData, @Query() q: WeekPreviewQueryDto) {
     return this.schedules.preview(user, q);
   }
@@ -51,7 +53,10 @@ export class SchedulesController {
 
   @Post('assignments')
   @Roles(...TA_ADMIN_ROLES)
-  @ApiOperation({ summary: 'Atribuir um horário (colectivo, individual ou em massa) — fecha a atribuição anterior' })
+  @ApiOperation({
+    summary:
+      'Atribuir um horário (colectivo, individual ou em massa) — fecha a atribuição anterior',
+  })
   assign(@CurrentUser() user: CurrentUserData, @Body() dto: AssignScheduleDto) {
     return this.schedules.assign(user, dto);
   }
@@ -91,7 +96,11 @@ export class SchedulesController {
   @Put(':id')
   @Roles(...TA_ADMIN_ROLES)
   @ApiOperation({ summary: 'Actualizar modelo de horário' })
-  update(@CurrentUser() user: CurrentUserData, @Param('id') id: string, @Body() dto: UpdateScheduleDto) {
+  update(
+    @CurrentUser() user: CurrentUserData,
+    @Param('id') id: string,
+    @Body() dto: UpdateScheduleDto,
+  ) {
     return this.schedules.update(user, id, dto);
   }
 

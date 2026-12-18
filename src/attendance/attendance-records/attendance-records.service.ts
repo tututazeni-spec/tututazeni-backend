@@ -48,7 +48,8 @@ const INLINE_LIMIT = 20_000;
 const CHUNK = 100;
 
 function assertRange(from: string, to: string): void {
-  if (!isYmd(from) || !isYmd(to) || to < from) throw new BadRequestException('Intervalo de datas inválido.');
+  if (!isYmd(from) || !isYmd(to) || to < from)
+    throw new BadRequestException('Intervalo de datas inválido.');
   if (diffDays(from, to) + 1 > MAX_RANGE_DAYS) {
     throw new BadRequestException(`O intervalo não pode exceder ${MAX_RANGE_DAYS} dias.`);
   }
@@ -90,7 +91,10 @@ export class AttendanceRecordsService {
       this.ctx.holidayMap(tenantId, from, last),
     ]);
     const paidByType = new Map(
-      (await this.prisma.attJustificationType.findMany({ where: { tenantId } })).map(t => [t.id, t.paid]),
+      (await this.prisma.attJustificationType.findMany({ where: { tenantId } })).map(t => [
+        t.id,
+        t.paid,
+      ]),
     );
     for (let i = 0; i < users.length; i += CHUNK) {
       const chunk = users.slice(i, i + CHUNK);
@@ -121,11 +125,17 @@ export class AttendanceRecordsService {
           },
         }),
         this.prisma.attDay.findMany({
-          where: { tenantId, userId: { in: ids }, date: { gte: ymdToDate(from), lte: ymdToDate(last) } },
+          where: {
+            tenantId,
+            userId: { in: ids },
+            date: { gte: ymdToDate(from), lte: ymdToDate(last) },
+          },
           select: { userId: true, date: true, locked: true },
         }),
       ]);
-      const templateIds = [...new Set(shifts.map(s => s.templateId).filter((v): v is string => !!v))];
+      const templateIds = [
+        ...new Set(shifts.map(s => s.templateId).filter((v): v is string => !!v)),
+      ];
       const templates = templateIds.length
         ? await this.prisma.attShiftTemplate.findMany({ where: { id: { in: templateIds } } })
         : [];
@@ -159,7 +169,12 @@ export class AttendanceRecordsService {
           const tpl = shiftRow?.templateId ? tplBy.get(shiftRow.templateId) : undefined;
           const shift: ShiftInfo | null = shiftRow
             ? tpl
-              ? { kind: tpl.kind, startTime: tpl.startTime, endTime: tpl.endTime, breakMinutes: tpl.breakMinutes }
+              ? {
+                  kind: tpl.kind,
+                  startTime: tpl.startTime,
+                  endTime: tpl.endTime,
+                  breakMinutes: tpl.breakMinutes,
+                }
               : { kind: 'OFF', startTime: '00:00', endTime: '00:00', breakMinutes: 0 }
             : null;
           const provided = absBy.get(k) ?? [];
@@ -177,7 +192,11 @@ export class AttendanceRecordsService {
             validatedAbsence: provided.some(a => a.kind === 'VALIDATED_ABSENCE'),
             entries: entriesBy.get(k) ?? [],
             justification: just
-              ? { id: just.id, kind: just.kind, paid: just.typeId ? (paidByType.get(just.typeId) ?? true) : true }
+              ? {
+                  id: just.id,
+                  kind: just.kind,
+                  paid: just.typeId ? (paidByType.get(just.typeId) ?? true) : true,
+                }
               : null,
           });
           if (!result) continue;
@@ -248,7 +267,9 @@ export class AttendanceRecordsService {
       const users = await this.ctx.activeUsersInScope(null);
       const r = await this.recompute(settings, users, addDays(today, -2), today);
       const ot = await this.overtime.detect({ from: addDays(today, -2), to: today });
-      this.logger.log(`Apuramento nocturno: ${r.written} dias, ${ot.created} horas extra detectadas`);
+      this.logger.log(
+        `Apuramento nocturno: ${r.written} dias, ${ot.created} horas extra detectadas`,
+      );
     } catch (e) {
       this.logger.error(`Apuramento nocturno falhou: ${(e as Error).message}`);
     }
@@ -295,7 +316,11 @@ export class AttendanceRecordsService {
     const settings = await this.ctx.settings();
     const target = await this.ctx.userOrThrow(userId);
     const rows = await this.prisma.attDay.findMany({
-      where: { tenantId: settings.tenantId, userId, date: { gte: ymdToDate(f), lte: ymdToDate(t) } },
+      where: {
+        tenantId: settings.tenantId,
+        userId,
+        date: { gte: ymdToDate(f), lte: ymdToDate(t) },
+      },
       orderBy: { date: 'asc' },
     });
     return {
@@ -364,7 +389,17 @@ export class AttendanceRecordsService {
     const users = await this.ctx.usersByIds(rows.map(r => r.userId));
     const esc = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`;
     const h = (m: number) => (m / 60).toFixed(2);
-    const header = ['Colaborador', 'Data', 'Estado', 'Previstas (h)', 'Trabalhadas (h)', 'Atraso (min)', 'Saída antecipada (min)', 'Extra (h)', 'Saldo (h)'];
+    const header = [
+      'Colaborador',
+      'Data',
+      'Estado',
+      'Previstas (h)',
+      'Trabalhadas (h)',
+      'Atraso (min)',
+      'Saída antecipada (min)',
+      'Extra (h)',
+      'Saldo (h)',
+    ];
     const lines = rows.map(r =>
       [
         users.get(r.userId)?.fullName ?? `#${r.userId}`,
@@ -380,7 +415,10 @@ export class AttendanceRecordsService {
         .map(esc)
         .join(','),
     );
-    return { filename: `folha-de-ponto-${from}_${to}.csv`, csv: [header.map(esc).join(','), ...lines].join('\n') };
+    return {
+      filename: `folha-de-ponto-${from}_${to}.csv`,
+      csv: [header.map(esc).join(','), ...lines].join('\n'),
+    };
   }
 
   // ─── Justificações ──────────────────────────────────────────────────────────
@@ -390,9 +428,10 @@ export class AttendanceRecordsService {
     const settings = await this.ctx.settings();
     const date = dto.date.slice(0, 10);
     if (!isYmd(date)) throw new BadRequestException('Data inválida.');
-    if (date > this.ctx.today(settings)) throw new BadRequestException('Só se justifica um dia que já passou.');
+    if (date > this.ctx.today(settings))
+      throw new BadRequestException('Só se justifica um dia que já passou.');
     const type = await this.typeOrThrow(settings.tenantId, dto.typeCode);
-    if (type.requiresAttachment && !(dto.attachments?.length)) {
+    if (type.requiresAttachment && !dto.attachments?.length) {
       throw new BadRequestException(`O tipo «${type.name}» exige um anexo (atestado/declaração).`);
     }
     await this.assertOpen(settings.tenantId, user.id, date);
@@ -449,7 +488,9 @@ export class AttendanceRecordsService {
       this.prisma.attJustification.count({ where }),
     ]);
     const users = await this.ctx.usersByIds(rows.map(r => r.userId));
-    const types = await this.prisma.attJustificationType.findMany({ where: { tenantId: settings.tenantId } });
+    const types = await this.prisma.attJustificationType.findMany({
+      where: { tenantId: settings.tenantId },
+    });
     const typeBy = new Map(types.map(t => [t.id, t]));
     const data = rows.map(r => ({
       ...r,
@@ -464,7 +505,9 @@ export class AttendanceRecordsService {
   async reviewJustification(user: CurrentUserData, id: string, dto: ReviewJustificationDto) {
     assertCanWrite(user);
     const settings = await this.ctx.settings();
-    const j = await this.prisma.attJustification.findFirst({ where: { id, tenantId: settings.tenantId } });
+    const j = await this.prisma.attJustification.findFirst({
+      where: { id, tenantId: settings.tenantId },
+    });
     if (!j) throw new NotFoundException('Justificação não encontrada.');
     if (j.status !== 'PENDING') throw new ConflictException('Esta justificação já foi decidida.');
     if (j.userId === user.id && !isTaAdmin(user)) {
@@ -481,11 +524,17 @@ export class AttendanceRecordsService {
         reviewNote: dto.note,
       },
     });
-    await this.audit.log(user.id, dto.approve ? 'APPROVE_JUSTIFICATION' : 'REJECT_JUSTIFICATION', TA_AUDIT.justification, id, {
-      userId: j.userId,
-      date: dateToYmd(j.date),
-      note: dto.note ?? null,
-    });
+    await this.audit.log(
+      user.id,
+      dto.approve ? 'APPROVE_JUSTIFICATION' : 'REJECT_JUSTIFICATION',
+      TA_AUDIT.justification,
+      id,
+      {
+        userId: j.userId,
+        date: dateToYmd(j.date),
+        note: dto.note ?? null,
+      },
+    );
     await this.recomputeUserDay(j.userId, dateToYmd(j.date));
     await this.notify.notify(
       [j.userId],
@@ -510,7 +559,13 @@ export class AttendanceRecordsService {
         await this.ctx.assertCanManageUser(user, userId);
         await this.assertOpen(settings.tenantId, userId, date);
         const existing = await this.prisma.attJustification.findFirst({
-          where: { tenantId: settings.tenantId, userId, date: ymdToDate(date), kind: 'ABSENCE', status: { in: ['PENDING', 'APPROVED'] } },
+          where: {
+            tenantId: settings.tenantId,
+            userId,
+            date: ymdToDate(date),
+            kind: 'ABSENCE',
+            status: { in: ['PENDING', 'APPROVED'] },
+          },
         });
         const data = {
           typeId: type.id,
@@ -523,9 +578,20 @@ export class AttendanceRecordsService {
         const row = existing
           ? await this.prisma.attJustification.update({ where: { id: existing.id }, data })
           : await this.prisma.attJustification.create({
-              data: { tenantId: settings.tenantId, userId, date: ymdToDate(date), kind: 'ABSENCE', createdById: user.id, ...data },
+              data: {
+                tenantId: settings.tenantId,
+                userId,
+                date: ymdToDate(date),
+                kind: 'ABSENCE',
+                createdById: user.id,
+                ...data,
+              },
             });
-        await this.audit.log(user.id, 'MASS_JUSTIFY', TA_AUDIT.justification, row.id, { userId, date, type: type.code });
+        await this.audit.log(user.id, 'MASS_JUSTIFY', TA_AUDIT.justification, row.id, {
+          userId,
+          date,
+          type: type.code,
+        });
         await this.recomputeUserDay(userId, date);
         ok++;
       } catch (e) {
@@ -545,20 +611,53 @@ export class AttendanceRecordsService {
     const users = await this.ctx.activeUsersInScope(user, { departmentId: q.departmentId });
     const ids = users.map(u => u.id);
     const range = { gte: ymdToDate(from), lte: ymdToDate(to) };
-    const [pendingJustifications, pendingCorrections, incomplete, unjustified, existing, unapprovedOvertime] = await Promise.all([
-      this.prisma.attJustification.count({ where: { tenantId: settings.tenantId, userId: { in: ids }, status: 'PENDING', date: range } }),
-      this.prisma.attCorrectionRequest.count({ where: { tenantId: settings.tenantId, userId: { in: ids }, status: 'PENDING', date: range } }),
-      this.prisma.attDay.count({ where: { tenantId: settings.tenantId, userId: { in: ids }, status: 'INCOMPLETE', date: range } }),
-      this.prisma.attDay.count({ where: { tenantId: settings.tenantId, userId: { in: ids }, status: 'UNJUSTIFIED_ABSENCE', date: range } }),
+    const [
+      pendingJustifications,
+      pendingCorrections,
+      incomplete,
+      unjustified,
+      existing,
+      unapprovedOvertime,
+    ] = await Promise.all([
+      this.prisma.attJustification.count({
+        where: { tenantId: settings.tenantId, userId: { in: ids }, status: 'PENDING', date: range },
+      }),
+      this.prisma.attCorrectionRequest.count({
+        where: { tenantId: settings.tenantId, userId: { in: ids }, status: 'PENDING', date: range },
+      }),
+      this.prisma.attDay.count({
+        where: {
+          tenantId: settings.tenantId,
+          userId: { in: ids },
+          status: 'INCOMPLETE',
+          date: range,
+        },
+      }),
+      this.prisma.attDay.count({
+        where: {
+          tenantId: settings.tenantId,
+          userId: { in: ids },
+          status: 'UNJUSTIFIED_ABSENCE',
+          date: range,
+        },
+      }),
       this.findOverlappingClose(settings.tenantId, from, to, q.departmentId),
       this.prisma.attOvertimeRequest.count({
-        where: { tenantId: settings.tenantId, userId: { in: ids }, status: { in: ['PENDING', 'PENDING_HR'] }, date: range },
+        where: {
+          tenantId: settings.tenantId,
+          userId: { in: ids },
+          status: { in: ['PENDING', 'PENDING_HR'] },
+          date: range,
+        },
       }),
     ]);
     const blockers: string[] = [];
-    if (pendingJustifications) blockers.push(`${pendingJustifications} justificação(ões) por decidir`);
-    if (pendingCorrections) blockers.push(`${pendingCorrections} correcção(ões) de ponto por decidir`);
-    if (unapprovedOvertime) blockers.push(`${unapprovedOvertime} pedido(s) de horas extra por decidir`);
+    if (pendingJustifications)
+      blockers.push(`${pendingJustifications} justificação(ões) por decidir`);
+    if (pendingCorrections)
+      blockers.push(`${pendingCorrections} correcção(ões) de ponto por decidir`);
+    if (unapprovedOvertime)
+      blockers.push(`${unapprovedOvertime} pedido(s) de horas extra por decidir`);
     if (existing) blockers.push('Já existe um fecho que cobre este período');
     return {
       from,
@@ -621,7 +720,10 @@ export class AttendanceRecordsService {
 
     const bridged = await this.bridgeToPayroll(close.id, days);
     const overtimeSent = await this.overtime.syncToPayroll(close.id, ids, from, to, user.id);
-    await this.prisma.attPeriodClose.update({ where: { id: close.id }, data: { payrollSynced: true } });
+    await this.prisma.attPeriodClose.update({
+      where: { id: close.id },
+      data: { payrollSynced: true },
+    });
     await this.audit.log(user.id, 'CLOSE_PERIOD', TA_AUDIT.periodClose, close.id, {
       from,
       to,
@@ -631,7 +733,13 @@ export class AttendanceRecordsService {
       payrollAbsenceDays: bridged,
       payrollOvertimeRequests: overtimeSent,
     });
-    return { ...close, payrollSynced: true, payrollAbsenceDays: bridged, payrollOvertimeRequests: overtimeSent, summary };
+    return {
+      ...close,
+      payrollSynced: true,
+      payrollAbsenceDays: bridged,
+      payrollOvertimeRequests: overtimeSent,
+      summary,
+    };
   }
 
   async listCloses() {
@@ -641,7 +749,9 @@ export class AttendanceRecordsService {
       orderBy: { closedAt: 'desc' },
       take: 100,
     });
-    const users = await this.ctx.usersByIds(rows.flatMap(r => [r.closedById, r.reopenedById ?? 0].filter(Boolean)));
+    const users = await this.ctx.usersByIds(
+      rows.flatMap(r => [r.closedById, r.reopenedById ?? 0].filter(Boolean)),
+    );
     return rows.map(r => ({
       ...r,
       startDate: dateToYmd(r.startDate),
@@ -653,9 +763,12 @@ export class AttendanceRecordsService {
 
   /** Pede a reabertura (RH, com motivo); só produz efeito quando um ADMIN a aprovar. */
   async requestReopen(user: CurrentUserData, id: string, dto: ReopenPeriodDto) {
-    if (!isTaAdmin(user)) throw new ForbiddenException('Só o RH pode pedir a reabertura de um período.');
+    if (!isTaAdmin(user))
+      throw new ForbiddenException('Só o RH pode pedir a reabertura de um período.');
     const settings = await this.ctx.settings();
-    const close = await this.prisma.attPeriodClose.findFirst({ where: { id, tenantId: settings.tenantId } });
+    const close = await this.prisma.attPeriodClose.findFirst({
+      where: { id, tenantId: settings.tenantId },
+    });
     if (!close) throw new NotFoundException('Fecho não encontrado.');
     if (close.status !== 'CLOSED') throw new ConflictException('O período já está reaberto.');
     if (!dto.reason.trim()) throw new BadRequestException('O motivo é obrigatório.');
@@ -663,7 +776,9 @@ export class AttendanceRecordsService {
       where: { id },
       data: { reopenReason: dto.reason, reopenedById: user.id, reopenApprovedById: null },
     });
-    await this.audit.log(user.id, 'REQUEST_REOPEN', TA_AUDIT.periodClose, id, { reason: dto.reason });
+    await this.audit.log(user.id, 'REQUEST_REOPEN', TA_AUDIT.periodClose, id, {
+      reason: dto.reason,
+    });
     await this.notify.notify(
       await this.notify.hrUserIds(),
       'Pedido de reabertura de período',
@@ -676,10 +791,14 @@ export class AttendanceRecordsService {
   /** Aprovação reforçada: só ADMIN e nunca o próprio requerente. */
   async decideReopen(user: CurrentUserData, id: string, dto: DecideReopenDto) {
     if (roleNameOf(user) !== 'ADMIN') {
-      throw new ForbiddenException('A reabertura de um período exige aprovação de um administrador.');
+      throw new ForbiddenException(
+        'A reabertura de um período exige aprovação de um administrador.',
+      );
     }
     const settings = await this.ctx.settings();
-    const close = await this.prisma.attPeriodClose.findFirst({ where: { id, tenantId: settings.tenantId } });
+    const close = await this.prisma.attPeriodClose.findFirst({
+      where: { id, tenantId: settings.tenantId },
+    });
     if (!close) throw new NotFoundException('Fecho não encontrado.');
     if (close.status !== 'CLOSED' || !close.reopenReason) {
       throw new ConflictException('Não há um pedido de reabertura pendente.');
@@ -692,10 +811,14 @@ export class AttendanceRecordsService {
         where: { id },
         data: { reopenReason: null, reopenedById: null },
       });
-      await this.audit.log(user.id, 'REJECT_REOPEN', TA_AUDIT.periodClose, id, { note: dto.note ?? null });
+      await this.audit.log(user.id, 'REJECT_REOPEN', TA_AUDIT.periodClose, id, {
+        note: dto.note ?? null,
+      });
       return row;
     }
-    const ids = (await this.ctx.activeUsersInScope(null, { departmentId: close.departmentId ?? undefined })).map(u => u.id);
+    const ids = (
+      await this.ctx.activeUsersInScope(null, { departmentId: close.departmentId ?? undefined })
+    ).map(u => u.id);
     const row = await this.prisma.$transaction(async tx => {
       await tx.attDay.updateMany({
         where: {
@@ -708,7 +831,12 @@ export class AttendanceRecordsService {
       await tx.userAttendance.deleteMany({ where: { notes: `${PAYROLL_BRIDGE_PREFIX}${id}` } });
       return tx.attPeriodClose.update({
         where: { id },
-        data: { status: 'REOPENED', reopenApprovedById: user.id, reopenedAt: new Date(), payrollSynced: false },
+        data: {
+          status: 'REOPENED',
+          reopenApprovedById: user.id,
+          reopenedAt: new Date(),
+          payrollSynced: false,
+        },
       });
     });
     await this.overtime.unsyncFromPayroll(id);
@@ -745,7 +873,9 @@ export class AttendanceRecordsService {
   }
 
   private async typeOrThrow(tenantId: string, code: string) {
-    const t = await this.prisma.attJustificationType.findFirst({ where: { tenantId, code, active: true } });
+    const t = await this.prisma.attJustificationType.findFirst({
+      where: { tenantId, code, active: true },
+    });
     if (!t) {
       // Garante o semeado dos tipos por omissão na primeira utilização.
       await this.ctx.settings(tenantId);
@@ -755,7 +885,10 @@ export class AttendanceRecordsService {
   }
 
   private async assertOpen(tenantId: string, userId: number, ymd: Ymd): Promise<void> {
-    const u = await this.prisma.user.findUnique({ where: { id: userId }, select: { departmentId: true } });
+    const u = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { departmentId: true },
+    });
     const closed = await this.prisma.attPeriodClose.findFirst({
       where: {
         tenantId,
@@ -766,7 +899,9 @@ export class AttendanceRecordsService {
       },
     });
     if (closed) {
-      throw new ConflictException('Este dia pertence a um período fechado; peça a reabertura ao RH.');
+      throw new ConflictException(
+        'Este dia pertence a um período fechado; peça a reabertura ao RH.',
+      );
     }
   }
 
@@ -815,7 +950,9 @@ export class AttendanceRecordsService {
     const sum = (f: (r: AttDay) => number) => rows.reduce((a, r) => a + f(r), 0);
     return {
       days: rows.length,
-      presentDays: rows.filter(r => ['PRESENT', 'LATE', 'EARLY_LEAVE', 'INCOMPLETE'].includes(r.status)).length,
+      presentDays: rows.filter(r =>
+        ['PRESENT', 'LATE', 'EARLY_LEAVE', 'INCOMPLETE'].includes(r.status),
+      ).length,
       lateDays: rows.filter(r => r.status === 'LATE').length,
       unjustifiedAbsences: rows.filter(r => r.status === 'UNJUSTIFIED_ABSENCE').length,
       justifiedAbsences: rows.filter(r => r.status === 'JUSTIFIED_ABSENCE').length,

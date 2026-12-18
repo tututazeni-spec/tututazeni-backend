@@ -83,9 +83,12 @@ export function normalizeDays(days: ScheduleDayDto[], flexible: boolean): DayRow
     }
     const span = spanMinutes(d.startTime, d.endTime);
     let breakMinutes = d.breakMinutes ?? 0;
-    if (d.breakStart && d.breakEnd) breakMinutes = d.breakMinutes ?? spanMinutes(d.breakStart, d.breakEnd);
+    if (d.breakStart && d.breakEnd)
+      breakMinutes = d.breakMinutes ?? spanMinutes(d.breakStart, d.breakEnd);
     if (breakMinutes >= span) {
-      throw new BadRequestException('O intervalo não pode ser igual ou maior do que o período de trabalho.');
+      throw new BadRequestException(
+        'O intervalo não pode ser igual ou maior do que o período de trabalho.',
+      );
     }
     if (flexible && ((d.flexStartFrom && !d.flexStartTo) || (!d.flexStartFrom && d.flexStartTo))) {
       throw new BadRequestException('A janela de entrada flexível precisa de início e de fim.');
@@ -136,7 +139,10 @@ export class SchedulesService {
 
   async get(id: string): Promise<ScheduleWithDays> {
     const tenantId = await this.ctx.tenantId();
-    const row = await this.prisma.attSchedule.findFirst({ where: { id, tenantId }, include: INCLUDE_DAYS });
+    const row = await this.prisma.attSchedule.findFirst({
+      where: { id, tenantId },
+      include: INCLUDE_DAYS,
+    });
     if (!row) throw new NotFoundException('Horário não encontrado.');
     return row;
   }
@@ -168,11 +174,18 @@ export class SchedulesService {
       },
       include: INCLUDE_DAYS,
     });
-    await this.audit.log(user.id, 'CREATE', TA_AUDIT.schedule, row.id, { name: row.name, type: row.type });
+    await this.audit.log(user.id, 'CREATE', TA_AUDIT.schedule, row.id, {
+      name: row.name,
+      type: row.type,
+    });
     return row;
   }
 
-  async update(user: CurrentUserData, id: string, dto: UpdateScheduleDto): Promise<ScheduleWithDays> {
+  async update(
+    user: CurrentUserData,
+    id: string,
+    dto: UpdateScheduleDto,
+  ): Promise<ScheduleWithDays> {
     const tenantId = await this.ctx.tenantId();
     const current = await this.get(id);
     this.assertPeriod(
@@ -181,12 +194,15 @@ export class SchedulesService {
     );
     const type = dto.type ?? current.type;
     const days = dto.days ? normalizeDays(dto.days, type === 'FLEXIBLE') : null;
-    if (days) this.assertTypeRules(type, days, dto.minDailyMinutes ?? current.minDailyMinutes ?? undefined);
+    if (days)
+      this.assertTypeRules(type, days, dto.minDailyMinutes ?? current.minDailyMinutes ?? undefined);
     const { days: _d, validFrom, validTo, ...rest } = dto;
     const row = await this.prisma.$transaction(async tx => {
       if (days) {
         await tx.attScheduleDay.deleteMany({ where: { scheduleId: id } });
-        await tx.attScheduleDay.createMany({ data: days.map(d => ({ ...d, tenantId, scheduleId: id })) });
+        await tx.attScheduleDay.createMany({
+          data: days.map(d => ({ ...d, tenantId, scheduleId: id })),
+        });
       }
       return tx.attSchedule.update({
         where: { id },
@@ -226,7 +242,11 @@ export class SchedulesService {
     return row;
   }
 
-  async setArchived(user: CurrentUserData, id: string, archived: boolean): Promise<ScheduleWithDays> {
+  async setArchived(
+    user: CurrentUserData,
+    id: string,
+    archived: boolean,
+  ): Promise<ScheduleWithDays> {
     await this.get(id);
     if (archived) {
       const today = this.ctxToday(await this.ctx.settings());
@@ -275,7 +295,8 @@ export class SchedulesService {
   async assign(user: CurrentUserData, dto: AssignScheduleDto) {
     const tenantId = await this.ctx.tenantId();
     const schedule = await this.get(dto.scheduleId);
-    if (schedule.archived) throw new BadRequestException('Não é possível atribuir um horário arquivado.');
+    if (schedule.archived)
+      throw new BadRequestException('Não é possível atribuir um horário arquivado.');
     const start = dto.startDate.slice(0, 10);
     const end = dto.endDate?.slice(0, 10);
     this.assertPeriod(start, end);
@@ -283,7 +304,9 @@ export class SchedulesService {
 
     for (const t of dto.targets) {
       if (t.scope !== 'COMPANY' && !t.scopeRefId) {
-        throw new BadRequestException('Falta indicar o colaborador/departamento/equipa/cargo/local.');
+        throw new BadRequestException(
+          'Falta indicar o colaborador/departamento/equipa/cargo/local.',
+        );
       }
       if (t.scope === 'USER' && !dto.reason?.trim()) {
         throw new BadRequestException('Uma excepção individual precisa de motivo.');
@@ -345,7 +368,8 @@ export class SchedulesService {
     const a = await this.prisma.attScheduleAssignment.findFirst({ where: { id, tenantId } });
     if (!a) throw new NotFoundException('Atribuição não encontrada.');
     const end = dto.endDate.slice(0, 10);
-    if (end < dateToYmd(a.startDate)) throw new BadRequestException('O fim é anterior ao início da atribuição.');
+    if (end < dateToYmd(a.startDate))
+      throw new BadRequestException('O fim é anterior ao início da atribuição.');
     const row = await this.prisma.attScheduleAssignment.update({
       where: { id },
       data: { endDate: ymdToDate(end) },
@@ -412,7 +436,11 @@ export class SchedulesService {
       },
       include: { schedule: { select: { id: true, name: true } } },
     });
-    const overlaps: Array<{ scope: AttAssignmentScope; scopeRefId: number | null; assignments: string[] }> = [];
+    const overlaps: Array<{
+      scope: AttAssignmentScope;
+      scopeRefId: number | null;
+      assignments: string[];
+    }> = [];
     const groups = new Map<string, typeof rows>();
     for (const a of rows) {
       const key = `${a.scope}:${a.scopeRefId ?? ''}`;
@@ -445,7 +473,13 @@ export class SchedulesService {
       const day = eachDay(from, to).find(d => !book.winner(u, d));
       if (day) unassigned.push({ id: u.id, fullName: u.fullName, firstDay: day });
     }
-    return { from, to, overlaps, unassigned: unassigned.slice(0, 200), unassignedTotal: unassigned.length };
+    return {
+      from,
+      to,
+      overlaps,
+      unassigned: unassigned.slice(0, 200),
+      unassignedTotal: unassigned.length,
+    };
   }
 
   // ─── internos ───────────────────────────────────────────────────────────────
@@ -484,19 +518,37 @@ export class SchedulesService {
       POSITION: () => this.prisma.position.findUnique({ where: { id }, select: { id: true } }),
       LOCATION: () => this.prisma.unit.findUnique({ where: { id }, select: { id: true } }),
     };
-    if (!(await checks[scope]())) throw new NotFoundException('O destino da atribuição não existe.');
+    if (!(await checks[scope]()))
+      throw new NotFoundException('O destino da atribuição não existe.');
   }
 
-  private async withRefNames<T extends AttScheduleAssignment>(rows: T[]): Promise<Array<T & { targetName: string }>> {
-    const userIds = rows.filter(r => (r.scope === 'USER' || r.scope === 'TEAM') && r.scopeRefId).map(r => r.scopeRefId!);
-    const deptIds = rows.filter(r => r.scope === 'DEPARTMENT' && r.scopeRefId).map(r => r.scopeRefId!);
+  private async withRefNames<T extends AttScheduleAssignment>(
+    rows: T[],
+  ): Promise<Array<T & { targetName: string }>> {
+    const userIds = rows
+      .filter(r => (r.scope === 'USER' || r.scope === 'TEAM') && r.scopeRefId)
+      .map(r => r.scopeRefId!);
+    const deptIds = rows
+      .filter(r => r.scope === 'DEPARTMENT' && r.scopeRefId)
+      .map(r => r.scopeRefId!);
     const posIds = rows.filter(r => r.scope === 'POSITION' && r.scopeRefId).map(r => r.scopeRefId!);
-    const unitIds = rows.filter(r => r.scope === 'LOCATION' && r.scopeRefId).map(r => r.scopeRefId!);
+    const unitIds = rows
+      .filter(r => r.scope === 'LOCATION' && r.scopeRefId)
+      .map(r => r.scopeRefId!);
     const [users, depts, poss, units] = await Promise.all([
       this.ctx.usersByIds(userIds),
-      this.prisma.department.findMany({ where: { id: { in: deptIds } }, select: { id: true, name: true } }),
-      this.prisma.position.findMany({ where: { id: { in: posIds } }, select: { id: true, name: true } }),
-      this.prisma.unit.findMany({ where: { id: { in: unitIds } }, select: { id: true, name: true } }),
+      this.prisma.department.findMany({
+        where: { id: { in: deptIds } },
+        select: { id: true, name: true },
+      }),
+      this.prisma.position.findMany({
+        where: { id: { in: posIds } },
+        select: { id: true, name: true },
+      }),
+      this.prisma.unit.findMany({
+        where: { id: { in: unitIds } },
+        select: { id: true, name: true },
+      }),
     ]);
     const deptMap = new Map(depts.map(d => [d.id, d.name]));
     const posMap = new Map(poss.map(p => [p.id, p.name]));
@@ -505,7 +557,8 @@ export class SchedulesService {
       let targetName = 'Toda a empresa';
       const ref = r.scopeRefId ?? 0;
       if (r.scope === 'USER') targetName = users.get(ref)?.fullName ?? `Colaborador #${ref}`;
-      else if (r.scope === 'TEAM') targetName = `Equipa de ${users.get(ref)?.fullName ?? `#${ref}`}`;
+      else if (r.scope === 'TEAM')
+        targetName = `Equipa de ${users.get(ref)?.fullName ?? `#${ref}`}`;
       else if (r.scope === 'DEPARTMENT') targetName = deptMap.get(ref) ?? `Departamento #${ref}`;
       else if (r.scope === 'POSITION') targetName = posMap.get(ref) ?? `Cargo #${ref}`;
       else if (r.scope === 'LOCATION') targetName = unitMap.get(ref) ?? `Local #${ref}`;

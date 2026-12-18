@@ -19,7 +19,11 @@ export interface GeoPlace {
 }
 
 /** Local de trabalho dentro do raio permitido (o mais próximo), ou null se estiver fora de todos. */
-export function nearestAllowedPlace(lat: number, lon: number, places: readonly GeoPlace[]): GeoPlace | null {
+export function nearestAllowedPlace(
+  lat: number,
+  lon: number,
+  places: readonly GeoPlace[],
+): GeoPlace | null {
   let best: { place: GeoPlace; d: number } | null = null;
   for (const p of places) {
     const d = distanceMeters(lat, lon, p.latitude, p.longitude);

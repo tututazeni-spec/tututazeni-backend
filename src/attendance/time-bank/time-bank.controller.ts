@@ -1,12 +1,28 @@
 // src/attendance/time-bank/time-bank.controller.ts
-import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post, Query, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  Post,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { CurrentUserData } from '../../common/types/current-user';
-import { TA_ADMIN_ROLES, TA_BASE, TA_MANAGER_ROLES, TA_READ_ROLES, TA_SELF_ROLES } from '../core/ta.constants';
+import {
+  TA_ADMIN_ROLES,
+  TA_BASE,
+  TA_MANAGER_ROLES,
+  TA_READ_ROLES,
+  TA_SELF_ROLES,
+} from '../core/ta.constants';
 import { TimeBankService } from './time-bank.service';
 import {
   AdjustBalanceDto,
@@ -28,7 +44,9 @@ export class TimeBankController {
 
   @Get('summary')
   @Roles(...TA_SELF_ROLES)
-  @ApiOperation({ summary: 'Saldo actual, limites e horas a expirar (o próprio ou de um colaborador do âmbito)' })
+  @ApiOperation({
+    summary: 'Saldo actual, limites e horas a expirar (o próprio ou de um colaborador do âmbito)',
+  })
   summary(@CurrentUser() user: CurrentUserData, @Query('userId') userId?: string) {
     return this.bank.summary(user, userId ? Number(userId) : undefined);
   }
@@ -50,8 +68,16 @@ export class TimeBankController {
   @Get('balances')
   @Roles(...TA_READ_ROLES)
   @ApiOperation({ summary: 'Saldos por colaborador (âmbito do perfil)' })
-  balances(@CurrentUser() user: CurrentUserData, @Query('page') page?: string, @Query('limit') limit?: string) {
-    return this.bank.balances(user, page ? Number(page) : undefined, limit ? Number(limit) : undefined);
+  balances(
+    @CurrentUser() user: CurrentUserData,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+  ) {
+    return this.bank.balances(
+      user,
+      page ? Number(page) : undefined,
+      limit ? Number(limit) : undefined,
+    );
   }
 
   @Post('adjust')
@@ -64,7 +90,9 @@ export class TimeBankController {
   @Post('year-transition')
   @HttpCode(HttpStatus.OK)
   @Roles(...TA_ADMIN_ROLES)
-  @ApiOperation({ summary: 'Transição de ano: expira o excesso sobre o máximo (perda ou pagamento)' })
+  @ApiOperation({
+    summary: 'Transição de ano: expira o excesso sobre o máximo (perda ou pagamento)',
+  })
   yearTransition(@CurrentUser() user: CurrentUserData, @Body() dto: YearTransitionDto) {
     return this.bank.yearTransition(user, dto);
   }
@@ -95,7 +123,11 @@ export class TimeBankController {
   @HttpCode(HttpStatus.OK)
   @Roles(...TA_MANAGER_ROLES)
   @ApiOperation({ summary: 'Aprovar/rejeitar compensação (aprovar debita o saldo)' })
-  decide(@CurrentUser() user: CurrentUserData, @Param('id') id: string, @Body() dto: DecideCompensationDto) {
+  decide(
+    @CurrentUser() user: CurrentUserData,
+    @Param('id') id: string,
+    @Body() dto: DecideCompensationDto,
+  ) {
     return this.bank.decideCompensation(user, id, dto);
   }
 

@@ -9,12 +9,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import {
-  AttShiftAssignment,
-  AttShiftSource,
-  AttShiftTemplate,
-  Prisma,
-} from '@prisma/client';
+import { AttShiftAssignment, AttShiftSource, AttShiftTemplate, Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CurrentUserData } from '../../common/types/current-user';
 import { ABSENCE_PROVIDER, AbsenceProvider } from '../core/absence-provider';
@@ -96,7 +91,9 @@ export class ShiftsService {
   async createTemplate(user: CurrentUserData, dto: ShiftTemplateDto) {
     const tenantId = await this.ctx.tenantId();
     this.assertTemplate(dto);
-    const dup = await this.prisma.attShiftTemplate.findFirst({ where: { tenantId, name: dto.name, active: true } });
+    const dup = await this.prisma.attShiftTemplate.findFirst({
+      where: { tenantId, name: dto.name, active: true },
+    });
     if (dup) throw new ConflictException('Já existe um modelo de turno com esse nome.');
     const row = await this.prisma.attShiftTemplate.create({
       data: {
@@ -112,7 +109,10 @@ export class ShiftsService {
         active: dto.active ?? true,
       },
     });
-    await this.audit.log(user.id, 'CREATE', TA_AUDIT.shiftTemplate, row.id, { name: row.name, kind: row.kind });
+    await this.audit.log(user.id, 'CREATE', TA_AUDIT.shiftTemplate, row.id, {
+      name: row.name,
+      kind: row.kind,
+    });
     return row;
   }
 
@@ -129,7 +129,9 @@ export class ShiftsService {
         crossesMidnight: crossesMidnight(merged.startTime, merged.endTime),
       },
     });
-    await this.audit.log(user.id, 'UPDATE', TA_AUDIT.shiftTemplate, id, { changed: Object.keys(dto) });
+    await this.audit.log(user.id, 'UPDATE', TA_AUDIT.shiftTemplate, id, {
+      changed: Object.keys(dto),
+    });
     return row;
   }
 
@@ -166,7 +168,10 @@ export class ShiftsService {
         active: dto.active ?? true,
       },
     });
-    await this.audit.log(user.id, 'CREATE', TA_AUDIT.shiftRotation, row.id, { name: row.name, cycle: row.cycleLength });
+    await this.audit.log(user.id, 'CREATE', TA_AUDIT.shiftRotation, row.id, {
+      name: row.name,
+      cycle: row.cycleLength,
+    });
     return row;
   }
 
@@ -183,20 +188,31 @@ export class ShiftsService {
         ...(dto.pattern ? { pattern: dto.pattern, cycleLength: dto.pattern.length } : {}),
       },
     });
-    await this.audit.log(user.id, 'UPDATE', TA_AUDIT.shiftRotation, id, { changed: Object.keys(dto) });
+    await this.audit.log(user.id, 'UPDATE', TA_AUDIT.shiftRotation, id, {
+      changed: Object.keys(dto),
+    });
     return row;
   }
 
   async addMember(user: CurrentUserData, rotationId: string, dto: RotationMemberDto) {
     const tenantId = await this.ctx.tenantId();
-    const rot = await this.prisma.attShiftRotation.findFirst({ where: { id: rotationId, tenantId } });
+    const rot = await this.prisma.attShiftRotation.findFirst({
+      where: { id: rotationId, tenantId },
+    });
     if (!rot) throw new NotFoundException('Rotação não encontrada.');
     await this.ctx.assertCanManageUser(user, dto.userId);
     const start = dto.startDate.slice(0, 10);
     const open = await this.prisma.attShiftRotationMember.findFirst({
-      where: { tenantId, userId: dto.userId, OR: [{ endDate: null }, { endDate: { gte: ymdToDate(start) } }] },
+      where: {
+        tenantId,
+        userId: dto.userId,
+        OR: [{ endDate: null }, { endDate: { gte: ymdToDate(start) } }],
+      },
     });
-    if (open) throw new ConflictException('O colaborador já pertence a uma rotação em vigor. Termine-a primeiro.');
+    if (open)
+      throw new ConflictException(
+        'O colaborador já pertence a uma rotação em vigor. Termine-a primeiro.',
+      );
     const row = await this.prisma.attShiftRotationMember.create({
       data: {
         tenantId,
@@ -207,17 +223,24 @@ export class ShiftsService {
         offset: dto.offset ?? 0,
       },
     });
-    await this.audit.log(user.id, 'ADD_MEMBER', TA_AUDIT.shiftRotation, rotationId, { userId: dto.userId, start });
+    await this.audit.log(user.id, 'ADD_MEMBER', TA_AUDIT.shiftRotation, rotationId, {
+      userId: dto.userId,
+      start,
+    });
     return row;
   }
 
   async removeMember(user: CurrentUserData, memberId: string) {
     const tenantId = await this.ctx.tenantId();
-    const m = await this.prisma.attShiftRotationMember.findFirst({ where: { id: memberId, tenantId } });
+    const m = await this.prisma.attShiftRotationMember.findFirst({
+      where: { id: memberId, tenantId },
+    });
     if (!m) throw new NotFoundException('Membro não encontrado.');
     await this.ctx.assertCanManageUser(user, m.userId);
     await this.prisma.attShiftRotationMember.delete({ where: { id: memberId } });
-    await this.audit.log(user.id, 'REMOVE_MEMBER', TA_AUDIT.shiftRotation, m.rotationId, { userId: m.userId });
+    await this.audit.log(user.id, 'REMOVE_MEMBER', TA_AUDIT.shiftRotation, m.rotationId, {
+      userId: m.userId,
+    });
     return { ok: true };
   }
 
@@ -242,22 +265,43 @@ export class ShiftsService {
       const mEnd = m.endDate ? dateToYmd(m.endDate) : '9999-12-31';
       for (const date of eachDay(from, to)) {
         if (date < mStart || date > mEnd) continue;
-        const idx = (((diffDays(mStart, date) + m.offset) % rot.cycleLength) + rot.cycleLength) % rot.cycleLength;
+        const idx =
+          (((diffDays(mStart, date) + m.offset) % rot.cycleLength) + rot.cycleLength) %
+          rot.cycleLength;
         const templateId = pattern[idx] ?? null;
         const existing = await this.prisma.attShiftAssignment.findUnique({
           where: { tenantId_userId_date: { tenantId, userId: m.userId, date: ymdToDate(date) } },
         });
-        if (existing && existing.status !== 'CANCELLED' && !(dto.overwriteDrafts && existing.status === 'DRAFT')) {
+        if (
+          existing &&
+          existing.status !== 'CANCELLED' &&
+          !(dto.overwriteDrafts && existing.status === 'DRAFT')
+        ) {
           skipped++;
           continue;
         }
         await this.ctx.assertPeriodOpen(tenantId, m.userId, date);
-        await this.upsertAssignment(tenantId, m.userId, date, templateId, 'ROTATION', user.id, null, rot.id, 'DRAFT');
+        await this.upsertAssignment(
+          tenantId,
+          m.userId,
+          date,
+          templateId,
+          'ROTATION',
+          user.id,
+          null,
+          rot.id,
+          'DRAFT',
+        );
         touched.add(m.userId);
         created++;
       }
     }
-    await this.audit.log(user.id, 'GENERATE', TA_AUDIT.shiftRotation, rotationId, { from, to, created, skipped });
+    await this.audit.log(user.id, 'GENERATE', TA_AUDIT.shiftRotation, rotationId, {
+      from,
+      to,
+      created,
+      skipped,
+    });
     return { created, skipped, users: touched.size };
   }
 
@@ -271,7 +315,9 @@ export class ShiftsService {
     await this.ctx.assertCanManageUser(user, dto.userId);
     await this.ctx.assertPeriodOpen(tenantId, dto.userId, date);
     if (dto.templateId) {
-      const t = await this.prisma.attShiftTemplate.findFirst({ where: { id: dto.templateId, tenantId, active: true } });
+      const t = await this.prisma.attShiftTemplate.findFirst({
+        where: { id: dto.templateId, tenantId, active: true },
+      });
       if (!t) throw new NotFoundException('Modelo de turno não encontrado.');
     }
     const existing = await this.prisma.attShiftAssignment.findUnique({
@@ -290,21 +336,37 @@ export class ShiftsService {
       null,
       status,
     );
-    await this.audit.log(user.id, existing ? 'CHANGE_SHIFT' : 'ASSIGN_SHIFT', TA_AUDIT.shift, row.id, {
-      userId: dto.userId,
-      date,
-      templateId: dto.templateId ?? null,
-      previous: existing?.templateId ?? null,
-    });
+    await this.audit.log(
+      user.id,
+      existing ? 'CHANGE_SHIFT' : 'ASSIGN_SHIFT',
+      TA_AUDIT.shift,
+      row.id,
+      {
+        userId: dto.userId,
+        date,
+        templateId: dto.templateId ?? null,
+        previous: existing?.templateId ?? null,
+      },
+    );
     if (status === 'PUBLISHED') {
-      await this.notify.notify([dto.userId], 'Turno alterado', `O seu turno de ${date} foi alterado.`, { date });
+      await this.notify.notify(
+        [dto.userId],
+        'Turno alterado',
+        `O seu turno de ${date} foi alterado.`,
+        { date },
+      );
     }
     const warnings = await this.warningsFor(dto.userId, date);
     return { assignment: row, warnings };
   }
 
   async bulkAssign(user: CurrentUserData, dto: BulkAssignShiftDto) {
-    const results: Array<{ index: number; ok: boolean; warnings?: ShiftViolation[]; error?: string }> = [];
+    const results: Array<{
+      index: number;
+      ok: boolean;
+      warnings?: ShiftViolation[];
+      error?: string;
+    }> = [];
     for (const [index, item] of dto.items.entries()) {
       try {
         const r = await this.assign(user, item);
@@ -323,10 +385,21 @@ export class ShiftsService {
     if (!a) throw new NotFoundException('Turno não encontrado.');
     await this.ctx.assertCanManageUser(user, a.userId);
     await this.ctx.assertPeriodOpen(tenantId, a.userId, dateToYmd(a.date));
-    const row = await this.prisma.attShiftAssignment.update({ where: { id }, data: { status: 'CANCELLED' } });
-    await this.audit.log(user.id, 'CANCEL_SHIFT', TA_AUDIT.shift, id, { userId: a.userId, date: dateToYmd(a.date) });
+    const row = await this.prisma.attShiftAssignment.update({
+      where: { id },
+      data: { status: 'CANCELLED' },
+    });
+    await this.audit.log(user.id, 'CANCEL_SHIFT', TA_AUDIT.shift, id, {
+      userId: a.userId,
+      date: dateToYmd(a.date),
+    });
     if (a.status === 'PUBLISHED') {
-      await this.notify.notify([a.userId], 'Turno cancelado', `O seu turno de ${dateToYmd(a.date)} foi cancelado.`, { id });
+      await this.notify.notify(
+        [a.userId],
+        'Turno cancelado',
+        `O seu turno de ${dateToYmd(a.date)} foi cancelado.`,
+        { id },
+      );
     }
     return row;
   }
@@ -412,7 +485,9 @@ export class ShiftsService {
       templates: templates.filter(t => t.active),
       rows,
       violationCount: rows.reduce((a, r) => a + r.violations.length, 0),
-      draftCount: assignments.filter(a => a.status === 'DRAFT' && dateToYmd(a.date) >= from && dateToYmd(a.date) <= to).length,
+      draftCount: assignments.filter(
+        a => a.status === 'DRAFT' && dateToYmd(a.date) >= from && dateToYmd(a.date) <= to,
+      ).length,
     };
   }
 
@@ -462,7 +537,9 @@ export class ShiftsService {
     const to = dto.to.slice(0, 10);
     this.assertRange(from, to);
     if (dto.force && !isTaAdmin(user)) {
-      throw new ForbiddenException('Só o RH pode publicar com violações ou sem a antecedência mínima.');
+      throw new ForbiddenException(
+        'Só o RH pode publicar com violações ou sem a antecedência mínima.',
+      );
     }
     const grid = await this.grid(user, { from, to, departmentId: dto.departmentId });
     const userIds = grid.rows.map(r => r.userId);
@@ -477,7 +554,8 @@ export class ShiftsService {
     if (drafts.length === 0) return { published: 0, users: 0, warnings: [] };
 
     const warnings: string[] = [];
-    if (grid.violationCount > 0) warnings.push(`${grid.violationCount} violação(ões) das regras de descanso/horas.`);
+    if (grid.violationCount > 0)
+      warnings.push(`${grid.violationCount} violação(ões) das regras de descanso/horas.`);
     const earliest = drafts.map(d => dateToYmd(d.date)).sort()[0];
     const startsAt = zonedToUtc(earliest, 0, settings.timezone);
     const noticeH = (startsAt.getTime() - Date.now()) / 3_600_000;
@@ -485,7 +563,9 @@ export class ShiftsService {
       warnings.push(`Publicação com menos de ${settings.publishMinNoticeHours} h de antecedência.`);
     }
     if (warnings.length && !dto.force) {
-      throw new ConflictException(`Não é possível publicar: ${warnings.join(' ')} Corrija a escala ou peça ao RH para forçar.`);
+      throw new ConflictException(
+        `Não é possível publicar: ${warnings.join(' ')} Corrija a escala ou peça ao RH para forçar.`,
+      );
     }
     for (const id of new Set(userIds)) await this.ctx.assertCanManageUser(user, id);
     const now = new Date();
@@ -547,12 +627,16 @@ export class ShiftsService {
     await this.ctx.userOrThrow(dto.peerId);
     const mine = await this.shiftOn(tenantId, user.id, rd);
     const theirs = await this.shiftOn(tenantId, dto.peerId, pd);
-    if (!mine?.templateId) throw new BadRequestException('Não tem um turno de trabalho nessa data para ceder.');
-    if (!theirs?.templateId) throw new BadRequestException('O colega não tem um turno de trabalho na data indicada.');
+    if (!mine?.templateId)
+      throw new BadRequestException('Não tem um turno de trabalho nessa data para ceder.');
+    if (!theirs?.templateId)
+      throw new BadRequestException('O colega não tem um turno de trabalho na data indicada.');
     const earliest = rd < pd ? rd : pd;
     const hours = (zonedToUtc(earliest, 0, settings.timezone).getTime() - Date.now()) / 3_600_000;
     if (hours < settings.swapMinNoticeHours) {
-      throw new BadRequestException(`A troca exige pelo menos ${settings.swapMinNoticeHours} h de antecedência.`);
+      throw new BadRequestException(
+        `A troca exige pelo menos ${settings.swapMinNoticeHours} h de antecedência.`,
+      );
     }
     const dup = await this.prisma.attShiftSwapRequest.findFirst({
       where: {
@@ -575,8 +659,17 @@ export class ShiftsService {
         note: dto.note,
       },
     });
-    await this.audit.log(user.id, 'REQUEST_SWAP', TA_AUDIT.shiftSwap, row.id, { peerId: dto.peerId, rd, pd });
-    await this.notify.notify([dto.peerId], 'Proposta de troca de turno', `Um colega propõe trocar o turno de ${rd} pelo seu de ${pd}.`, { swapId: row.id });
+    await this.audit.log(user.id, 'REQUEST_SWAP', TA_AUDIT.shiftSwap, row.id, {
+      peerId: dto.peerId,
+      rd,
+      pd,
+    });
+    await this.notify.notify(
+      [dto.peerId],
+      'Proposta de troca de turno',
+      `Um colega propõe trocar o turno de ${rd} pelo seu de ${pd}.`,
+      { swapId: row.id },
+    );
     return row;
   }
 
@@ -584,13 +677,21 @@ export class ShiftsService {
     const tenantId = await this.ctx.tenantId();
     const s = await this.prisma.attShiftSwapRequest.findFirst({ where: { id, tenantId } });
     if (!s) throw new NotFoundException('Pedido não encontrado.');
-    if (s.peerId !== user.id) throw new ForbiddenException('Só o colega indicado pode responder a esta proposta.');
-    if (s.status !== 'PENDING_PEER') throw new ConflictException('Esta proposta já não está a aguardar resposta.');
+    if (s.peerId !== user.id)
+      throw new ForbiddenException('Só o colega indicado pode responder a esta proposta.');
+    if (s.status !== 'PENDING_PEER')
+      throw new ConflictException('Esta proposta já não está a aguardar resposta.');
     const row = await this.prisma.attShiftSwapRequest.update({
       where: { id },
       data: { status: dto.accept ? 'PENDING_MANAGER' : 'REJECTED', peerRespondedAt: new Date() },
     });
-    await this.audit.log(user.id, dto.accept ? 'PEER_ACCEPT_SWAP' : 'PEER_REJECT_SWAP', TA_AUDIT.shiftSwap, id, {});
+    await this.audit.log(
+      user.id,
+      dto.accept ? 'PEER_ACCEPT_SWAP' : 'PEER_REJECT_SWAP',
+      TA_AUDIT.shiftSwap,
+      id,
+      {},
+    );
     if (dto.accept) {
       const managers = await this.notify.managersOf(s.requesterId);
       await this.notify.notify(
@@ -600,7 +701,12 @@ export class ShiftsService {
         { swapId: id },
       );
     } else {
-      await this.notify.notify([s.requesterId], 'Troca de turno recusada', 'O colega recusou a troca proposta.', { swapId: id });
+      await this.notify.notify(
+        [s.requesterId],
+        'Troca de turno recusada',
+        'O colega recusou a troca proposta.',
+        { swapId: id },
+      );
     }
     return row;
   }
@@ -611,7 +717,8 @@ export class ShiftsService {
     const tenantId = settings.tenantId;
     const s = await this.prisma.attShiftSwapRequest.findFirst({ where: { id, tenantId } });
     if (!s) throw new NotFoundException('Pedido não encontrado.');
-    if (s.status !== 'PENDING_MANAGER') throw new ConflictException('Esta troca não está a aguardar aprovação.');
+    if (s.status !== 'PENDING_MANAGER')
+      throw new ConflictException('Esta troca não está a aguardar aprovação.');
     if ([s.requesterId, s.peerId].includes(user.id) && !isTaAdmin(user)) {
       throw new ForbiddenException('Não pode decidir uma troca em que participa.');
     }
@@ -623,10 +730,22 @@ export class ShiftsService {
     if (!dto.approve) {
       const row = await this.prisma.attShiftSwapRequest.update({
         where: { id },
-        data: { status: 'REJECTED', managerId: user.id, decidedAt: new Date(), decisionNote: dto.note },
+        data: {
+          status: 'REJECTED',
+          managerId: user.id,
+          decidedAt: new Date(),
+          decisionNote: dto.note,
+        },
       });
-      await this.audit.log(user.id, 'REJECT_SWAP', TA_AUDIT.shiftSwap, id, { note: dto.note ?? null });
-      await this.notify.notify([s.requesterId, s.peerId], 'Troca de turno rejeitada', dto.note ?? 'A troca não foi aprovada.', { swapId: id });
+      await this.audit.log(user.id, 'REJECT_SWAP', TA_AUDIT.shiftSwap, id, {
+        note: dto.note ?? null,
+      });
+      await this.notify.notify(
+        [s.requesterId, s.peerId],
+        'Troca de turno rejeitada',
+        dto.note ?? 'A troca não foi aprovada.',
+        { swapId: id },
+      );
       return row;
     }
 
@@ -642,7 +761,9 @@ export class ShiftsService {
       throw new ConflictException('Os turnos mudaram desde o pedido; a troca já não é possível.');
     }
     if (bOnR?.templateId || aOnP?.templateId) {
-      throw new ConflictException('Um dos colaboradores já tem turno de trabalho no dia que receberia.');
+      throw new ConflictException(
+        'Um dos colaboradores já tem turno de trabalho no dia que receberia.',
+      );
     }
     // Simula as listas depois da troca e valida as regras de descanso/horas dos dois.
     const templates = await this.prisma.attShiftTemplate.findMany({ where: { tenantId } });
@@ -652,21 +773,35 @@ export class ShiftsService {
       [s.requesterId, { date: rd }, { date: pd, templateId: bOnP.templateId }],
       [s.peerId, { date: pd }, { date: rd, templateId: aOnR.templateId }],
     ] as const) {
-      const days = await this.userDays(tenantId, uid, addDays(rd < pd ? rd : pd, -8), addDays(rd < pd ? pd : rd, 8), tplBy);
+      const days = await this.userDays(
+        tenantId,
+        uid,
+        addDays(rd < pd ? rd : pd, -8),
+        addDays(rd < pd ? pd : rd, 8),
+        tplBy,
+      );
       const after = days
         .filter(d => d.date !== give.date)
         .concat(toShiftDay({ date: ymdToDate(get.date) }, tplBy.get(get.templateId)));
       violations.push(...validateShiftDays(after, ruleConfig(settings)));
     }
     if (violations.length && !isTaAdmin(user)) {
-      throw new ConflictException(`A troca viola as regras: ${violations.map(v => v.message).join(' ')}`);
+      throw new ConflictException(
+        `A troca viola as regras: ${violations.map(v => v.message).join(' ')}`,
+      );
     }
 
     await this.prisma.$transaction(async tx => {
       const set = async (userId: number, date: Ymd, templateId: string | null) => {
         await tx.attShiftAssignment.upsert({
           where: { tenantId_userId_date: { tenantId, userId, date: ymdToDate(date) } },
-          update: { templateId, status: 'PUBLISHED', source: 'SWAP', publishedAt: new Date(), createdById: user.id },
+          update: {
+            templateId,
+            status: 'PUBLISHED',
+            source: 'SWAP',
+            publishedAt: new Date(),
+            createdById: user.id,
+          },
           create: {
             tenantId,
             userId,
@@ -685,7 +820,12 @@ export class ShiftsService {
       await set(s.requesterId, pd, bOnP.templateId);
       await tx.attShiftSwapRequest.update({
         where: { id },
-        data: { status: 'APPROVED', managerId: user.id, decidedAt: new Date(), decisionNote: dto.note },
+        data: {
+          status: 'APPROVED',
+          managerId: user.id,
+          decidedAt: new Date(),
+          decisionNote: dto.note,
+        },
       });
     });
     await this.audit.log(user.id, 'APPROVE_SWAP', TA_AUDIT.shiftSwap, id, {
@@ -695,7 +835,12 @@ export class ShiftsService {
       pd,
       overrodeViolations: violations.length,
     });
-    await this.notify.notify([s.requesterId, s.peerId], 'Troca de turno aprovada', 'A troca de turnos foi aprovada e já está na sua escala.', { swapId: id });
+    await this.notify.notify(
+      [s.requesterId, s.peerId],
+      'Troca de turno aprovada',
+      'A troca de turnos foi aprovada e já está na sua escala.',
+      { swapId: id },
+    );
     return { id, status: 'APPROVED', violations };
   }
 
@@ -703,20 +848,27 @@ export class ShiftsService {
     const tenantId = await this.ctx.tenantId();
     const s = await this.prisma.attShiftSwapRequest.findFirst({ where: { id, tenantId } });
     if (!s) throw new NotFoundException('Pedido não encontrado.');
-    if (s.requesterId !== user.id) throw new ForbiddenException('Só quem propôs pode cancelar a troca.');
+    if (s.requesterId !== user.id)
+      throw new ForbiddenException('Só quem propôs pode cancelar a troca.');
     if (!['PENDING_PEER', 'PENDING_MANAGER'].includes(s.status)) {
       throw new ConflictException('A troca já foi decidida.');
     }
-    const row = await this.prisma.attShiftSwapRequest.update({ where: { id }, data: { status: 'CANCELLED' } });
+    const row = await this.prisma.attShiftSwapRequest.update({
+      where: { id },
+      data: { status: 'CANCELLED' },
+    });
     await this.audit.log(user.id, 'CANCEL_SWAP', TA_AUDIT.shiftSwap, id, {});
     return row;
   }
 
   // ─── Internos ───────────────────────────────────────────────────────────────
 
-  private assertTemplate(t: Pick<ShiftTemplateDto, 'startTime' | 'endTime' | 'breakMinutes' | 'kind'>): void {
+  private assertTemplate(
+    t: Pick<ShiftTemplateDto, 'startTime' | 'endTime' | 'breakMinutes' | 'kind'>,
+  ): void {
     if (t.kind === 'OFF') return;
-    if (t.startTime === t.endTime) throw new BadRequestException('O turno não pode começar e acabar à mesma hora.');
+    if (t.startTime === t.endTime)
+      throw new BadRequestException('O turno não pode começar e acabar à mesma hora.');
     if ((t.breakMinutes ?? 0) >= spanMinutes(t.startTime, t.endTime)) {
       throw new BadRequestException('O intervalo é maior do que o turno.');
     }
@@ -725,13 +877,18 @@ export class ShiftsService {
 
   private async assertPattern(tenantId: string, pattern: Array<string | null>): Promise<void> {
     const ids = [...new Set(pattern.filter((p): p is string => !!p))];
-    if (ids.length === 0) throw new BadRequestException('O ciclo precisa de pelo menos um turno de trabalho.');
-    const found = await this.prisma.attShiftTemplate.count({ where: { tenantId, id: { in: ids }, active: true } });
-    if (found !== ids.length) throw new BadRequestException('O ciclo refere modelos de turno inexistentes ou inactivos.');
+    if (ids.length === 0)
+      throw new BadRequestException('O ciclo precisa de pelo menos um turno de trabalho.');
+    const found = await this.prisma.attShiftTemplate.count({
+      where: { tenantId, id: { in: ids }, active: true },
+    });
+    if (found !== ids.length)
+      throw new BadRequestException('O ciclo refere modelos de turno inexistentes ou inactivos.');
   }
 
   private assertRange(from: Ymd, to: Ymd): void {
-    if (!isYmd(from) || !isYmd(to) || to < from) throw new BadRequestException('Intervalo de datas inválido.');
+    if (!isYmd(from) || !isYmd(to) || to < from)
+      throw new BadRequestException('Intervalo de datas inválido.');
     if (diffDays(from, to) + 1 > MAX_GRID_DAYS) {
       throw new BadRequestException(`O intervalo não pode exceder ${MAX_GRID_DAYS} dias.`);
     }
@@ -751,7 +908,12 @@ export class ShiftsService {
     tplBy: Map<string, AttShiftTemplate>,
   ): Promise<ShiftDay[]> {
     const rows = await this.prisma.attShiftAssignment.findMany({
-      where: { tenantId, userId, status: { not: 'CANCELLED' }, date: { gte: ymdToDate(from), lte: ymdToDate(to) } },
+      where: {
+        tenantId,
+        userId,
+        status: { not: 'CANCELLED' },
+        date: { gte: ymdToDate(from), lte: ymdToDate(to) },
+      },
     });
     return rows.map(a => toShiftDay(a, a.templateId ? tplBy.get(a.templateId) : undefined));
   }
@@ -759,13 +921,27 @@ export class ShiftsService {
   /** Avisos de uma atribuição: regras de descanso/horas à volta da data e conflito com ausências. */
   private async warningsFor(userId: number, date: Ymd): Promise<ShiftViolation[]> {
     const settings = await this.ctx.settings();
-    const templates = await this.prisma.attShiftTemplate.findMany({ where: { tenantId: settings.tenantId } });
+    const templates = await this.prisma.attShiftTemplate.findMany({
+      where: { tenantId: settings.tenantId },
+    });
     const tplBy = new Map(templates.map(t => [t.id, t]));
-    const days = await this.userDays(settings.tenantId, userId, addDays(date, -8), addDays(date, 8), tplBy);
-    const out = validateShiftDays(days, ruleConfig(settings)).filter(v => Math.abs(diffDays(v.date, date)) <= 7);
+    const days = await this.userDays(
+      settings.tenantId,
+      userId,
+      addDays(date, -8),
+      addDays(date, 8),
+      tplBy,
+    );
+    const out = validateShiftDays(days, ruleConfig(settings)).filter(
+      v => Math.abs(diffDays(v.date, date)) <= 7,
+    );
     const abs = await this.absences.absencesFor([userId], date, date);
     if (abs.length) {
-      out.push({ date, rule: 'MIN_REST', message: `O colaborador tem uma ausência aprovada nesse dia (${abs[0].label}).` });
+      out.push({
+        date,
+        rule: 'MIN_REST',
+        message: `O colaborador tem uma ausência aprovada nesse dia (${abs[0].label}).`,
+      });
     }
     return out;
   }
@@ -793,7 +969,12 @@ export class ShiftsService {
     return this.prisma.attShiftAssignment.upsert({
       where: { tenantId_userId_date: { tenantId, userId, date: ymdToDate(date) } },
       update: data,
-      create: { tenantId, userId, date: ymdToDate(date), ...(data as Prisma.AttShiftAssignmentUncheckedCreateInput) },
+      create: {
+        tenantId,
+        userId,
+        date: ymdToDate(date),
+        ...(data as Prisma.AttShiftAssignmentUncheckedCreateInput),
+      },
     });
   }
 }

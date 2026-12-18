@@ -1,13 +1,33 @@
 import { ShiftDay, validateShiftDays } from './ta-shift.rules';
 
 const cfg = { minRestMinutes: 660, maxConsecutiveDays: 6, weeklyMaxMinutes: 2640 };
-const morning = (date: string): ShiftDay => ({ date, start: '06:00', end: '14:00', breakMinutes: 0, kind: 'MORNING' });
-const night = (date: string): ShiftDay => ({ date, start: '22:00', end: '06:00', breakMinutes: 0, kind: 'NIGHT' });
-const off = (date: string): ShiftDay => ({ date, start: null, end: null, breakMinutes: 0, kind: 'OFF' });
+const morning = (date: string): ShiftDay => ({
+  date,
+  start: '06:00',
+  end: '14:00',
+  breakMinutes: 0,
+  kind: 'MORNING',
+});
+const night = (date: string): ShiftDay => ({
+  date,
+  start: '22:00',
+  end: '06:00',
+  breakMinutes: 0,
+  kind: 'NIGHT',
+});
+const off = (date: string): ShiftDay => ({
+  date,
+  start: null,
+  end: null,
+  breakMinutes: 0,
+  kind: 'OFF',
+});
 
 describe('validateShiftDays', () => {
   it('sem violações numa escala equilibrada', () => {
-    expect(validateShiftDays([morning('2027-01-04'), morning('2027-01-05'), off('2027-01-06')], cfg)).toEqual([]);
+    expect(
+      validateShiftDays([morning('2027-01-04'), morning('2027-01-05'), off('2027-01-06')], cfg),
+    ).toEqual([]);
   });
 
   it('detecta descanso insuficiente entre noite e manhã seguinte (turno atravessa a meia-noite)', () => {
@@ -24,7 +44,13 @@ describe('validateShiftDays', () => {
   });
 
   it('detecta horas semanais acima do limite configurado', () => {
-    const long = (d: string): ShiftDay => ({ date: d, start: '07:00', end: '19:00', breakMinutes: 60, kind: 'MORNING' });
+    const long = (d: string): ShiftDay => ({
+      date: d,
+      start: '07:00',
+      end: '19:00',
+      breakMinutes: 60,
+      kind: 'MORNING',
+    });
     const days = ['04', '05', '06', '07', '08'].map(d => long(`2027-01-${d}`)); // 5 × 11 h = 55 h
     const v = validateShiftDays(days, cfg);
     expect(v.some(x => x.rule === 'WEEKLY_HOURS')).toBe(true);

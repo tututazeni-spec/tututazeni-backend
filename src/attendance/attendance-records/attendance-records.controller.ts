@@ -1,12 +1,28 @@
 // src/attendance/attendance-records/attendance-records.controller.ts
-import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post, Query, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  Post,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { CurrentUserData } from '../../common/types/current-user';
-import { TA_ADMIN_ROLES, TA_BASE, TA_MANAGER_ROLES, TA_READ_ROLES, TA_SELF_ROLES } from '../core/ta.constants';
+import {
+  TA_ADMIN_ROLES,
+  TA_BASE,
+  TA_MANAGER_ROLES,
+  TA_READ_ROLES,
+  TA_SELF_ROLES,
+} from '../core/ta.constants';
 import { AttendanceRecordsService } from './attendance-records.service';
 import {
   ClosePeriodDto,
@@ -32,7 +48,10 @@ export class AttendanceRecordsController {
 
   @Get('days')
   @Roles(...TA_SELF_ROLES)
-  @ApiOperation({ summary: 'Apuramento diário (diária, mensal por colaborador ou por departamento) — âmbito por perfil' })
+  @ApiOperation({
+    summary:
+      'Apuramento diário (diária, mensal por colaborador ou por departamento) — âmbito por perfil',
+  })
   days(@CurrentUser() user: CurrentUserData, @Query() q: DaysQueryDto) {
     return this.records.days(user, q);
   }
@@ -102,7 +121,11 @@ export class AttendanceRecordsController {
   @HttpCode(HttpStatus.OK)
   @Roles(...TA_MANAGER_ROLES)
   @ApiOperation({ summary: 'Aprovar/rejeitar justificação' })
-  review(@CurrentUser() user: CurrentUserData, @Param('id') id: string, @Body() dto: ReviewJustificationDto) {
+  review(
+    @CurrentUser() user: CurrentUserData,
+    @Param('id') id: string,
+    @Body() dto: ReviewJustificationDto,
+  ) {
     return this.records.reviewJustification(user, id, dto);
   }
 
@@ -122,7 +145,9 @@ export class AttendanceRecordsController {
 
   @Post('closes')
   @Roles(...TA_ADMIN_ROLES)
-  @ApiOperation({ summary: 'Fechar período: bloqueia alterações e envia os dados à folha de salários' })
+  @ApiOperation({
+    summary: 'Fechar período: bloqueia alterações e envia os dados à folha de salários',
+  })
   close(@CurrentUser() user: CurrentUserData, @Body() dto: ClosePeriodDto) {
     return this.records.closePeriod(user, dto);
   }
@@ -131,7 +156,11 @@ export class AttendanceRecordsController {
   @HttpCode(HttpStatus.OK)
   @Roles(...TA_ADMIN_ROLES)
   @ApiOperation({ summary: 'Pedir reabertura de um período fechado (motivo obrigatório)' })
-  requestReopen(@CurrentUser() user: CurrentUserData, @Param('id') id: string, @Body() dto: ReopenPeriodDto) {
+  requestReopen(
+    @CurrentUser() user: CurrentUserData,
+    @Param('id') id: string,
+    @Body() dto: ReopenPeriodDto,
+  ) {
     return this.records.requestReopen(user, id, dto);
   }
 
@@ -139,7 +168,11 @@ export class AttendanceRecordsController {
   @HttpCode(HttpStatus.OK)
   @Roles(...TA_ADMIN_ROLES)
   @ApiOperation({ summary: 'Aprovar/rejeitar a reabertura (só ADMIN, diferente de quem pediu)' })
-  decideReopen(@CurrentUser() user: CurrentUserData, @Param('id') id: string, @Body() dto: DecideReopenDto) {
+  decideReopen(
+    @CurrentUser() user: CurrentUserData,
+    @Param('id') id: string,
+    @Body() dto: DecideReopenDto,
+  ) {
     return this.records.decideReopen(user, id, dto);
   }
 }

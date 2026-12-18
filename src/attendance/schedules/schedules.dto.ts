@@ -22,13 +22,19 @@ import { AttAssignmentScope, AttScheduleType } from '@prisma/client';
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 export class ScheduleDayDto {
-  @ApiProperty({ description: '0 = domingo … 6 = sábado' }) @IsInt() @Min(0) @Max(6) weekday!: number;
+  @ApiProperty({ description: '0 = domingo … 6 = sábado' })
+  @IsInt()
+  @Min(0)
+  @Max(6)
+  weekday!: number;
   @ApiProperty() @IsBoolean() isWorkday!: boolean;
   @ApiPropertyOptional({ example: '08:00' }) @IsOptional() @Matches(HHMM) startTime?: string;
   @ApiPropertyOptional({ example: '17:00' }) @IsOptional() @Matches(HHMM) endTime?: string;
   @ApiPropertyOptional() @IsOptional() @Matches(HHMM) breakStart?: string;
   @ApiPropertyOptional() @IsOptional() @Matches(HHMM) breakEnd?: string;
-  @ApiPropertyOptional({ description: 'Duração do intervalo em minutos (por omissão, de breakStart/breakEnd).' })
+  @ApiPropertyOptional({
+    description: 'Duração do intervalo em minutos (por omissão, de breakStart/breakEnd).',
+  })
   @IsOptional()
   @IsInt()
   @Min(0)
@@ -74,7 +80,10 @@ export class CreateScheduleDto {
 export class UpdateScheduleDto {
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(120) name?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(500) description?: string;
-  @ApiPropertyOptional({ enum: AttScheduleType }) @IsOptional() @IsEnum(AttScheduleType) type?: AttScheduleType;
+  @ApiPropertyOptional({ enum: AttScheduleType })
+  @IsOptional()
+  @IsEnum(AttScheduleType)
+  type?: AttScheduleType;
   @ApiPropertyOptional() @IsOptional() @IsDateString() validFrom?: string;
   @ApiPropertyOptional() @IsOptional() @IsDateString() validTo?: string;
   @ApiPropertyOptional() @IsOptional() @IsInt() @Min(0) @Max(240) toleranceMinutes?: number;
@@ -102,7 +111,9 @@ export class ScheduleQueryDto {
 
 export class AssignmentTargetDto {
   @ApiProperty({ enum: AttAssignmentScope }) @IsEnum(AttAssignmentScope) scope!: AttAssignmentScope;
-  @ApiPropertyOptional({ description: 'userId / departmentId / managerId / positionId / unitId conforme o âmbito.' })
+  @ApiPropertyOptional({
+    description: 'userId / departmentId / managerId / positionId / unitId conforme o âmbito.',
+  })
   @IsOptional()
   @IsInt()
   scopeRefId?: number;
@@ -132,7 +143,10 @@ export class EndAssignmentDto {
 }
 
 export class AssignmentQueryDto {
-  @ApiPropertyOptional({ enum: AttAssignmentScope }) @IsOptional() @IsEnum(AttAssignmentScope) scope?: AttAssignmentScope;
+  @ApiPropertyOptional({ enum: AttAssignmentScope })
+  @IsOptional()
+  @IsEnum(AttAssignmentScope)
+  scope?: AttAssignmentScope;
   @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsInt() scopeRefId?: number;
   @ApiPropertyOptional() @IsOptional() @IsString() scheduleId?: string;
   @ApiPropertyOptional({ description: 'Só atribuições em vigor hoje.' })
@@ -148,7 +162,10 @@ export class WeekPreviewQueryDto {
   @Type(() => Number)
   @IsInt()
   userId?: number;
-  @ApiPropertyOptional({ example: '2027-01-04', description: 'Primeiro dia da semana a mostrar (por omissão, hoje).' })
+  @ApiPropertyOptional({
+    example: '2027-01-04',
+    description: 'Primeiro dia da semana a mostrar (por omissão, hoje).',
+  })
   @IsOptional()
   @IsDateString()
   from?: string;

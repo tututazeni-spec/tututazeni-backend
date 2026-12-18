@@ -1,6 +1,11 @@
 // src/attendance/settings/ta-settings.service.ts
 // Definições por tenant (regras legais e políticas), feriados e tipos de justificação.
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { AttHoliday, AttJustificationType, Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { TaAuditService } from '../core/ta-audit.service';
@@ -155,17 +160,25 @@ export class TaSettingsService {
         skipDuplicates: true,
       });
     }
-    return this.prisma.attJustificationType.findMany({ where: { tenantId }, orderBy: { name: 'asc' } });
+    return this.prisma.attJustificationType.findMany({
+      where: { tenantId },
+      orderBy: { name: 'asc' },
+    });
   }
 
-  async upsertJustificationType(userId: number, dto: JustificationTypeDto): Promise<AttJustificationType> {
+  async upsertJustificationType(
+    userId: number,
+    dto: JustificationTypeDto,
+  ): Promise<AttJustificationType> {
     const tenantId = await this.ctx.tenantId();
     const row = await this.prisma.attJustificationType.upsert({
       where: { tenantId_code: { tenantId, code: dto.code } },
       update: {
         name: dto.name,
         ...(dto.paid !== undefined ? { paid: dto.paid } : {}),
-        ...(dto.requiresAttachment !== undefined ? { requiresAttachment: dto.requiresAttachment } : {}),
+        ...(dto.requiresAttachment !== undefined
+          ? { requiresAttachment: dto.requiresAttachment }
+          : {}),
         ...(dto.active !== undefined ? { active: dto.active } : {}),
       },
       create: {

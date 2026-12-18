@@ -24,10 +24,19 @@ export class DaysQueryDto {
   @ApiPropertyOptional({ example: '2027-01-31' }) @IsOptional() @IsDateString() to?: string;
   @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsInt() userId?: number;
   @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsInt() departmentId?: number;
-  @ApiPropertyOptional({ enum: AttDayStatus }) @IsOptional() @IsEnum(AttDayStatus) status?: AttDayStatus;
+  @ApiPropertyOptional({ enum: AttDayStatus })
+  @IsOptional()
+  @IsEnum(AttDayStatus)
+  status?: AttDayStatus;
   @ApiPropertyOptional() @IsOptional() @IsString() search?: string;
   @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsInt() page?: number;
-  @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(200) limit?: number;
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(200)
+  limit?: number;
 }
 
 export class RecalculateDto {
@@ -42,9 +51,13 @@ export class CreateJustificationDto {
   @ApiProperty({ enum: ['ABSENCE', 'LATE', 'EARLY_LEAVE'] })
   @IsIn(['ABSENCE', 'LATE', 'EARLY_LEAVE'])
   kind!: 'ABSENCE' | 'LATE' | 'EARLY_LEAVE';
-  @ApiProperty({ description: 'Código do tipo de justificação (configurável).' }) @IsString() typeCode!: string;
+  @ApiProperty({ description: 'Código do tipo de justificação (configurável).' })
+  @IsString()
+  typeCode!: string;
   @ApiProperty() @IsString() @MaxLength(1000) reason!: string;
-  @ApiPropertyOptional({ description: 'Anexos (atestado, declaração) como URLs/data URLs do repositório.' })
+  @ApiPropertyOptional({
+    description: 'Anexos (atestado, declaração) como URLs/data URLs do repositório.',
+  })
   @IsOptional()
   @IsArray()
   @ArrayMaxSize(5)
@@ -53,7 +66,12 @@ export class CreateJustificationDto {
 }
 
 export class MassJustifyDto {
-  @ApiProperty({ type: [Number] }) @IsArray() @ArrayMinSize(1) @ArrayMaxSize(500) @IsInt({ each: true }) userIds!: number[];
+  @ApiProperty({ type: [Number] })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(500)
+  @IsInt({ each: true })
+  userIds!: number[];
   @ApiProperty({ example: '2027-01-04' }) @IsDateString() date!: string;
   @ApiProperty() @IsString() typeCode!: string;
   @ApiProperty() @IsString() @MaxLength(1000) reason!: string;
@@ -65,24 +83,38 @@ export class ReviewJustificationDto {
 }
 
 export class JustificationQueryDto {
-  @ApiPropertyOptional({ enum: AttRequestStatus }) @IsOptional() @IsEnum(AttRequestStatus) status?: AttRequestStatus;
+  @ApiPropertyOptional({ enum: AttRequestStatus })
+  @IsOptional()
+  @IsEnum(AttRequestStatus)
+  status?: AttRequestStatus;
   @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsInt() userId?: number;
   @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsInt() page?: number;
-  @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(200) limit?: number;
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(200)
+  limit?: number;
 }
 
 export class ClosePeriodDto {
   @ApiProperty({ example: '2027-01-01' }) @IsDateString() from!: string;
   @ApiProperty({ example: '2027-01-31' }) @IsDateString() to!: string;
   @ApiPropertyOptional() @IsOptional() @IsInt() departmentId?: number;
-  @ApiPropertyOptional({ description: 'Fechar mesmo com dias «Incompleto» (ficam assinalados no resumo).' })
+  @ApiPropertyOptional({
+    description: 'Fechar mesmo com dias «Incompleto» (ficam assinalados no resumo).',
+  })
   @IsOptional()
   @IsBoolean()
   acceptIncomplete?: boolean;
 }
 
 export class ReopenPeriodDto {
-  @ApiProperty({ description: 'Motivo da reabertura (obrigatório).' }) @IsString() @MaxLength(500) reason!: string;
+  @ApiProperty({ description: 'Motivo da reabertura (obrigatório).' })
+  @IsString()
+  @MaxLength(500)
+  reason!: string;
 }
 
 export class DecideReopenDto {

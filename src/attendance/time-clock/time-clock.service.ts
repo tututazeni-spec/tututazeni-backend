@@ -137,10 +137,13 @@ export class TimeClockService {
     // Sessão aberta (inclui turno que começou ontem): conta as marcações desde a última entrada.
     const lastIn = [...eff].reverse().find(e => e.type === 'CLOCK_IN');
     const sessionEntries =
-      state !== 'OUT' && lastIn ? eff.filter(e => e.occurredAt.getTime() >= lastIn.occurredAt.getTime()) : [];
+      state !== 'OUT' && lastIn
+        ? eff.filter(e => e.occurredAt.getTime() >= lastIn.occurredAt.getTime())
+        : [];
     const todays = eff.filter(e => dateToYmd(e.localDate) === today);
     const { sessions } = buildSessions(sessionEntries.length ? sessionEntries : todays);
-    const shown = state === 'OUT' ? todays : eff.filter(e => dateToYmd(e.localDate) >= addDays(today, -1));
+    const shown =
+      state === 'OUT' ? todays : eff.filter(e => dateToYmd(e.localDate) >= addDays(today, -1));
     const places = settings.geoEnabled ? await this.places() : [];
     const pendingCorrections = await this.prisma.attCorrectionRequest.count({
       where: { tenantId, userId: user.id, status: 'PENDING' },
@@ -184,7 +187,9 @@ export class TimeClockService {
         throw new BadRequestException('A hora da marcação está no futuro.');
       }
       if (dto.offline && Date.now() - occurredAt.getTime() > MAX_OFFLINE_AGE_MS) {
-        throw new BadRequestException('A marcação offline tem mais de 72 horas e já não pode ser sincronizada.');
+        throw new BadRequestException(
+          'A marcação offline tem mais de 72 horas e já não pode ser sincronizada.',
+        );
       }
     }
     if (dto.deviceId) {
@@ -265,7 +270,10 @@ export class TimeClockService {
 
   async listDevices() {
     const tenantId = await this.ctx.tenantId();
-    const rows = await this.prisma.attClockDevice.findMany({ where: { tenantId }, orderBy: { name: 'asc' } });
+    const rows = await this.prisma.attClockDevice.findMany({
+      where: { tenantId },
+      orderBy: { name: 'asc' },
+    });
     return rows.map(({ apiKeyHash: _h, ...d }) => d);
   }
 
@@ -284,7 +292,10 @@ export class TimeClockService {
         createdById: user.id,
       },
     });
-    await this.audit.log(user.id, 'CREATE', TA_AUDIT.device, row.id, { name: row.name, kind: row.kind });
+    await this.audit.log(user.id, 'CREATE', TA_AUDIT.device, row.id, {
+      name: row.name,
+      kind: row.kind,
+    });
     const { apiKeyHash: _h, ...safe } = row;
     return { ...safe, apiKey: key };
   }
@@ -294,7 +305,10 @@ export class TimeClockService {
     const dev = await this.prisma.attClockDevice.findFirst({ where: { id, tenantId } });
     if (!dev) throw new NotFoundException('Terminal não encontrado.');
     const { key, prefix, hash } = this.newKey();
-    await this.prisma.attClockDevice.update({ where: { id }, data: { apiKeyHash: hash, keyPrefix: prefix } });
+    await this.prisma.attClockDevice.update({
+      where: { id },
+      data: { apiKeyHash: hash, keyPrefix: prefix },
+    });
     await this.audit.log(user.id, 'ROTATE_KEY', TA_AUDIT.device, id, {});
     return { id, apiKey: key, keyPrefix: prefix };
   }
@@ -327,7 +341,10 @@ export class TimeClockService {
     if (occurredAt.getTime() - Date.now() > FUTURE_TOLERANCE_MS) {
       throw new BadRequestException('A hora da marcação está no futuro.');
     }
-    await this.prisma.attClockDevice.update({ where: { id: device.id }, data: { lastSeenAt: new Date() } });
+    await this.prisma.attClockDevice.update({
+      where: { id: device.id },
+      data: { lastSeenAt: new Date() },
+    });
     const entry = await this.createEntry({
       settings,
       tenantId: device.tenantId,
@@ -466,11 +483,19 @@ export class TimeClockService {
       ...(q.status ? { status: q.status } : {}),
     };
     const [rows, total] = await Promise.all([
-      this.prisma.attCorrectionRequest.findMany({ where, orderBy: { createdAt: 'desc' }, skip, take }),
+      this.prisma.attCorrectionRequest.findMany({
+        where,
+        orderBy: { createdAt: 'desc' },
+        skip,
+        take,
+      }),
       this.prisma.attCorrectionRequest.count({ where }),
     ]);
     const users = await this.ctx.usersByIds(rows.map(r => r.userId));
-    const data = rows.map(r => ({ ...r, userName: users.get(r.userId)?.fullName ?? `#${r.userId}` }));
+    const data = rows.map(r => ({
+      ...r,
+      userName: users.get(r.userId)?.fullName ?? `#${r.userId}`,
+    }));
     return buildPaginatedResponse(data, total, page, limit);
   }
 
@@ -489,11 +514,18 @@ export class TimeClockService {
     await this.ctx.assertCanManageUser(user, req.userId);
     let resultEntryId: string | null = null;
     if (dto.approve) {
-      await this.assertPeriodOpen(settings.tenantId, req.userId, `${dateToYmd(req.date)}T12:00:00Z`);
+      await this.assertPeriodOpen(
+        settings.tenantId,
+        req.userId,
+        `${dateToYmd(req.date)}T12:00:00Z`,
+      );
       const original = req.entryId
-        ? await this.prisma.attTimeEntry.findFirst({ where: { id: req.entryId, tenantId: settings.tenantId } })
+        ? await this.prisma.attTimeEntry.findFirst({
+            where: { id: req.entryId, tenantId: settings.tenantId },
+          })
         : null;
-      if (req.action !== 'ADD' && !original) throw new NotFoundException('A marcação original já não existe.');
+      if (req.action !== 'ADD' && !original)
+        throw new NotFoundException('A marcação original já não existe.');
       const type = req.action === 'ADD' ? req.proposedType : original?.type;
       const at = req.action === 'VOID' ? original?.occurredAt : req.proposedAt;
       if (!type || !at) throw new BadRequestException('O pedido está incompleto.');
@@ -523,16 +555,24 @@ export class TimeClockService {
         resultEntryId,
       },
     });
-    await this.audit.log(user.id, dto.approve ? 'APPROVE_CORRECTION' : 'REJECT_CORRECTION', TA_AUDIT.correction, id, {
-      userId: req.userId,
-      action: req.action,
-      resultEntryId,
-      note: dto.note ?? null,
-    });
+    await this.audit.log(
+      user.id,
+      dto.approve ? 'APPROVE_CORRECTION' : 'REJECT_CORRECTION',
+      TA_AUDIT.correction,
+      id,
+      {
+        userId: req.userId,
+        action: req.action,
+        resultEntryId,
+        note: dto.note ?? null,
+      },
+    );
     await this.notify.notify(
       [req.userId],
       dto.approve ? 'Correcção de ponto aprovada' : 'Correcção de ponto rejeitada',
-      dto.note ? `Nota: ${dto.note}` : `O seu pedido de correcção de ${dateToYmd(req.date)} foi decidido.`,
+      dto.note
+        ? `Nota: ${dto.note}`
+        : `O seu pedido de correcção de ${dateToYmd(req.date)} foi decidido.`,
       { correctionId: id },
     );
     return row;
@@ -583,7 +623,8 @@ export class TimeClockService {
     const settings = await this.ctx.settings();
     const date = q.date ? q.date.slice(0, 10) : this.ctx.today(settings);
     const rows = await this.boardRows(user, settings, date, q.departmentId, q.search);
-    const hhmm = (d: Date | null) => (d ? minToHhmm(zonedParts(d, settings.timezone).minuteOfDay) : '');
+    const hhmm = (d: Date | null) =>
+      d ? minToHhmm(zonedParts(d, settings.timezone).minuteOfDay) : '';
     const esc = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`;
     const header = [
       'Colaborador',
@@ -610,6 +651,88 @@ export class TimeClockService {
         .join(','),
     );
     return { filename: `ponto-${date}.csv`, csv: [header.map(esc).join(','), ...lines].join('\n') };
+  }
+
+  /**
+   * Painel «Presenças» do Dashboard RH, alimentado pelo apuramento deste módulo. Devolve null
+   * enquanto a empresa não usa o registo de ponto novo (o painel cai então no módulo legado).
+   */
+  async dashboardPanel(department?: string) {
+    const settings = await this.ctx.settings();
+    const used = await this.prisma.attTimeEntry.count({
+      where: {
+        tenantId: settings.tenantId,
+        occurredAt: { gte: new Date(Date.now() - 7 * 86_400_000) },
+      },
+    });
+    if (used === 0) return null;
+    const date = this.ctx.today(settings);
+    let departmentId: number | undefined;
+    if (department) {
+      const dep = await this.prisma.department.findFirst({
+        where: { name: { contains: department, mode: 'insensitive' } },
+        select: { id: true },
+      });
+      if (dep) departmentId = dep.id;
+    }
+    const rows = await this.boardRows(null, settings, date, departmentId);
+    const ids = rows.map(r => r.userId);
+    const [lateDays, pendingLeaves, pendingJust, legacyJust, pendingOt, legacyOt] =
+      await Promise.all([
+        this.prisma.attDay.findMany({
+          where: {
+            tenantId: settings.tenantId,
+            date: ymdToDate(date),
+            status: 'LATE',
+            userId: { in: ids },
+          },
+          select: { userId: true, firstIn: true },
+        }),
+        this.prisma.read.leaveRequest.count({ where: { status: 'PENDING' } }),
+        this.prisma.attJustification.count({
+          where: { tenantId: settings.tenantId, status: 'PENDING' },
+        }),
+        this.prisma.read.attendanceJustification.count({ where: { status: 'PENDING' } }),
+        this.prisma.attOvertimeRequest.count({
+          where: { tenantId: settings.tenantId, status: { in: ['PENDING', 'PENDING_HR'] } },
+        }),
+        this.prisma.read.overtimeRecord.count({ where: { status: 'PENDING' } }),
+      ]);
+    const hhmm = (d: Date | null) =>
+      d ? minToHhmm(zonedParts(d, settings.timezone).minuteOfDay) : null;
+    const present = rows.filter(
+      r => r.status === 'WORKING' || r.status === 'BREAK' || r.status === 'DONE',
+    );
+    const absent = rows.filter(r => r.status === 'ABSENT');
+    const lateBy = new Map(lateDays.map(l => [l.userId, l.firstIn]));
+    const expected = present.length + absent.length;
+    return {
+      date,
+      kpis: {
+        totalPresent: present.length,
+        totalAbsent: absent.length,
+        totalLate: lateDays.length,
+        checkedInNow: rows.filter(r => r.state !== 'OUT').length,
+        pendingLeaves,
+        pendingJustifications: pendingJust + legacyJust,
+        pendingOvertime: pendingOt + legacyOt,
+        attendanceRate: expected > 0 ? +((present.length / expected) * 100).toFixed(1) : 0,
+      },
+      presentList: present.map(r => ({
+        id: r.userId,
+        name: r.fullName,
+        clockIn: hhmm(r.firstIn),
+        status: 'PRESENT',
+      })),
+      absentList: absent.map(r => ({ id: r.userId, name: r.fullName })),
+      lateList: rows
+        .filter(r => lateBy.has(r.userId))
+        .map(r => ({
+          id: r.userId,
+          name: r.fullName,
+          clockIn: hhmm(lateBy.get(r.userId) ?? null),
+        })),
+    };
   }
 
   /** Marcações de um colaborador num intervalo (inclui as corrigidas/anuladas, marcadas como tal). */
@@ -655,10 +778,14 @@ export class TimeClockService {
       const dupMs = p.settings.duplicateWindowSeconds * 1000;
       const expectedType = type ?? inferNextType(state);
       const dup = effectiveEntries(around).find(
-        e => e.type === expectedType && Math.abs(e.occurredAt.getTime() - p.occurredAt.getTime()) <= dupMs,
+        e =>
+          e.type === expectedType &&
+          Math.abs(e.occurredAt.getTime() - p.occurredAt.getTime()) <= dupMs,
       );
       if (dup) {
-        throw new ConflictException('Marcação duplicada: já existe uma marcação igual há instantes.');
+        throw new ConflictException(
+          'Marcação duplicada: já existe uma marcação igual há instantes.',
+        );
       }
       type = expectedType;
       const valid = nextValidTypes(state);
@@ -690,7 +817,8 @@ export class TimeClockService {
       }
     }
     const hour = zonedParts(p.occurredAt, tz).minuteOfDay / 60;
-    const unusual = hour < p.settings.alertUnusualStartHour || hour >= p.settings.alertUnusualEndHour + 1;
+    const unusual =
+      hour < p.settings.alertUnusualStartHour || hour >= p.settings.alertUnusualEndHour + 1;
 
     return this.prisma.attTimeEntry.create({
       data: {
@@ -722,7 +850,10 @@ export class TimeClockService {
   async assertPeriodOpen(tenantId: string, userId: number, isoInstant: string): Promise<void> {
     const settings = await this.ctx.settings(tenantId);
     const ymd = zonedParts(new Date(isoInstant), settings.timezone).ymd;
-    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { departmentId: true } });
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { departmentId: true },
+    });
     const closed = await this.prisma.attPeriodClose.findFirst({
       where: {
         tenantId,
@@ -751,7 +882,7 @@ export class TimeClockService {
   }
 
   private async boardRows(
-    user: CurrentUserData,
+    user: CurrentUserData | null,
     settings: TaSettings,
     date: Ymd,
     departmentId?: number,

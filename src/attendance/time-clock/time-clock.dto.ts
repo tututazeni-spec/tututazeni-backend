@@ -22,7 +22,10 @@ import {
 import { AttEntrySource, AttEntryType, AttRequestStatus } from '@prisma/client';
 
 export class PunchDto {
-  @ApiPropertyOptional({ enum: AttEntryType, description: 'Se omitido, assume-se a próxima marcação válida.' })
+  @ApiPropertyOptional({
+    enum: AttEntryType,
+    description: 'Se omitido, assume-se a próxima marcação válida.',
+  })
   @IsOptional()
   @IsEnum(AttEntryType)
   type?: AttEntryType;
@@ -37,7 +40,9 @@ export class PunchDto {
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(300) note?: string;
   @ApiPropertyOptional() @IsOptional() @IsLatitude() latitude?: number;
   @ApiPropertyOptional() @IsOptional() @IsLongitude() longitude?: number;
-  @ApiPropertyOptional({ description: 'O colaborador autorizou a recolha da localização nesta marcação.' })
+  @ApiPropertyOptional({
+    description: 'O colaborador autorizou a recolha da localização nesta marcação.',
+  })
   @IsOptional()
   @IsBoolean()
   consentGeo?: boolean;
@@ -54,7 +59,9 @@ export class PunchDto {
 export class ManualEntryDto {
   @ApiProperty() @IsInt() userId!: number;
   @ApiProperty({ enum: AttEntryType }) @IsEnum(AttEntryType) type!: AttEntryType;
-  @ApiProperty({ description: 'Instante da marcação (ISO 8601).' }) @IsDateString() occurredAt!: string;
+  @ApiProperty({ description: 'Instante da marcação (ISO 8601).' })
+  @IsDateString()
+  occurredAt!: string;
   @ApiProperty({ description: 'Motivo obrigatório.' }) @IsString() @MaxLength(500) reason!: string;
 }
 
@@ -73,7 +80,10 @@ export class DevicePunchDto {
   @IsString()
   @MaxLength(60)
   employeeNumber!: string;
-  @ApiPropertyOptional({ enum: AttEntryType }) @IsOptional() @IsEnum(AttEntryType) type?: AttEntryType;
+  @ApiPropertyOptional({ enum: AttEntryType })
+  @IsOptional()
+  @IsEnum(AttEntryType)
+  type?: AttEntryType;
   @ApiPropertyOptional({ description: 'Hora lida pelo terminal (ISO 8601); por omissão, agora.' })
   @IsOptional()
   @IsDateString()
@@ -81,7 +91,10 @@ export class DevicePunchDto {
 }
 
 export class ImportEntriesDto {
-  @ApiProperty({ description: 'CSV: employeeNumber,timestamp[,type] (timestamp ISO ou «AAAA-MM-DD HH:mm» no fuso do tenant).' })
+  @ApiProperty({
+    description:
+      'CSV: employeeNumber,timestamp[,type] (timestamp ISO ou «AAAA-MM-DD HH:mm» no fuso do tenant).',
+  })
   @IsString()
   @MaxLength(2_000_000)
   csv!: string;
@@ -99,11 +112,24 @@ export class CreateDeviceDto {
 
 export class CorrectionRequestDto {
   @ApiProperty({ example: '2027-01-04' }) @IsDateString() date!: string;
-  @ApiProperty({ enum: ['ADD', 'CHANGE', 'VOID'] }) @IsIn(['ADD', 'CHANGE', 'VOID']) action!: 'ADD' | 'CHANGE' | 'VOID';
-  @ApiPropertyOptional({ description: 'Marcação a alterar/anular (CHANGE/VOID).' }) @IsOptional() @IsString() entryId?: string;
-  @ApiPropertyOptional({ enum: AttEntryType }) @IsOptional() @IsEnum(AttEntryType) proposedType?: AttEntryType;
-  @ApiPropertyOptional({ description: 'Hora proposta (ISO 8601).' }) @IsOptional() @IsDateString() proposedAt?: string;
-  @ApiProperty({ description: 'Justificação do pedido.' }) @IsString() @MaxLength(500) reason!: string;
+  @ApiProperty({ enum: ['ADD', 'CHANGE', 'VOID'] }) @IsIn(['ADD', 'CHANGE', 'VOID']) action!:
+    'ADD' | 'CHANGE' | 'VOID';
+  @ApiPropertyOptional({ description: 'Marcação a alterar/anular (CHANGE/VOID).' })
+  @IsOptional()
+  @IsString()
+  entryId?: string;
+  @ApiPropertyOptional({ enum: AttEntryType })
+  @IsOptional()
+  @IsEnum(AttEntryType)
+  proposedType?: AttEntryType;
+  @ApiPropertyOptional({ description: 'Hora proposta (ISO 8601).' })
+  @IsOptional()
+  @IsDateString()
+  proposedAt?: string;
+  @ApiProperty({ description: 'Justificação do pedido.' })
+  @IsString()
+  @MaxLength(500)
+  reason!: string;
 }
 
 export class DecideDto {
@@ -112,9 +138,18 @@ export class DecideDto {
 }
 
 export class CorrectionQueryDto {
-  @ApiPropertyOptional({ enum: AttRequestStatus }) @IsOptional() @IsEnum(AttRequestStatus) status?: AttRequestStatus;
+  @ApiPropertyOptional({ enum: AttRequestStatus })
+  @IsOptional()
+  @IsEnum(AttRequestStatus)
+  status?: AttRequestStatus;
   @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsInt() page?: number;
-  @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(200) limit?: number;
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(200)
+  limit?: number;
 }
 
 export class DayBoardQueryDto {
@@ -129,15 +164,28 @@ export class DayBoardQueryDto {
   @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsInt() departmentId?: number;
   @ApiPropertyOptional() @IsOptional() @IsString() search?: string;
   @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsInt() page?: number;
-  @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(200) limit?: number;
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(200)
+  limit?: number;
 }
 
 export class EntriesQueryDto {
-  @ApiPropertyOptional({ description: 'Colaborador (por omissão, o próprio).' }) @IsOptional() @Type(() => Number) @IsInt() userId?: number;
+  @ApiPropertyOptional({ description: 'Colaborador (por omissão, o próprio).' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  userId?: number;
   @ApiPropertyOptional({ example: '2027-01-01' }) @IsOptional() @IsDateString() from?: string;
   @ApiPropertyOptional({ example: '2027-01-31' }) @IsOptional() @IsDateString() to?: string;
 }
 
 export class SourceFilterDto {
-  @ApiPropertyOptional({ enum: AttEntrySource }) @IsOptional() @IsEnum(AttEntrySource) source?: AttEntrySource;
+  @ApiPropertyOptional({ enum: AttEntrySource })
+  @IsOptional()
+  @IsEnum(AttEntrySource)
+  source?: AttEntrySource;
 }
