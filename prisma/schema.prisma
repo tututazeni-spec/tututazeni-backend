@@ -16814,3 +16814,454 @@ model RecruitmentCommunication {
   @@index([tenantId, applicationId])
   @@map("recruitment_communications")
 }
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Módulo 17 — Conformidade, Auditoria e Governação (docs/modulo-17-conformidade-auditoria-governacao.md)
+// Só acrescenta. Audit Trail (17.7), Auditorias de RH (17.6), Incidentes (17.10) e os pedidos de
+// titulares (17.4) NÃO têm tabelas aqui: lêem InternalAudit, SecurityIncident, DataSubjectRequest e
+// AuditLog (uma só cadeia SHA-256 — regra 12). Ids String (cuid) + tenantId, como o Recrutamento.
+// ═══════════════════════════════════════════════════════════════════════════
+
+enum ComplianceObligationCategory {
+  LABOR
+  TAX
+  PRIVACY
+  SAFETY
+  OTHER
+}
+
+enum ComplianceFrequency {
+  ONCE
+  MONTHLY
+  QUARTERLY
+  YEARLY
+}
+
+enum ComplianceObligationStatus {
+  PENDING
+  IN_PROGRESS
+  FULFILLED
+  OVERDUE
+}
+
+enum CompliancePolicyCategory {
+  CODE_OF_CONDUCT
+  PRIVACY
+  SECURITY
+  SAFETY
+  HR
+  OTHER
+}
+
+enum CompliancePolicyStatus {
+  DRAFT
+  IN_REVIEW
+  PUBLISHED
+  ARCHIVED
+}
+
+enum CompliancePolicyVersionStatus {
+  DRAFT
+  IN_REVIEW
+  PUBLISHED
+  SUPERSEDED
+}
+
+enum ComplianceLawTopic {
+  VACATION
+  WORKING_HOURS
+  TERMINATION
+  SALARY
+  SAFETY
+  CONTRACTS
+  SOCIAL_SECURITY
+  OTHER
+}
+
+enum ComplianceLawStatus {
+  IN_FORCE
+  REVOKED
+  AMENDING
+}
+
+enum ComplianceLegalBasis {
+  CONSENT
+  CONTRACT
+  LEGAL_OBLIGATION
+  LEGITIMATE_INTEREST
+}
+
+enum ComplianceConsentAction {
+  GRANTED
+  REVOKED
+}
+
+enum ComplianceRiskCategory {
+  LEGAL
+  OPERATIONAL
+  PRIVACY
+  SECURITY
+  REPUTATION
+  OTHER
+}
+
+enum ComplianceRiskLevel {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum ComplianceRiskStatus {
+  IDENTIFIED
+  MITIGATING
+  ACCEPTED
+  CLOSED
+}
+
+enum ComplianceRetentionTarget {
+  DOCUMENT
+  COMPANY_DOCUMENT
+}
+
+enum ComplianceRetentionAction {
+  ARCHIVE
+  DELETE
+}
+
+enum ComplianceRetentionCandidateStatus {
+  MARKED
+  EXECUTED
+  RELEASED
+  BLOCKED
+}
+
+// Definições por tenant (prazos e regras configuráveis do módulo)
+model ComplianceSettings {
+  id                       String   @id @default(cuid())
+  tenantId                 String   @unique
+  requireEvidenceToFulfill Boolean  @default(true)
+  reminderDaysBeforeDue    Int      @default(7)
+  dsrResponseDays          Int      @default(30)
+  breachNotificationHours  Int      @default(72)
+  retentionGraceDays       Int      @default(30)
+  createdAt                DateTime @default(now())
+  updatedAt                DateTime @updatedAt
+
+  @@map("compliance_settings")
+}
+
+// ─── 17.1 Gestão de conformidade ───
+model ComplianceObligation {
+  id             String                         @id @default(cuid())
+  tenantId       String
+  title          String
+  description    String?                        @db.Text
+  category       ComplianceObligationCategory   @default(OTHER)
+  legalSource    String?
+  jurisdiction   String                         @default("AO")
+  frequency      ComplianceFrequency            @default(ONCE)
+  dueDate        DateTime?
+  status         ComplianceObligationStatus     @default(PENDING)
+  ownerId        Int?
+  lawItemId      String?
+  fulfilledAt    DateTime?
+  lastReminderAt DateTime?
+  createdById    Int?
+  createdAt      DateTime                       @default(now())
+  updatedAt      DateTime                       @updatedAt
+  lawItem        ComplianceLawItem?             @relation(fields: [lawItemId], references: [id], onDelete: SetNull)
+  evidences      ComplianceObligationEvidence[]
+
+  @@index([tenantId, status])
+  @@index([tenantId, dueDate])
+  @@index([tenantId, ownerId])
+  @@map("compliance_obligations")
+}
+
+model ComplianceObligationEvidence {
+  id           String               @id @default(cuid())
+  tenantId     String
+  obligationId String
+  title        String
+  url          String?
+  note         String?              @db.Text
+  addedById    Int?
+  createdAt    DateTime             @default(now())
+  obligation   ComplianceObligation @relation(fields: [obligationId], references: [id], onDelete: Cascade)
+
+  @@index([obligationId])
+  @@map("compliance_obligation_evidences")
+}
+
+// ─── 17.2 Gestão de políticas ───
+model CompliancePolicy {
+  id                    String                    @id @default(cuid())
+  tenantId              String
+  title                 String
+  description           String?                   @db.Text
+  category              CompliancePolicyCategory  @default(OTHER)
+  status                CompliancePolicyStatus    @default(DRAFT)
+  requiresAcceptance    Boolean                   @default(true)
+  // Público-alvo: vazio nos dois = todos os colaboradores activos.
+  audienceDepartmentIds Int[]                     @default([])
+  audienceRoles         String[]                  @default([])
+  publishedVersion      Int?
+  ownerId               Int?
+  createdById           Int?
+  archivedAt            DateTime?
+  createdAt             DateTime                  @default(now())
+  updatedAt             DateTime                  @updatedAt
+  versions              CompliancePolicyVersion[]
+
+  @@index([tenantId, status])
+  @@map("compliance_policies")
+}
+
+model CompliancePolicyVersion {
+  id            String                        @id @default(cuid())
+  tenantId      String
+  policyId      String
+  version       Int
+  content       String                        @db.Text
+  fileUrl       String?
+  changeNote    String?
+  status        CompliancePolicyVersionStatus @default(DRAFT)
+  publishedAt   DateTime?
+  publishedById Int?
+  createdById   Int?
+  createdAt     DateTime                      @default(now())
+  updatedAt     DateTime                      @updatedAt
+  policy        CompliancePolicy              @relation(fields: [policyId], references: [id], onDelete: Cascade)
+  acceptances   CompliancePolicyAcceptance[]
+
+  @@unique([policyId, version])
+  @@index([tenantId, status])
+  @@map("compliance_policy_versions")
+}
+
+model CompliancePolicyAcceptance {
+  id         String                  @id @default(cuid())
+  tenantId   String
+  versionId  String
+  userId     Int
+  acceptedAt DateTime                @default(now())
+  ip         String?
+  userAgent  String?
+  version    CompliancePolicyVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+
+  @@unique([versionId, userId])
+  @@index([tenantId, userId])
+  @@map("compliance_policy_acceptances")
+}
+
+// ─── 17.3 Legislação laboral (tenantId null = catálogo global) ───
+model ComplianceLawItem {
+  id            String                 @id @default(cuid())
+  tenantId      String?
+  title         String
+  reference     String
+  summary       String                 @db.Text
+  jurisdiction  String                 @default("AO")
+  topic         ComplianceLawTopic     @default(OTHER)
+  effectiveFrom DateTime?
+  status        ComplianceLawStatus    @default(IN_FORCE)
+  linkedModule  String?
+  sourceUrl     String?
+  createdById   Int?
+  createdAt     DateTime               @default(now())
+  updatedAt     DateTime               @updatedAt
+  obligations   ComplianceObligation[]
+
+  @@index([tenantId, topic])
+  @@map("compliance_law_items")
+}
+
+// ─── 17.4 Privacidade: registo de actividades de tratamento ───
+model CompliancePrivacyActivity {
+  id                    String               @id @default(cuid())
+  tenantId              String
+  name                  String
+  purpose               String               @db.Text
+  legalBasis            ComplianceLegalBasis
+  dataCategories        String[]             @default([])
+  dataSubjects          String
+  recipients            String[]             @default([])
+  internationalTransfer Boolean              @default(false)
+  destinationCountry    String?
+  transferSafeguards    String?              @db.Text
+  retentionPeriod       String?
+  securityMeasures      String?              @db.Text
+  ownerId               Int?
+  active                Boolean              @default(true)
+  lastReviewedAt        DateTime?
+  createdById           Int?
+  createdAt             DateTime             @default(now())
+  updatedAt             DateTime             @updatedAt
+
+  @@index([tenantId, active])
+  @@map("compliance_privacy_activities")
+}
+
+// ─── 17.5 Consentimentos ───
+model ComplianceConsentPurpose {
+  id          String                    @id @default(cuid())
+  tenantId    String
+  code        String
+  title       String
+  description String                    @db.Text
+  // «Necessário» para usar a funcionalidade (ex.: biometria da Isis), nunca para dados do contrato.
+  required    Boolean                   @default(false)
+  active      Boolean                   @default(true)
+  textVersion Int                       @default(1)
+  createdAt   DateTime                  @default(now())
+  updatedAt   DateTime                  @updatedAt
+  records     ComplianceConsentRecord[]
+
+  @@unique([tenantId, code])
+  @@map("compliance_consent_purposes")
+}
+
+// Só de acrescentar: o estado actual é a última linha por (utilizador, finalidade).
+model ComplianceConsentRecord {
+  id           String                   @id @default(cuid())
+  tenantId     String
+  purposeId    String
+  userId       Int
+  action       ComplianceConsentAction
+  textVersion  Int
+  textSnapshot String                   @db.Text
+  ip           String?
+  channel      String?
+  createdAt    DateTime                 @default(now())
+  purpose      ComplianceConsentPurpose @relation(fields: [purposeId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, userId, purposeId, createdAt])
+  @@index([purposeId, createdAt])
+  @@map("compliance_consent_records")
+}
+
+// ─── 17.8 Riscos ───
+model ComplianceRisk {
+  id             String                 @id @default(cuid())
+  tenantId       String
+  title          String
+  description    String?                @db.Text
+  category       ComplianceRiskCategory @default(OTHER)
+  probability    Int
+  impact         Int
+  score          Int
+  level          ComplianceRiskLevel
+  status         ComplianceRiskStatus   @default(IDENTIFIED)
+  ownerId        Int?
+  mitigationPlan String?                @db.Text
+  reviewDueAt    DateTime?
+  // Origem quando nasce de outro registo: INTERNAL_AUDIT_FINDING | SECURITY_INCIDENT | OBLIGATION
+  sourceType     String?
+  sourceId       String?
+  closedAt       DateTime?
+  createdById    Int?
+  createdAt      DateTime               @default(now())
+  updatedAt      DateTime               @updatedAt
+
+  @@unique([tenantId, sourceType, sourceId])
+  @@index([tenantId, level])
+  @@index([tenantId, status])
+  @@map("compliance_risks")
+}
+
+// ─── 17.9 Retenção documental (duas fases: marcar → eliminar após o período de segurança) ───
+model ComplianceRetentionRule {
+  id               String                         @id @default(cuid())
+  tenantId         String
+  name             String
+  target           ComplianceRetentionTarget
+  documentCategory DocCategoryType?
+  retentionMonths  Int
+  legalBasis       String?
+  action           ComplianceRetentionAction      @default(ARCHIVE)
+  active           Boolean                        @default(true)
+  createdById      Int?
+  createdAt        DateTime                       @default(now())
+  updatedAt        DateTime                       @updatedAt
+  candidates       ComplianceRetentionCandidate[]
+  logs             ComplianceRetentionJobLog[]
+
+  @@index([tenantId, active])
+  @@map("compliance_retention_rules")
+}
+
+model ComplianceLegalHold {
+  id           String    @id @default(cuid())
+  tenantId     String
+  reason       String    @db.Text
+  // Sem alvo = retenção global suspensa. Alvos: DOCUMENT | COMPANY_DOCUMENT | USER
+  targetType   String?
+  targetId     String?
+  activeFrom   DateTime  @default(now())
+  activeUntil  DateTime?
+  releasedAt   DateTime?
+  releasedById Int?
+  createdById  Int?
+  createdAt    DateTime  @default(now())
+
+  @@index([tenantId, releasedAt])
+  @@index([targetType, targetId])
+  @@map("compliance_legal_holds")
+}
+
+model ComplianceRetentionCandidate {
+  id            String                             @id @default(cuid())
+  tenantId      String
+  ruleId        String
+  target        ComplianceRetentionTarget
+  targetId      String
+  status        ComplianceRetentionCandidateStatus @default(MARKED)
+  markedAt      DateTime                           @default(now())
+  executeAfter  DateTime
+  executedAt    DateTime?
+  blockedReason String?
+  rule          ComplianceRetentionRule            @relation(fields: [ruleId], references: [id], onDelete: Cascade)
+
+  @@unique([ruleId, target, targetId])
+  @@index([tenantId, status, executeAfter])
+  @@map("compliance_retention_candidates")
+}
+
+model ComplianceRetentionJobLog {
+  id            String                   @id @default(cuid())
+  tenantId      String
+  ruleId        String?
+  phase         String
+  matched       Int                      @default(0)
+  marked        Int                      @default(0)
+  executed      Int                      @default(0)
+  blocked       Int                      @default(0)
+  triggeredBy   String                   @default("CRON")
+  triggeredById Int?
+  result        String                   @default("OK")
+  runAt         DateTime                 @default(now())
+  rule          ComplianceRetentionRule? @relation(fields: [ruleId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, runAt])
+  @@map("compliance_retention_job_logs")
+}
+
+// ─── 17.10 Incidentes: avaliação de violação de dados sobre o SecurityIncident existente ───
+model ComplianceIncidentAssessment {
+  id                      String    @id @default(cuid())
+  tenantId                String
+  incidentId              Int       @unique
+  personalDataBreach      Boolean   @default(false)
+  authorityNotifyRequired Boolean   @default(false)
+  authorityNotifiedAt     DateTime?
+  authorityReference      String?
+  subjectsNotifiedAt      DateTime?
+  correctiveActions       String?   @db.Text
+  assessedById            Int?
+  createdAt               DateTime  @default(now())
+  updatedAt               DateTime  @updatedAt
+
+  @@index([tenantId, authorityNotifyRequired])
+  @@map("compliance_incident_assessments")
+}
