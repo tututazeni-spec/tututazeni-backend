@@ -3,7 +3,7 @@ import { toJson } from '../common/helpers/prisma-json';
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
-import { PayrollEngineService } from './taxes/payroll-engine.service';
+import { DEFAULT_OVERTIME_MULTIPLIER, PayrollEngineService } from './taxes/payroll-engine.service';
 import type {
   PayrollContext,
   PayrollResult,
@@ -14,6 +14,8 @@ import { money, assertNetInvariant } from './taxes/money.util';
 export interface PayrollInputs {
   absenceDays: number;
   overtimeHours: number;
+  /** Majoração média ponderada pelas horas (1,5 = 150 %); ausente se não há horas extra. */
+  overtimeRateMultiplier?: number;
   workingDaysInMonth: number;
 }
 
@@ -145,6 +147,35 @@ export class PayrollCalculationService {
     return true;
   }
 
+  /**
+   * Horas extra enviadas pelo fecho de assiduidade (`reason` = «ATT_CLOSE:<fecho>|<pedido>») trazem a
+   * majoração do tipo de dia (normal, descanso, feriado…), configurável no módulo de ponto. Devolve
+   * a média ponderada pelos minutos; os registos sem essa origem entram à majoração por omissão.
+   */
+  private async overtimeMultiplier(
+    rows: Array<{ overtimeMinutes: number | null; reason: string | null }>,
+  ): Promise<number | undefined> {
+    const total = rows.reduce((a, r) => a + (r.overtimeMinutes ?? 0), 0);
+    if (total <= 0) return undefined;
+    const requestIds = rows
+      .map(r => (r.reason?.startsWith('ATT_CLOSE:') ? r.reason.split('|')[1] : undefined))
+      .filter((v): v is string => !!v);
+    const rates = new Map<string, number>();
+    if (requestIds.length > 0) {
+      const found = await this.prisma.read.attOvertimeRequest.findMany({
+        where: { id: { in: requestIds } },
+        select: { id: true, rate: true },
+      });
+      for (const f of found) if (f.rate !== null) rates.set(f.id, Number(f.rate));
+    }
+    const weighted = rows.reduce((a, r) => {
+      const id = r.reason?.startsWith('ATT_CLOSE:') ? r.reason.split('|')[1] : undefined;
+      const rate = (id && rates.get(id)) || DEFAULT_OVERTIME_MULTIPLIER;
+      return a + (r.overtimeMinutes ?? 0) * rate;
+    }, 0);
+    return Math.round((weighted / total) * 10000) / 10000;
+  }
+
   async gatherInputs(userId: number, period: string): Promise<PayrollInputs> {
     const { start, end } = this.monthRange(period);
     const workingDaysInMonth = this.workingDaysInMonth(period);
@@ -183,15 +214,17 @@ export class PayrollCalculationService {
 
     const overtime = await this.prisma.read.overtimeRecord.findMany({
       where: { userId, status: { in: ['APPROVED', 'PAID'] }, date: { gte: start, lt: end } },
-      select: { overtimeMinutes: true },
+      select: { overtimeMinutes: true, reason: true },
     });
     const overtimeHours = money(
       overtime.reduce((sum, o) => sum + (o.overtimeMinutes ?? 0), 0) / 60,
     );
+    const overtimeRateMultiplier = await this.overtimeMultiplier(overtime);
 
     return {
       absenceDays: absentDayKeys.size,
       overtimeHours,
+      overtimeRateMultiplier,
       workingDaysInMonth,
     };
   }
@@ -232,6 +265,7 @@ export class PayrollCalculationService {
         : 0,
       absenceDays: useAbsences ? (overrides.absenceDays ?? inputs.absenceDays) : 0,
       overtimeHours: opts.includeOvertime ? (overrides.overtimeHours ?? inputs.overtimeHours) : 0,
+      overtimeRateMultiplier: inputs.overtimeRateMultiplier,
       workingDaysInMonth: inputs.workingDaysInMonth,
       bonusAmount: opts.includeBonuses ? overrides.bonusAmount : undefined,
       advanceDeduction: opts.applyDiscounts ? overrides.advanceDeduction : undefined,
@@ -295,6 +329,7 @@ export class PayrollCalculationService {
       calcInputs: {
         absenceDays: ctx.absenceDays,
         overtimeHours: ctx.overtimeHours,
+        overtimeRateMultiplier: ctx.overtimeRateMultiplier ?? null,
         bonusAmount: ctx.bonusAmount ?? null,
         advanceDeduction: ctx.advanceDeduction ?? null,
         workingDaysInMonth: ctx.workingDaysInMonth,

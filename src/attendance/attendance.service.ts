@@ -6,10 +6,12 @@ import {
   ConflictException,
   BadRequestException,
   ForbiddenException,
+  Optional,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../common/services/audit.service';
 import { CacheService } from '../cache/cache.service';
+import { TimeClockService } from './time-clock/time-clock.service';
 import { LeaveManagementService } from '../leave-management/leave-management.service';
 import { ApprovalAction, DurationMode } from '../leave-management/leave-management.dto';
 import { Prisma } from '@prisma/client';
@@ -147,6 +149,8 @@ export class AttendanceService {
     private readonly audit: AuditService,
     private readonly cache: CacheService,
     private readonly leaveManagement: LeaveManagementService,
+    // Opcional: o painel passa a consumir o apuramento do módulo Time & Attendance quando existir.
+    @Optional() private readonly timeClock?: TimeClockService,
   ) {}
 
   async findAll(filters: AttendanceFilterDto) {
@@ -846,6 +850,8 @@ export class AttendanceService {
   }
 
   async getDashboard(department?: string) {
+    const modern = await this.timeClock?.dashboardPanel(department);
+    if (modern) return modern;
     const today = todayMidnight();
     const todayEnd = new Date(today.getTime() + 86399999);
     const where: Prisma.AttendanceRecordWhereInput = { date: { gte: today, lte: todayEnd } };

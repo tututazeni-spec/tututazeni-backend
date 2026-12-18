@@ -11,6 +11,7 @@ const prismaMock = () => {
       leaveTypeConfig: { findMany: jest.fn().mockResolvedValue([]) },
       userAttendance: { findMany: jest.fn().mockResolvedValue([]) },
       overtimeRecord: { findMany: jest.fn().mockResolvedValue([]) },
+      attOvertimeRequest: { findMany: jest.fn().mockResolvedValue([]) },
       user: { findMany: jest.fn().mockResolvedValue([]) },
       employeeCompensation: { findFirst: jest.fn().mockResolvedValue(null) },
       payslip: { findFirst: jest.fn().mockResolvedValue(null) },
@@ -79,6 +80,39 @@ describe('PayrollCalculationService.gatherInputs', () => {
     ]);
     const r = await svc.gatherInputs(1, '2026-09');
     expect(r.overtimeHours).toBe(2);
+    // sem origem de assiduidade: majoração por omissão (150 %)
+    expect(r.overtimeRateMultiplier).toBe(1.5);
+    expect(prisma.read.attOvertimeRequest.findMany).not.toHaveBeenCalled();
+  });
+
+  it('sem horas extra não há multiplicador', async () => {
+    const r = await svc.gatherInputs(1, '2026-09');
+    expect(r.overtimeRateMultiplier).toBeUndefined();
+  });
+
+  it('usa a majoração de cada pedido do fecho de assiduidade, ponderada pelos minutos', async () => {
+    prisma.read.overtimeRecord.findMany.mockResolvedValue([
+      { overtimeMinutes: 60, reason: 'ATT_CLOSE:c1|r1' }, // dia normal, ×1,5
+      { overtimeMinutes: 60, reason: 'ATT_CLOSE:c1|r2' }, // feriado, ×2,5
+      { overtimeMinutes: 120, reason: 'manual' }, // sem origem: ×1,5 por omissão
+    ]);
+    prisma.read.attOvertimeRequest.findMany.mockResolvedValue([
+      { id: 'r1', rate: 1.5 },
+      { id: 'r2', rate: 2.5 },
+    ]);
+    const r = await svc.gatherInputs(1, '2026-09');
+    expect(r.overtimeHours).toBe(4);
+    // (60×1,5 + 60×2,5 + 120×1,5) / 240 = 1,75
+    expect(r.overtimeRateMultiplier).toBe(1.75);
+  });
+
+  it('pedido sem majoração gravada cai na majoração por omissão', async () => {
+    prisma.read.overtimeRecord.findMany.mockResolvedValue([
+      { overtimeMinutes: 60, reason: 'ATT_CLOSE:c1|r1' },
+    ]);
+    prisma.read.attOvertimeRequest.findMany.mockResolvedValue([{ id: 'r1', rate: null }]);
+    const r = await svc.gatherInputs(1, '2026-09');
+    expect(r.overtimeRateMultiplier).toBe(1.5);
   });
 });
 
