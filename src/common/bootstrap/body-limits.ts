@@ -23,6 +23,17 @@ export function applySmallBodyLimits(
 // Montado antes do parser global pela mesma razão que applySmallBodyLimits (o primeiro limite vale).
 export const DEFAULT_BODY_LIMIT = '1mb';
 export const LARGE_BODY_LIMIT = '8mb';
+// Portal público de carreiras: o CV (PDF/DOCX até 3 MB) vai inline em base64 (~4 MB no JSON).
+// Limite próprio de 5 MB (e não os 8 MB das rotas autenticadas) por ser uma rota sem sessão.
+export const PUBLIC_UPLOAD_BODY_LIMIT = '5mb';
+export const PUBLIC_UPLOAD_PREFIXES: readonly string[] = ['/public/careers'];
+
+export function applyPublicUploadBodyLimits(app: Pick<NestExpressApplication, 'use'>): void {
+  for (const prefix of PUBLIC_UPLOAD_PREFIXES) {
+    app.use(prefix, json({ limit: PUBLIC_UPLOAD_BODY_LIMIT }));
+  }
+}
+
 export const LARGE_BODY_PREFIXES: readonly string[] = [
   '/users/me/avatar',
   '/courses',

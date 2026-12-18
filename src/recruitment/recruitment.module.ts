@@ -17,6 +17,8 @@ import { CandidatesController } from './candidates/candidates.controller';
 import { CandidatesService } from './candidates/candidates.service';
 import { ApplicationsController } from './applications/applications.controller';
 import { ApplicationsService } from './applications/applications.service';
+import { CareersPortalController } from './careers-portal/careers-portal.controller';
+import { CareersPortalService } from './careers-portal/careers-portal.service';
 
 @Module({
   imports: [PrismaModule, AuditModule, NotificationsModule, MailModule],
@@ -26,6 +28,7 @@ import { ApplicationsService } from './applications/applications.service';
     VacanciesController,
     CandidatesController,
     ApplicationsController,
+    CareersPortalController,
   ],
   providers: [
     RecruitmentAuditService,
@@ -34,6 +37,7 @@ import { ApplicationsService } from './applications/applications.service';
     VacanciesService,
     CandidatesService,
     ApplicationsService,
+    CareersPortalService,
   ],
   exports: [
     RecruitmentAuditService,

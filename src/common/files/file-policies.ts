@@ -60,6 +60,15 @@ export const FILE_POLICIES = {
     maxBytes: 4 * MB,
     maxDimension: 4000,
   },
+  /** CV enviado por candidatos no portal público de carreiras (PDF ou Word). 3 MB. */
+  CV: {
+    name: 'CV',
+    mimes: [
+      'application/pdf',
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    ],
+    maxBytes: 3 * MB,
+  },
   OFFICE: { name: 'OFFICE', mimes: OFFICE_MIMES, maxBytes: 10 * MB },
   TEXT: { name: 'TEXT', mimes: ['text/plain', 'text/csv'], maxBytes: 1 * MB },
   /** Documento genérico (biblioteca de conteúdos): PDF, Office, imagem, texto. */

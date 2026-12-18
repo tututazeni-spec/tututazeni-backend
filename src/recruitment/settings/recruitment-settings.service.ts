@@ -49,6 +49,10 @@ export class RecruitmentSettingsService {
   ): Promise<RecruitmentSettingsView> {
     const tenantId = await this.resolveTenantId();
     const { requisitionChain, offerChain, ...rest } = dto;
+    // 'applications' é um segmento fixo das rotas públicas (/public/careers/applications/:token).
+    if (dto.portalSlug === 'applications') {
+      throw new BadRequestException('Esse endereço (slug) é reservado. Escolha outro.');
+    }
     if (requisitionChain && requisitionChain.length === 0) {
       throw new BadRequestException('A cadeia de aprovação de requisições não pode ficar vazia.');
     }
