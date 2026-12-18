@@ -15725,6 +15725,8 @@ model AttOvertimeRequest {
   estimatedCost    Decimal?              @db.Decimal(14, 2)
   managerId        Int?
   managerDecidedAt DateTime?
+  // Precisa de aprovação do RH (excede o limite ou o limiar configurado)
+  hrRequired       Boolean               @default(false)
   hrId             Int?
   hrDecidedAt      DateTime?
   decisionNote     String?

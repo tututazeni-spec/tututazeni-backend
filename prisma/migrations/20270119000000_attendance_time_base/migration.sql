@@ -442,6 +442,7 @@ CREATE TABLE "att_overtime_requests" (
     "estimatedCost" DECIMAL(14,2),
     "managerId" INTEGER,
     "managerDecidedAt" TIMESTAMP(3),
+    "hrRequired" BOOLEAN NOT NULL DEFAULT false,
     "hrId" INTEGER,
     "hrDecidedAt" TIMESTAMP(3),
     "decisionNote" TEXT,

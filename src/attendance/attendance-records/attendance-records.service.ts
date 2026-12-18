@@ -28,6 +28,7 @@ import {
 import { assertCanWrite, isTaAdmin, pageParams, roleNameOf } from '../core/ta-access';
 import { Ymd, addDays, dateToYmd, diffDays, eachDay, isYmd, ymdToDate } from '../core/ta-time.util';
 import { SchedulesService } from '../schedules/schedules.service';
+import { OvertimeService } from '../overtime/overtime.service';
 import { DayCalcResult, ShiftInfo, calculateDay } from './ta-day.calculator';
 import {
   ClosePeriodDto,
@@ -63,6 +64,7 @@ export class AttendanceRecordsService {
     private readonly audit: TaAuditService,
     private readonly notify: TaNotifyService,
     private readonly schedules: SchedulesService,
+    private readonly overtime: OvertimeService,
     @Inject(ABSENCE_PROVIDER) private readonly absences: AbsenceProvider,
   ) {}
 
@@ -245,7 +247,8 @@ export class AttendanceRecordsService {
       const today = this.ctx.today(settings);
       const users = await this.ctx.activeUsersInScope(null);
       const r = await this.recompute(settings, users, addDays(today, -2), today);
-      this.logger.log(`Apuramento nocturno: ${r.written} dias`);
+      const ot = await this.overtime.detect({ from: addDays(today, -2), to: today });
+      this.logger.log(`Apuramento nocturno: ${r.written} dias, ${ot.created} horas extra detectadas`);
     } catch (e) {
       this.logger.error(`Apuramento nocturno falhou: ${(e as Error).message}`);
     }
@@ -617,6 +620,7 @@ export class AttendanceRecordsService {
     });
 
     const bridged = await this.bridgeToPayroll(close.id, days);
+    const overtimeSent = await this.overtime.syncToPayroll(close.id, ids, from, to, user.id);
     await this.prisma.attPeriodClose.update({ where: { id: close.id }, data: { payrollSynced: true } });
     await this.audit.log(user.id, 'CLOSE_PERIOD', TA_AUDIT.periodClose, close.id, {
       from,
@@ -625,8 +629,9 @@ export class AttendanceRecordsService {
       users: users.length,
       incompleteAccepted: preview.incompleteDays,
       payrollAbsenceDays: bridged,
+      payrollOvertimeRequests: overtimeSent,
     });
-    return { ...close, payrollSynced: true, payrollAbsenceDays: bridged, summary };
+    return { ...close, payrollSynced: true, payrollAbsenceDays: bridged, payrollOvertimeRequests: overtimeSent, summary };
   }
 
   async listCloses() {
@@ -706,6 +711,7 @@ export class AttendanceRecordsService {
         data: { status: 'REOPENED', reopenApprovedById: user.id, reopenedAt: new Date(), payrollSynced: false },
       });
     });
+    await this.overtime.unsyncFromPayroll(id);
     await this.audit.log(user.id, 'REOPEN_PERIOD', TA_AUDIT.periodClose, id, {
       requestedBy: close.reopenedById,
       reason: close.reopenReason,
