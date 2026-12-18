@@ -1,6 +1,6 @@
 // src/attendance/schedules/schedules.dto.ts
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   ArrayMinSize,
@@ -104,7 +104,7 @@ export class ScheduleQueryDto {
   @ApiPropertyOptional() @IsOptional() @IsString() search?: string;
   @ApiPropertyOptional({ description: 'Incluir arquivados.' })
   @IsOptional()
-  @Type(() => Boolean)
+  @Transform(({ value }) => value === true || value === 'true')
   @IsBoolean()
   includeArchived?: boolean;
 }
@@ -151,7 +151,7 @@ export class AssignmentQueryDto {
   @ApiPropertyOptional() @IsOptional() @IsString() scheduleId?: string;
   @ApiPropertyOptional({ description: 'Só atribuições em vigor hoje.' })
   @IsOptional()
-  @Type(() => Boolean)
+  @Transform(({ value }) => value === true || value === 'true')
   @IsBoolean()
   activeOnly?: boolean;
 }

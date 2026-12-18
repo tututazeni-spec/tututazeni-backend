@@ -1,6 +1,6 @@
 // src/attendance/overtime/overtime.dto.ts
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   IsBoolean,
   IsDateString,
@@ -79,7 +79,7 @@ export class OvertimeQueryDto {
   @ApiPropertyOptional({ example: '2027-02-28' }) @IsOptional() @IsDateString() to?: string;
   @ApiPropertyOptional({ description: 'Só os que aguardam a minha decisão.' })
   @IsOptional()
-  @Type(() => Boolean)
+  @Transform(({ value }) => value === true || value === 'true')
   @IsBoolean()
   awaitingMe?: boolean;
   @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsInt() page?: number;
