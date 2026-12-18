@@ -9,7 +9,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { AttCoverageRule, AttRoster, AttRosterSlot, AttShiftKind, Prisma } from '@prisma/client';
+import { AttCoverageRule, AttRoster, AttRosterSlot, AttShiftKind } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CurrentUserData } from '../../common/types/current-user';
 import { ABSENCE_PROVIDER, AbsenceProvider } from '../core/absence-provider';
@@ -587,10 +587,10 @@ export class RostersService {
       );
     }
     const assigned = slots.filter(s => s.userId);
-    for (const uid of new Set(assigned.map(s => s.userId as number)))
+    for (const uid of new Set(assigned.map(s => s.userId)))
       await this.ctx.assertCanManageUser(user, uid);
     for (const s of assigned)
-      await this.ctx.assertPeriodOpen(roster.tenantId, s.userId as number, dateToYmd(s.date));
+      await this.ctx.assertPeriodOpen(roster.tenantId, s.userId, dateToYmd(s.date));
 
     const now = new Date();
     await this.prisma.$transaction([
@@ -605,7 +605,7 @@ export class RostersService {
           snapshot: slots.map(s => ({
             ...s,
             date: dateToYmd(s.date),
-          })) as unknown as Prisma.InputJsonValue,
+          })),
         },
       }),
       this.prisma.attRoster.update({
@@ -622,7 +622,7 @@ export class RostersService {
       warnings,
     });
     await this.notify.notify(
-      [...new Set(assigned.map(s => s.userId as number))],
+      [...new Set(assigned.map(s => s.userId))],
       'Escala publicada',
       `Foi publicada a escala «${roster.name}» (${dateToYmd(roster.startDate)} a ${dateToYmd(roster.endDate)}).`,
       { rosterId: id },
@@ -678,9 +678,9 @@ export class RostersService {
       { userId: number; fullName: string; nights: number; weekends: number; total: number }
     >();
     for (const s of slots.filter(s => s.userId)) {
-      const u = per.get(s.userId as number) ?? {
-        userId: s.userId as number,
-        fullName: users.get(s.userId as number)?.fullName ?? `#${s.userId}`,
+      const u = per.get(s.userId) ?? {
+        userId: s.userId,
+        fullName: users.get(s.userId)?.fullName ?? `#${s.userId}`,
         nights: 0,
         weekends: 0,
         total: 0,
@@ -825,14 +825,14 @@ export class RostersService {
       ...shifts
         .filter(s => s.templateId && s.source !== 'ROSTER')
         .map(s => {
-          const t = tplBy.get(s.templateId as string);
+          const t = tplBy.get(s.templateId);
           return {
             date: dateToYmd(s.date),
             start: t?.startTime ?? null,
             end: t?.endTime ?? null,
             breakMinutes: t?.breakMinutes ?? 0,
             kind: t?.kind ?? null,
-          } as ShiftDay;
+          };
         }),
       ...slots.map(slotToDay),
       ...extraDays,

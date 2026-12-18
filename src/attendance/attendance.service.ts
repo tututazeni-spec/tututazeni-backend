@@ -12,7 +12,6 @@ import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../common/services/audit.service';
 import { CacheService } from '../cache/cache.service';
 import { TimeClockService } from './time-clock/time-clock.service';
-import { TimeClockService } from './time-clock/time-clock.service';
 import { LeaveManagementService } from '../leave-management/leave-management.service';
 import { ApprovalAction, DurationMode } from '../leave-management/leave-management.dto';
 import { Prisma } from '@prisma/client';

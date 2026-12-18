@@ -48,7 +48,7 @@ export class CalendarQueryDto {
   @IsOptional()
   @Transform(({ value }) => (typeof value === 'string' ? value.split(',').filter(Boolean) : value))
   @IsArray()
-  @IsIn(CALENDAR_KINDS as unknown as string[], { each: true })
+  @IsIn(CALENDAR_KINDS, { each: true })
   kinds?: Array<(typeof CALENDAR_KINDS)[number]>;
 }
 

@@ -43,11 +43,11 @@ function workMinutes(d: ShiftDay): number {
 
 /** Minutos desde o dia de referência até ao início/fim do turno (fim pode passar a meia-noite). */
 function absStart(d: ShiftDay, ref: Ymd): number {
-  return diffDays(ref, d.date) * 1440 + hhmmToMin(d.start as string);
+  return diffDays(ref, d.date) * 1440 + hhmmToMin(d.start);
 }
 
 function absEnd(d: ShiftDay, ref: Ymd): number {
-  return absStart(d, ref) + spanMinutes(d.start as string, d.end as string);
+  return absStart(d, ref) + spanMinutes(d.start, d.end);
 }
 
 function mondayOf(ymd: Ymd): Ymd {

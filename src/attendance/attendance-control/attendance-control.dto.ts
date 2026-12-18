@@ -62,7 +62,7 @@ export class ReportQueryDto {
 }
 
 export class ReportTableQueryDto extends ReportQueryDto {
-  @ApiProperty({ enum: REPORT_TYPES }) @IsIn(REPORT_TYPES as unknown as string[]) type!: ReportType;
+  @ApiProperty({ enum: REPORT_TYPES }) @IsIn(REPORT_TYPES) type!: ReportType;
   @ApiPropertyOptional({ description: 'Fecho de período (PAYROLL_CLOSE).' })
   @IsOptional()
   @IsString()

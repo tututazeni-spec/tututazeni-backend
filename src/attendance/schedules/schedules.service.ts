@@ -60,7 +60,7 @@ interface DayRow {
 /** Valida e calcula (em minutos) os dias do modelo; o servidor é a fonte dos minutos previstos. */
 export function normalizeDays(days: ScheduleDayDto[], flexible: boolean): DayRow[] {
   const seen = new Set<number>();
-  return days.map(d => {
+  return days.map((d): DayRow => {
     if (seen.has(d.weekday)) throw new BadRequestException('Dia da semana repetido no horário.');
     seen.add(d.weekday);
     if (!d.isWorkday) {
@@ -451,7 +451,7 @@ export class SchedulesService {
       const sorted = [...list].sort((x, y) => x.startDate.getTime() - y.startDate.getTime());
       const clashing = new Set<string>();
       for (let i = 1; i < sorted.length; i++) {
-        const prevEnd = sorted[i - 1].endDate ? dateToYmd(sorted[i - 1].endDate!) : '9999-12-31';
+        const prevEnd = sorted[i - 1].endDate ? dateToYmd(sorted[i - 1].endDate) : '9999-12-31';
         if (prevEnd >= dateToYmd(sorted[i].startDate)) {
           clashing.add(sorted[i - 1].id);
           clashing.add(sorted[i].id);
@@ -527,14 +527,12 @@ export class SchedulesService {
   ): Promise<Array<T & { targetName: string }>> {
     const userIds = rows
       .filter(r => (r.scope === 'USER' || r.scope === 'TEAM') && r.scopeRefId)
-      .map(r => r.scopeRefId!);
+      .map(r => r.scopeRefId);
     const deptIds = rows
       .filter(r => r.scope === 'DEPARTMENT' && r.scopeRefId)
-      .map(r => r.scopeRefId!);
-    const posIds = rows.filter(r => r.scope === 'POSITION' && r.scopeRefId).map(r => r.scopeRefId!);
-    const unitIds = rows
-      .filter(r => r.scope === 'LOCATION' && r.scopeRefId)
-      .map(r => r.scopeRefId!);
+      .map(r => r.scopeRefId);
+    const posIds = rows.filter(r => r.scope === 'POSITION' && r.scopeRefId).map(r => r.scopeRefId);
+    const unitIds = rows.filter(r => r.scope === 'LOCATION' && r.scopeRefId).map(r => r.scopeRefId);
     const [users, depts, poss, units] = await Promise.all([
       this.ctx.usersByIds(userIds),
       this.prisma.department.findMany({

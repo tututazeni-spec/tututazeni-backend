@@ -708,7 +708,7 @@ export class AttendanceRecordsService {
           endDate: ymdToDate(to),
           departmentId: dto.departmentId ?? null,
           closedById: user.id,
-          summary: summary as unknown as Prisma.InputJsonValue,
+          summary: summary,
         },
       });
       await tx.attDay.updateMany({
@@ -979,7 +979,7 @@ export class AttendanceRecordsService {
       users: [...per.entries()].map(([userId, t]) => ({
         userId,
         fullName: nameBy.get(userId) ?? `#${userId}`,
-        unpaidAbsenceDays: byUser.get(userId)!.filter(d => d.unpaidAbsence).length,
+        unpaidAbsenceDays: byUser.get(userId).filter(d => d.unpaidAbsence).length,
         ...t,
       })),
     };
