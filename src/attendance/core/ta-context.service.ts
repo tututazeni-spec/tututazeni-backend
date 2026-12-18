@@ -23,6 +23,7 @@ export interface TaUserLite {
   departmentId: number | null;
   managerId: number | null;
   positionId: number | null;
+  unitId: number | null;
   active: boolean;
 }
 
@@ -32,6 +33,7 @@ const USER_LITE = {
   departmentId: true,
   managerId: true,
   positionId: true,
+  unitId: true,
   active: true,
 } as const;
 
