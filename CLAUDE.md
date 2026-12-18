@@ -942,6 +942,93 @@ O histórico do repositório mostra uma auditoria extensa de IDOR (commits `A10-
 
 ---
 
+## 📐 PROTOCOLO OBRIGATÓRIO — CRIAR NOVO MÓDULO OU ABAS
+
+> **Aplica-se sempre, em toda e qualquer conversa nova**, que peça para criar um módulo, aba, ecrã, endpoint ou tabela. Segue-o do princípio ao fim, sem esperar que o utilizador o cole de novo.
+>
+> **Precedência (regra dura):** este protocolo **só acrescenta**; nunca revoga, enfraquece nem reinterpreta nenhuma regra que já existia neste `CLAUDE.md` (secções "REGRAS OBRIGATÓRIAS DO PROJECTO INNOVA", "TESTES — PADRÕES E ARMADILHAS" e "REGRAS FINAIS", 1–17) nem as decisões já registadas na memória do projecto. Em qualquer choque, **prevalece sempre a regra que já existia primeiro**, e o ponto do protocolo é aplicado apenas na parte que não a contradiz. Se não for claro se há choque, PERGUNTAR antes de avançar.
+>
+> **Mapa de precedência** (como cada ponto do protocolo deve ser lido):
+> - **Glassmorphism / componentes partilhados** → subordinado às regras 16 e 17 (`AlertCard`, `PeriodPills`/`ShortcutPills`, navy `#0F1F3D`) e ao design system existente em `frontend/components/ui/`.
+> - **Prisma / migrations / campos** → subordinado às "Regras obrigatórias" (`fullName`, `roleCode`, mapeamento de modelos, `entity`, `textContent`, compound keys, `metadata` com `JSON.stringify`) e à regra 11 (confirmar sempre no `schema.prisma`, nunca num mock). Migrations seguem o fluxo já usado no repositório (ver memória sobre `prisma migrate`).
+> - **Multi-tenancy / RBAC / IDOR** → confirmar primeiro no schema e nos guards reais como o tenant é modelado; as regras 14 (`assertCanAccess` por método) e a série de ownership prevalecem.
+> - **Auditoria** → subordinado à regra 12 (os dois `AuditService` partilham a cadeia SHA-256 em `src/common/helpers/audit-chain.ts`; `AuditLog` é append-only).
+> - **Testes (unitários/e2e)** → subordinado à secção "TESTES" e à regra 13 (`DB_POOL_MAX`, `afterAll` com filhos antes de pais, correr a suite de integração completa).
+> - **Rate limiting** → seguir o que a API já faz; não interfere com a decisão de não aplicar throttling artificial nos testes de carga.
+> - **Infraestrutura (Docker/Railway/Vercel/Supabase/CI)** → subordinado à regra 15 (CI `quality` verde obrigatório, branch protection em `main`, nunca contornar) e à topologia/docs de deploy já existentes no repositório.
+> - **Git** → o protocolo não autoriza commit, push ou merge; mantém-se o fluxo já definido (commits locais, Conventional Commits, branch + PR + CI).
+> - **Forma de responder** → o formato "só trechos alterados" aplica-se a explicações; a edição directa de ficheiros pelo Claude Code mantém-se como está.
+
+```
+PROTOCOLO OBRIGATÓRIO — INNOVA (plataforma B2B SaaS: LMS + HRM, web + mobile)
+
+CONTEXTO
+A plataforma está ~95% concluída. Tudo o que for criado (módulo, aba, ecrã, endpoint, tabela) tem de se integrar na arquitetura EXISTENTE. Nunca introduzir outro padrão, biblioteca ou estilo se já existir um equivalente no projeto.
+
+PASSO 0 — ANTES DE ESCREVER CÓDIGO
+1. Ler o .md do módulo por completo.
+2. Inspecionar o repositório e identificar um módulo já pronto e semelhante (ex.: work-declaration) para usar como referência.
+3. Listar o que já existe e pode ser reutilizado (componentes, serviços, guards, DTOs, hooks, utilitários).
+4. Se algo no .md contradizer a arquitetura existente ou estiver ambíguo, PERGUNTAR antes de avançar. Não inventar.
+5. Apresentar um plano curto (ficheiros a criar/alterar) e esperar confirmação.
+
+BACKEND (NestJS + Prisma + TypeScript)
+- Seguir a estrutura de módulos existente (module/controller/service/dto/entities).
+- DTOs com validação (class-validator) e documentação Swagger.
+- Prisma: migrations versionadas, índices, soft delete onde o padrão existir, sem quebrar o schema atual.
+- Multi-tenancy: TODA query filtrada por empresa/tenant; nunca expor dados entre clientes.
+- Autenticação e autorização com os guards/roles/permissões existentes (RBAC).
+- Auditoria: registar ações sensíveis no sistema de audit log existente.
+- Multi-idioma PT/EN/FR (PT de Angola como base) em mensagens, e-mails, PDFs.
+- Tratamento de erros, paginação, filtros, ordenação e rate limiting consistentes com o resto da API.
+- Testes unitários e e2e no mesmo estilo dos módulos existentes.
+
+FRONTEND (Next.js App Router + TypeScript)
+- Ficheiros .tsx totalmente tipados (interfaces/types; proibido `any`).
+- Respeitar a estrutura de pastas do App Router e o layout existente (Sidebar, Header, StatCard, Badge e restantes componentes partilhados — reutilizar, não duplicar).
+- Estilo visual: glassmorphism já aplicado nas abas do dashboard; manter o mesmo design system, cores, espaçamentos e tipografia.
+- Estados obrigatórios: loading, vazio, erro, sucesso; formulários com validação.
+- Internacionalização (PT/EN/FR), responsivo (desktop/tablet/mobile), acessibilidade básica (labels, foco, contraste).
+- Proteção de rotas e visibilidade de menus/abas conforme o perfil do utilizador.
+
+MOBILE
+- Verificar se o recurso também precisa de existir na app mobile e garantir que a API serve ambos sem duplicar lógica.
+
+SEGURANÇA, PRIVACIDADE E CONFORMIDADE
+- Cumprir a lei angolana de proteção de dados: a empresa cliente decide a finalidade dos dados; a INNOVA só armazena e processa por conta dela.
+- Dados pessoais, salários, biometria/voz/foto: minimização, controlo de acesso, registo de acesso e possibilidade de exportar/apagar.
+- Atenção a transferências internacionais (alojamento na África do Sul).
+- Segredos só em variáveis de ambiente; nunca no código.
+- Validar e sanitizar toda a entrada; proteger contra IDOR, XSS, injeção e upload malicioso.
+
+INFRAESTRUTURA E ENTREGA
+- Compatível com Docker, Railway (backend), Vercel (frontend), Supabase (base de dados) e CI/CD com GitHub Actions.
+- Documentar novas variáveis de ambiente, migrations e seeds.
+- Planear compatibilidade com Stripe/planos se o módulo for restrito por subscrição (feature flag por plano).
+
+SUGESTÕES PROATIVAS (o que eu possa não ter mencionado)
+- Apontar lacunas: permissões em falta, casos-limite, notificações, relatórios/exportação (PDF/Word/Excel), logs, métricas, índices de desempenho, cache, jobs em segundo plano, webhooks, integrações com módulos já existentes (ex.: Isis, certificados, dashboard).
+- Sugerir melhorias mesmo que fora do .md, mas marcá-las como "SUGESTÃO" e NÃO as implementar sem aprovação.
+
+FORMA DE RESPONDER
+- Explicar de forma simples, passo a passo, com comandos exatos e cliques exatos (sou iniciante).
+- Ao alterar código existente, NÃO enviar o ficheiro completo: indicar apenas o ficheiro, as linhas/trechos a alterar e o novo código. Ficheiros novos podem ser enviados completos.
+- Entregar um resumo final: ficheiros criados/alterados, migrations, variáveis de ambiente, como testar.
+
+DEFINIÇÃO DE CONCLUÍDO (checklist final)
+[ ] Segue a arquitetura e os padrões existentes
+[ ] Multi-tenant e permissões verificados
+[ ] Auditoria registada
+[ ] PT/EN/FR
+[ ] Estilo glassmorphism e componentes partilhados reutilizados
+[ ] Tipagem completa, sem `any`
+[ ] Testes e migrations incluídos
+[ ] Conformidade com proteção de dados considerada
+[ ] Nada existente foi quebrado
+```
+
+---
+
 *Gerado para o projecto INNOVA — Academia Corporativa + RH | 6000 funcionários*
 *Versão: 2.0 | Configuração: Artillery + NestJS + Prisma + PostgreSQL*
 *Ambiente: Local (porta 4000, sem prefixo global, BD vazia, auth em src/auth/)*

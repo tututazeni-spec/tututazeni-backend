@@ -58,6 +58,7 @@ import { AttendanceModule } from './attendance/attendance.module';
 import { LeaveManagementModule } from './leave-management/leave-management.module';
 import { PayslipsModule } from './payroll/payroll.module';
 import { WorkDeclarationModule } from './work-declaration/work-declaration.module';
+import { RecruitmentModule } from './recruitment/recruitment.module';
 import { DeclarationsModule } from './declarations/declarations.module';
 import { DocumentRepositoryModule } from './document-repository/document-repository.module';
 
@@ -222,6 +223,7 @@ const accessPath = (url = ''): string => url.split('?')[0];
     PayslipsModule,
     PdfModule,
     WorkDeclarationModule,
+    RecruitmentModule,
     DeclarationsModule,
     DocumentRepositoryModule,
     CareerModule,
