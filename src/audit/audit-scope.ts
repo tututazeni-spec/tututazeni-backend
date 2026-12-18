@@ -23,6 +23,7 @@ export const RH_SCOPE_MODULES: readonly string[] = [
   'Career Plans',
   'Succession',
   'Work Declaration',
+  'Recruitment',
   'Document Repository',
   'Courses',
   'Course Modules / Lessons',

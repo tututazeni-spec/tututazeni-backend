@@ -27,6 +27,7 @@ const MODULE_PATTERNS: ReadonlyArray<readonly [RegExp, string]> = [
   [/^(contentasset|content|library)/i, 'Knowledge / Content Library'],
   [/^(document|docs?category)/i, 'Document Repository'],
   [/^(workdeclaration|declaration)/i, 'Work Declaration'],
+  [/^(recruitment)/i, 'Recruitment'],
   [/^(event)/i, 'Events'],
   [/^(process)/i, 'Processes'],
   [/^(automation)/i, 'Automations'],

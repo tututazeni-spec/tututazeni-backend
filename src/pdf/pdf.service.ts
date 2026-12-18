@@ -149,6 +149,82 @@ export class PdfService {
     return this.bufferFromDoc(doc);
   }
 
+  // ─── CARTA DE PROPOSTA DE EMPREGO ────────────────────────────
+
+  async generateOfferLetter(data: {
+    candidateName: string;
+    positionTitle: string;
+    department?: string;
+    salary: string;
+    allowances: { name: string; amount: string }[];
+    benefits: string[];
+    contractType?: string;
+    startDate?: string;
+    validUntil?: string;
+    specialConditions?: string;
+    companyName?: string;
+    signerName?: string;
+    signerPosition?: string;
+  }): Promise<Buffer> {
+    const doc = this.createDoc('Proposta de Emprego');
+    this.addHeader(doc, await this.branding(data.companyName));
+
+    doc
+      .moveDown(2)
+      .fontSize(16)
+      .font('Helvetica-Bold')
+      .text('PROPOSTA DE EMPREGO', { align: 'center' })
+      .moveDown(2)
+      .fontSize(11)
+      .font('Helvetica')
+      .text(`Exmo.(a) Sr.(a) ${data.candidateName},`, { lineGap: 6 })
+      .moveDown()
+      .text(
+        `Temos o prazer de lhe propor a função de ${data.positionTitle}` +
+          `${data.department ? ` no departamento de ${data.department}` : ''}` +
+          `${data.contractType ? `, em regime de contrato ${data.contractType}` : ''}` +
+          `${data.startDate ? `, com início previsto em ${data.startDate}` : ''}.`,
+        { align: 'justify', lineGap: 6 },
+      )
+      .moveDown()
+      .font('Helvetica-Bold')
+      .text(`Remuneração base: ${data.salary}`);
+    if (data.allowances.length > 0) {
+      doc.moveDown(0.5).font('Helvetica-Bold').text('Subsídios:').font('Helvetica');
+      for (const a of data.allowances) doc.text(`• ${a.name}: ${a.amount}`);
+    }
+    if (data.benefits.length > 0) {
+      doc.moveDown(0.5).font('Helvetica-Bold').text('Benefícios:').font('Helvetica');
+      for (const b of data.benefits) doc.text(`• ${b}`);
+    }
+    if (data.specialConditions) {
+      doc
+        .moveDown()
+        .font('Helvetica-Bold')
+        .text('Condições especiais:')
+        .font('Helvetica')
+        .text(data.specialConditions, { align: 'justify', lineGap: 4 });
+    }
+    doc
+      .moveDown()
+      .font('Helvetica')
+      .text(
+        data.validUntil
+          ? `Esta proposta é válida até ${data.validUntil}. A aceitação é feita através do link pessoal enviado por e-mail.`
+          : 'A aceitação é feita através do link pessoal enviado por e-mail.',
+        { align: 'justify', lineGap: 6 },
+      )
+      .moveDown(3)
+      .text(`Data: ${new Date().toLocaleDateString('pt-PT')}`, { align: 'right' })
+      .moveDown(4)
+      .text('_______________________________', { align: 'center' })
+      .text(data.signerName ?? 'Recursos Humanos', { align: 'center' })
+      .text(data.signerPosition ?? 'Direção de Recursos Humanos', { align: 'center' });
+
+    this.addFooter(doc, 1);
+    return this.bufferFromDoc(doc);
+  }
+
   // ─── CERTIFICADO DE FORMAÇÃO ─────────────────────────────────
 
   async generateCertificate(data: {

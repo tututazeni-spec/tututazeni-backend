@@ -16,6 +16,7 @@ import { TOKEN_COOKIE } from './auth/token-cookie';
 import { validateEnv } from './common/bootstrap/validate-env';
 import {
   applyLargeBodyLimits,
+  applyPublicUploadBodyLimits,
   applySmallBodyLimits,
   DEFAULT_BODY_LIMIT,
 } from './common/bootstrap/body-limits';
@@ -90,6 +91,7 @@ async function bootstrap() {
 
   // Avatar, thumbnail de curso, PDFs de lição e templates de certificado chegam como data URL
   // base64 no JSON: só essas rotas (ver LARGE_BODY_PREFIXES) aceitam até 8 MB; o resto fica em 1 MB.
+  applyPublicUploadBodyLimits(app);
   applyLargeBodyLimits(app);
   app.useBodyParser('json', { limit: DEFAULT_BODY_LIMIT });
 

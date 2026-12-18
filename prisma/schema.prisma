@@ -9150,6 +9150,10 @@ model TenantConfig {
   isActive                 Boolean                   @default(true)
   trialEndsAt              DateTime?
   billingSubscriptions     BillingSubscription[]
+  recruitmentSettings      RecruitmentSettings?
+  recruitmentRequisitions  JobRequisition[]
+  recruitmentVacancies     Vacancy[]
+  recruitmentCandidates    Candidate[]
   billingCycleStart        DateTime?
   contractStartDate        DateTime?
   contractEndDate          DateTime?
@@ -15897,4 +15901,916 @@ model AttAlert {
   @@unique([tenantId, dedupKey])
   @@index([tenantId, status, kind])
   @@map("att_alerts")
+}
+
+
+// ══════════════════════════════════════════════════════════════════
+// RECRUTAMENTO E AQUISIÇÃO DE TALENTOS (docs/recrutamento.md)
+//
+// Convenções deste módulo:
+//  - Todas as tabelas levam `tenantId` (filtrado em TODAS as queries). As raízes
+//    (requisição, vaga, candidato, definições) têm FK para TenantConfig; os filhos
+//    guardam o `tenantId` desnormalizado + índice, para filtrar sem JOIN.
+//  - Referências a utilizadores são `Int` simples (sem FK) — evita encher o modelo
+//    User de relações inversas; a integridade é garantida no serviço.
+//  - Reutiliza os enums `ContractType` e `WorkMode` já existentes.
+//  - Auditoria: NÃO há tabela própria (o `RecruitmentAuditLog` do spec foi
+//    substituído pelo AuditService comum — regra 12 do CLAUDE.md).
+//  - `InternalVacancy`/`InternalApplication` (módulo Career) são outro fluxo
+//    (mobilidade interna) e ficam intactos.
+// ══════════════════════════════════════════════════════════════════
+
+enum RecruitmentRequisitionReason {
+  REPLACEMENT
+  HEADCOUNT_INCREASE
+  NEW_POSITION
+}
+
+enum RecruitmentPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum RecruitmentRequisitionStatus {
+  DRAFT
+  IN_APPROVAL
+  CHANGES_REQUESTED
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+enum RecruitmentApprovalRole {
+  MANAGER
+  HR
+  FINANCE
+  DIRECTION
+}
+
+enum RecruitmentApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  RETURNED
+  SKIPPED
+}
+
+enum RecruitmentVacancyStatus {
+  DRAFT
+  PUBLISHED
+  PAUSED
+  CLOSED
+  FILLED
+}
+
+enum RecruitmentVacancyVisibility {
+  INTERNAL
+  EXTERNAL
+}
+
+enum RecruitmentChannelType {
+  CAREERS_PORTAL
+  JOB_BOARD
+  SOCIAL
+  AGENCY
+  REFERRAL
+  OTHER
+}
+
+enum RecruitmentSource {
+  PORTAL
+  REFERRAL
+  HEADHUNTER
+  SOCIAL
+  AGENCY
+  JOB_BOARD
+  INTERNAL
+  SPONTANEOUS
+  MANUAL
+  OTHER
+}
+
+enum RecruitmentDocumentType {
+  CV
+  COVER_LETTER
+  PORTFOLIO
+  CRIMINAL_RECORD
+  ID_DOCUMENT
+  OTHER
+}
+
+enum RecruitmentApplicationStatus {
+  ACTIVE
+  HIRED
+  REJECTED
+  WITHDRAWN
+  TALENT_POOL
+}
+
+enum RecruitmentStageKind {
+  NEW
+  SCREENING
+  HR_INTERVIEW
+  TEST
+  MANAGER_INTERVIEW
+  OFFER
+  HIRED
+  CUSTOM
+}
+
+enum RecruitmentScreeningStatus {
+  PENDING
+  COMPLETED
+  FAILED
+}
+
+enum RecruitmentInterviewType {
+  HR
+  TECHNICAL
+  MANAGER
+  PANEL
+}
+
+enum RecruitmentInterviewMode {
+  ONSITE
+  ZOOM
+  TEAMS
+  PHONE
+  OTHER
+}
+
+enum RecruitmentInterviewStatus {
+  SCHEDULED
+  COMPLETED
+  CANCELLED
+  NO_SHOW
+}
+
+enum RecruitmentRecommendation {
+  ADVANCE
+  MAYBE
+  NO_ADVANCE
+}
+
+enum RecruitmentAssessmentType {
+  TECHNICAL
+  PSYCHOMETRIC
+  BEHAVIORAL
+  LANGUAGE
+  APTITUDE
+}
+
+enum RecruitmentAssessmentStatus {
+  DRAFT
+  ACTIVE
+  ARCHIVED
+}
+
+enum RecruitmentInviteStatus {
+  PENDING
+  STARTED
+  SUBMITTED
+  EXPIRED
+  CANCELLED
+}
+
+enum RecruitmentPoolKind {
+  AREA
+  SKILL
+  PROJECT
+}
+
+enum RecruitmentPoolEntrySource {
+  MANUAL
+  AUTO_REJECTED
+  SPONTANEOUS
+  END_OF_PROCESS
+  REFERRAL
+  INTERNAL
+}
+
+enum RecruitmentReferralStatus {
+  SUBMITTED
+  IN_REVIEW
+  HIRED
+  NOT_HIRED
+}
+
+enum RecruitmentOfferStatus {
+  DRAFT
+  IN_APPROVAL
+  APPROVED
+  SENT
+  NEGOTIATING
+  ACCEPTED
+  DECLINED
+  EXPIRED
+  CANCELLED
+}
+
+enum RecruitmentNegotiationParty {
+  COMPANY
+  CANDIDATE
+}
+
+enum RecruitmentCheckKind {
+  PROFESSIONAL_REFERENCE
+  IDENTITY
+  EDUCATION
+  CRIMINAL_RECORD
+  PREVIOUS_EMPLOYMENT
+}
+
+enum RecruitmentCheckStatus {
+  PENDING
+  IN_PROGRESS
+  COMPLETED
+  NO_RESPONSE
+}
+
+enum RecruitmentCheckVerdict {
+  POSITIVE
+  RESERVATIONS
+  NEGATIVE
+}
+
+enum RecruitmentMessageChannel {
+  EMAIL
+  SMS
+  WHATSAPP
+}
+
+enum RecruitmentCommunicationDirection {
+  OUTBOUND
+  INBOUND
+}
+
+// ─── Definições por tenant (portal, SLA, retenção, cadeia de aprovação) ───
+model RecruitmentSettings {
+  id                   String       @id @default(cuid())
+  tenantId             String       @unique
+  portalEnabled        Boolean      @default(false)
+  portalSlug           String?      @unique
+  portalLogoUrl        String?
+  portalPrimaryColor   String?
+  portalBannerUrl      String?
+  portalAboutText      String?      @db.Text
+  portalSeoTitle       String?
+  portalSeoDescription String?
+  // Cadeia de aprovação de requisições/propostas: JSON ["MANAGER","HR","FINANCE","DIRECTION"]
+  requisitionChain     Json?
+  offerChain           Json?
+  defaultRetentionDays Int          @default(730)
+  applicationSlaDays   Int          @default(7)
+  requireReferenceBeforeOffer Boolean @default(false)
+  createdAt            DateTime     @default(now())
+  updatedAt            DateTime     @updatedAt
+  tenant               TenantConfig @relation(fields: [tenantId], references: [id])
+
+  @@map("recruitment_settings")
+}
+
+// ─── 2.1 Requisição de vagas ───
+model JobRequisition {
+  id                 String                       @id @default(cuid())
+  tenantId           String
+  code               String
+  title              String
+  departmentId       Int?
+  costCenter         String?
+  location           String?
+  reason             RecruitmentRequisitionReason
+  replacedEmployeeId Int?
+  headcount          Int                          @default(1)
+  contractType       ContractType?
+  workMode           WorkMode?
+  salaryMin          Decimal?                     @db.Decimal(14, 2)
+  salaryMax          Decimal?                     @db.Decimal(14, 2)
+  approvedBudget     Decimal?                     @db.Decimal(14, 2)
+  currency           String                       @default("AOA")
+  deadline           DateTime?
+  priority           RecruitmentPriority          @default(MEDIUM)
+  justification      String?                      @db.Text
+  attachments        Json?
+  status             RecruitmentRequisitionStatus @default(DRAFT)
+  currentStep        Int                          @default(0)
+  requesterId        Int
+  submittedAt        DateTime?
+  decidedAt          DateTime?
+  cancelledReason    String?
+  createdAt          DateTime                     @default(now())
+  updatedAt          DateTime                     @updatedAt
+  tenant             TenantConfig                 @relation(fields: [tenantId], references: [id])
+  approvals          RequisitionApproval[]
+  vacancies          Vacancy[]
+
+  @@unique([tenantId, code])
+  @@index([tenantId, status])
+  @@index([tenantId, requesterId])
+  @@index([tenantId, departmentId])
+  @@map("recruitment_requisitions")
+}
+
+model RequisitionApproval {
+  id            String                    @id @default(cuid())
+  tenantId      String
+  requisitionId String
+  step          Int
+  role          RecruitmentApprovalRole
+  approverId    Int?
+  status        RecruitmentApprovalStatus @default(PENDING)
+  comment       String?                   @db.Text
+  decidedAt     DateTime?
+  createdAt     DateTime                  @default(now())
+  requisition   JobRequisition            @relation(fields: [requisitionId], references: [id], onDelete: Cascade)
+
+  @@unique([requisitionId, step])
+  @@index([tenantId, status])
+  @@index([tenantId, approverId])
+  @@map("recruitment_requisition_approvals")
+}
+
+// ─── 2.2 Gestão de vagas ───
+model Vacancy {
+  id                    String                       @id @default(cuid())
+  tenantId              String
+  code                  String
+  slug                  String?
+  requisitionId         String?
+  title                 String
+  description           String?                      @db.Text
+  mission               String?                      @db.Text
+  responsibilities      String?                      @db.Text
+  mandatoryRequirements Json?
+  desirableRequirements Json?
+  technicalSkills       Json?
+  behavioralSkills      Json?
+  languages             Json?
+  education             String?
+  experience            String?
+  benefits              String?                      @db.Text
+  salaryMin             Decimal?                     @db.Decimal(14, 2)
+  salaryMax             Decimal?                     @db.Decimal(14, 2)
+  salaryVisible         Boolean                      @default(false)
+  currency              String                       @default("AOA")
+  location              String?
+  workMode              WorkMode?
+  contractType          ContractType?
+  openingDate           DateTime?
+  closingDate           DateTime?
+  departmentId          Int?
+  positionId            Int?
+  recruiterId           Int?
+  hiringManagerId       Int?
+  headcount             Int                          @default(1)
+  visibility            RecruitmentVacancyVisibility @default(EXTERNAL)
+  status                RecruitmentVacancyStatus     @default(DRAFT)
+  // Perguntas eliminatórias + formulário de candidatura + critérios do scorecard
+  knockoutQuestions     Json?
+  applicationForm       Json?
+  scorecardCriteria     Json?
+  publishedAt           DateTime?
+  closedAt              DateTime?
+  createdById           Int
+  createdAt             DateTime                     @default(now())
+  updatedAt             DateTime                     @updatedAt
+  tenant                TenantConfig                 @relation(fields: [tenantId], references: [id])
+  requisition           JobRequisition?              @relation(fields: [requisitionId], references: [id])
+  channels              VacancyChannel[]
+  stages                ApplicationStage[]
+  applications          JobApplication[]
+
+  @@unique([tenantId, code])
+  @@unique([tenantId, slug])
+  @@index([tenantId, status])
+  @@index([tenantId, recruiterId])
+  @@index([tenantId, departmentId])
+  @@index([requisitionId])
+  @@map("recruitment_vacancies")
+}
+
+model VacancyChannel {
+  id          String                 @id @default(cuid())
+  tenantId    String
+  vacancyId   String
+  type        RecruitmentChannelType
+  name        String
+  url         String?
+  cost        Decimal                @default(0) @db.Decimal(14, 2)
+  currency    String                 @default("AOA")
+  publishedAt DateTime?
+  createdAt   DateTime               @default(now())
+  vacancy     Vacancy                @relation(fields: [vacancyId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, vacancyId])
+  @@map("recruitment_vacancy_channels")
+}
+
+// ─── 2.4 Candidatos (ATS) ───
+model Candidate {
+  id                 String            @id @default(cuid())
+  tenantId           String
+  fullName           String
+  email              String
+  phone              String?
+  birthDate          DateTime?
+  nationality        String?
+  residence          String?
+  // BI/passaporte: cifrado em repouso (pii-crypto) + hash para detectar duplicados
+  documentNumberEnc  String?
+  documentNumberHash String?
+  headline           String?
+  summary            String?           @db.Text
+  experience         Json?
+  education          Json?
+  certifications     Json?
+  languages          Json?
+  skills             String[]
+  tags               String[]
+  expectedSalary     Decimal?          @db.Decimal(14, 2)
+  currency           String            @default("AOA")
+  availability       String?
+  mobility           String?
+  source             RecruitmentSource @default(PORTAL)
+  sourceDetail       String?
+  // Candidato interno (colaborador) e quem o indicou
+  userId             Int?
+  referredById       Int?
+  mergedIntoId       String?
+  anonymizedAt       DateTime?
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+  tenant             TenantConfig      @relation(fields: [tenantId], references: [id])
+  documents          CandidateDocument[]
+  consents           CandidateConsent[]
+  applications       JobApplication[]
+  poolMembers        TalentPoolMember[]
+  communications     RecruitmentCommunication[]
+
+  @@unique([tenantId, email])
+  @@index([tenantId, documentNumberHash])
+  @@index([tenantId, source])
+  @@index([tenantId, userId])
+  @@map("recruitment_candidates")
+}
+
+model CandidateDocument {
+  id          String                  @id @default(cuid())
+  tenantId    String
+  candidateId String
+  type        RecruitmentDocumentType
+  fileName    String
+  fileUrl     String
+  mimeType    String?
+  sizeBytes   Int?
+  // Documentos sensíveis (BI, cadastro criminal): acesso restrito a RH/ADMIN
+  restricted  Boolean                 @default(false)
+  uploadedAt  DateTime                @default(now())
+  candidate   Candidate               @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, candidateId])
+  @@map("recruitment_candidate_documents")
+}
+
+// Lei n.º 22/11 (LPDP): consentimento por finalidade, com prazo e revogação.
+model CandidateConsent {
+  id             String    @id @default(cuid())
+  tenantId       String
+  candidateId    String
+  purpose        String
+  policyVersion  String?
+  grantedAt      DateTime  @default(now())
+  retentionUntil DateTime?
+  revokedAt      DateTime?
+  renewalAskedAt DateTime?
+  ipAddress      String?
+  createdAt      DateTime  @default(now())
+  candidate      Candidate @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, candidateId])
+  @@index([tenantId, retentionUntil])
+  @@map("recruitment_candidate_consents")
+}
+
+// ─── 2.5 Candidaturas ───
+// Etapas configuráveis: vacancyId nulo = etapa por omissão do tenant.
+model ApplicationStage {
+  id           String               @id @default(cuid())
+  tenantId     String
+  vacancyId    String?
+  key          String
+  name         String
+  order        Int
+  kind         RecruitmentStageKind @default(CUSTOM)
+  slaDays      Int?
+  // Teste enviado automaticamente ao entrar na etapa (2.8)
+  assessmentId String?
+  createdAt    DateTime             @default(now())
+  vacancy      Vacancy?             @relation(fields: [vacancyId], references: [id], onDelete: Cascade)
+  assessment   RecruitmentAssessment? @relation(fields: [assessmentId], references: [id])
+  applications JobApplication[]
+
+  @@unique([tenantId, vacancyId, key])
+  @@index([tenantId, vacancyId, order])
+  @@map("recruitment_application_stages")
+}
+
+model JobApplication {
+  id               String                       @id @default(cuid())
+  tenantId         String
+  vacancyId        String?
+  candidateId      String
+  stageId          String?
+  status           RecruitmentApplicationStatus @default(ACTIVE)
+  spontaneous      Boolean                      @default(false)
+  coverLetter      String?                      @db.Text
+  answers          Json?
+  knockoutPassed   Boolean?
+  score            Decimal?                     @db.Decimal(5, 2)
+  rejectionReason  String?
+  rejectionNote    String?                      @db.Text
+  // Link seguro da área do candidato (guarda-se só o hash SHA-256)
+  accessTokenHash  String?                      @unique
+  appliedAt        DateTime                     @default(now())
+  stageEnteredAt   DateTime                     @default(now())
+  lastActivityAt   DateTime                     @default(now())
+  createdAt        DateTime                     @default(now())
+  updatedAt        DateTime                     @updatedAt
+  vacancy          Vacancy?                     @relation(fields: [vacancyId], references: [id])
+  candidate        Candidate                    @relation(fields: [candidateId], references: [id])
+  stage            ApplicationStage?            @relation(fields: [stageId], references: [id])
+  history          ApplicationStageHistory[]
+  notes            ApplicationNote[]
+  screenings       CvScreening[]
+  interviews       RecruitmentInterview[]
+  assessmentInvites RecruitmentAssessmentInvite[]
+  offers           JobOffer[]
+  checks           ReferenceCheck[]
+  communications   RecruitmentCommunication[]
+
+  @@unique([vacancyId, candidateId])
+  @@index([tenantId, status])
+  @@index([tenantId, vacancyId, stageId])
+  @@index([tenantId, candidateId])
+  @@index([tenantId, lastActivityAt])
+  @@map("recruitment_applications")
+}
+
+model ApplicationStageHistory {
+  id            String         @id @default(cuid())
+  tenantId      String
+  applicationId String
+  fromStageId   String?
+  toStageId     String?
+  movedById     Int?
+  reason        String?
+  createdAt     DateTime       @default(now())
+  application   JobApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, applicationId])
+  @@map("recruitment_application_stage_history")
+}
+
+model ApplicationNote {
+  id            String         @id @default(cuid())
+  tenantId      String
+  applicationId String
+  authorId      Int
+  body          String         @db.Text
+  isPrivate     Boolean        @default(true)
+  createdAt     DateTime       @default(now())
+  application   JobApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, applicationId])
+  @@map("recruitment_application_notes")
+}
+
+// ─── 2.6 Triagem de CV com IA (apoio, nunca decide) ───
+model CvScreening {
+  id               String                     @id @default(cuid())
+  tenantId         String
+  applicationId    String
+  status           RecruitmentScreeningStatus @default(PENDING)
+  score            Int?
+  strengths        Json?
+  gaps             Json?
+  summary          String?                    @db.Text
+  extractedData    Json?
+  modelProvider    String?
+  modelName        String?
+  // O recrutador pode corrigir/anular a pontuação (com motivo)
+  overriddenScore  Int?
+  overriddenById   Int?
+  overrideReason   String?
+  error            String?
+  createdAt        DateTime                   @default(now())
+  updatedAt        DateTime                   @updatedAt
+  application      JobApplication             @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, applicationId])
+  @@index([tenantId, status])
+  @@map("recruitment_cv_screenings")
+}
+
+// ─── 2.7 Entrevistas ───
+model RecruitmentInterview {
+  id              String                     @id @default(cuid())
+  tenantId        String
+  applicationId   String
+  type            RecruitmentInterviewType
+  mode            RecruitmentInterviewMode   @default(ONSITE)
+  scheduledAt     DateTime
+  durationMinutes Int                        @default(60)
+  location        String?
+  meetingUrl      String?
+  status          RecruitmentInterviewStatus @default(SCHEDULED)
+  scorecardDueAt  DateTime?
+  notes           String?                    @db.Text
+  createdById     Int
+  createdAt       DateTime                   @default(now())
+  updatedAt       DateTime                   @updatedAt
+  application     JobApplication             @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  participants    InterviewParticipant[]
+  scorecards      InterviewScorecard[]
+
+  @@index([tenantId, scheduledAt])
+  @@index([tenantId, applicationId])
+  @@map("recruitment_interviews")
+}
+
+model InterviewParticipant {
+  id          String               @id @default(cuid())
+  tenantId    String
+  interviewId String
+  userId      Int
+  isLead      Boolean              @default(false)
+  createdAt   DateTime             @default(now())
+  interview   RecruitmentInterview @relation(fields: [interviewId], references: [id], onDelete: Cascade)
+
+  @@unique([interviewId, userId])
+  @@index([tenantId, userId])
+  @@map("recruitment_interview_participants")
+}
+
+model InterviewScorecard {
+  id             String                    @id @default(cuid())
+  tenantId       String
+  interviewId    String
+  evaluatorId    Int
+  scores         Json
+  comments       String?                   @db.Text
+  recommendation RecruitmentRecommendation
+  weightedScore  Decimal?                  @db.Decimal(5, 2)
+  submittedAt    DateTime                  @default(now())
+  interview      RecruitmentInterview      @relation(fields: [interviewId], references: [id], onDelete: Cascade)
+
+  @@unique([interviewId, evaluatorId])
+  @@index([tenantId, evaluatorId])
+  @@map("recruitment_interview_scorecards")
+}
+
+// ─── 2.8 Testes de recrutamento (não confundir com `Assessment` do LMS) ───
+model RecruitmentAssessment {
+  id               String                      @id @default(cuid())
+  tenantId         String
+  title            String
+  description      String?                     @db.Text
+  type             RecruitmentAssessmentType
+  status           RecruitmentAssessmentStatus @default(DRAFT)
+  version          Int                         @default(1)
+  parentId         String?
+  timeLimitMinutes Int?
+  passScore        Int?
+  randomize        Boolean                     @default(false)
+  questions        Json
+  createdById      Int
+  createdAt        DateTime                    @default(now())
+  updatedAt        DateTime                    @updatedAt
+  stages           ApplicationStage[]
+  invites          RecruitmentAssessmentInvite[]
+
+  @@index([tenantId, status])
+  @@map("recruitment_assessments")
+}
+
+model RecruitmentAssessmentInvite {
+  id            String                  @id @default(cuid())
+  tenantId      String
+  assessmentId  String
+  applicationId String
+  // Link individual: só o hash do token fica guardado
+  tokenHash     String                  @unique
+  status        RecruitmentInviteStatus @default(PENDING)
+  attempts      Int                     @default(0)
+  maxAttempts   Int                     @default(1)
+  expiresAt     DateTime
+  sentAt        DateTime?
+  startedAt     DateTime?
+  submittedAt   DateTime?
+  createdAt     DateTime                @default(now())
+  assessment    RecruitmentAssessment   @relation(fields: [assessmentId], references: [id])
+  application   JobApplication          @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  result        RecruitmentAssessmentResult?
+
+  @@index([tenantId, applicationId])
+  @@index([tenantId, status])
+  @@map("recruitment_assessment_invites")
+}
+
+model RecruitmentAssessmentResult {
+  id          String                      @id @default(cuid())
+  tenantId    String
+  inviteId    String                      @unique
+  answers     Json
+  autoScore   Decimal?                    @db.Decimal(5, 2)
+  manualScore Decimal?                    @db.Decimal(5, 2)
+  finalScore  Decimal?                    @db.Decimal(5, 2)
+  passed      Boolean?
+  gradedById  Int?
+  gradedAt    DateTime?
+  createdAt   DateTime                    @default(now())
+  invite      RecruitmentAssessmentInvite @relation(fields: [inviteId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@map("recruitment_assessment_results")
+}
+
+// ─── 2.9 Banco de talentos (não confundir com `TalentPool` da Sucessão) ───
+model RecruitmentTalentPool {
+  id          String              @id @default(cuid())
+  tenantId    String
+  name        String
+  description String?             @db.Text
+  kind        RecruitmentPoolKind @default(AREA)
+  criteria    Json?
+  createdById Int
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+  members     TalentPoolMember[]
+
+  @@unique([tenantId, name])
+  @@map("recruitment_talent_pools")
+}
+
+model TalentPoolMember {
+  id             String                     @id @default(cuid())
+  tenantId       String
+  poolId         String
+  candidateId    String
+  source         RecruitmentPoolEntrySource @default(MANUAL)
+  notes          String?                    @db.Text
+  addedById      Int?
+  // Programa de referral
+  referredById   Int?
+  referralStatus RecruitmentReferralStatus?
+  retentionUntil DateTime?
+  addedAt        DateTime                   @default(now())
+  pool           RecruitmentTalentPool      @relation(fields: [poolId], references: [id], onDelete: Cascade)
+  candidate      Candidate                  @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+
+  @@unique([poolId, candidateId])
+  @@index([tenantId, candidateId])
+  @@index([tenantId, retentionUntil])
+  @@map("recruitment_talent_pool_members")
+}
+
+// ─── 2.10 Propostas de emprego ───
+model JobOffer {
+  id                String                 @id @default(cuid())
+  tenantId          String
+  applicationId     String
+  positionTitle     String
+  departmentId      Int?
+  salary            Decimal                @db.Decimal(14, 2)
+  currency          String                 @default("AOA")
+  allowances        Json?
+  benefits          Json?
+  contractType      ContractType?
+  startDate         DateTime?
+  validUntil        DateTime?
+  specialConditions String?                @db.Text
+  status            RecruitmentOfferStatus @default(DRAFT)
+  currentStep       Int                    @default(0)
+  declineReason     String?
+  pdfUrl            String?
+  // Aceitação pelo candidato via link seguro (hash SHA-256)
+  accessTokenHash   String?                @unique
+  sentAt            DateTime?
+  respondedAt       DateTime?
+  // Resultado da contratação: utilizador criado + plano de onboarding
+  hiredUserId       Int?
+  onboardingPlanId  Int?
+  createdById       Int
+  createdAt         DateTime               @default(now())
+  updatedAt         DateTime               @updatedAt
+  application       JobApplication         @relation(fields: [applicationId], references: [id])
+  approvals         OfferApproval[]
+  negotiations      OfferNegotiation[]
+
+  @@index([tenantId, status])
+  @@index([tenantId, applicationId])
+  @@index([tenantId, validUntil])
+  @@map("recruitment_offers")
+}
+
+model OfferApproval {
+  id         String                    @id @default(cuid())
+  tenantId   String
+  offerId    String
+  step       Int
+  role       RecruitmentApprovalRole
+  approverId Int?
+  status     RecruitmentApprovalStatus @default(PENDING)
+  comment    String?                   @db.Text
+  decidedAt  DateTime?
+  createdAt  DateTime                  @default(now())
+  offer      JobOffer                  @relation(fields: [offerId], references: [id], onDelete: Cascade)
+
+  @@unique([offerId, step])
+  @@index([tenantId, status])
+  @@map("recruitment_offer_approvals")
+}
+
+model OfferNegotiation {
+  id          String                      @id @default(cuid())
+  tenantId    String
+  offerId     String
+  party       RecruitmentNegotiationParty
+  salary      Decimal?                    @db.Decimal(14, 2)
+  message     String?                     @db.Text
+  createdById Int?
+  createdAt   DateTime                    @default(now())
+  offer       JobOffer                    @relation(fields: [offerId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, offerId])
+  @@map("recruitment_offer_negotiations")
+}
+
+// ─── 2.11 Verificação de referências ───
+model ReferenceCheck {
+  id             String                   @id @default(cuid())
+  tenantId       String
+  applicationId  String
+  kind           RecruitmentCheckKind     @default(PROFESSIONAL_REFERENCE)
+  refereeName    String?
+  refereeCompany String?
+  refereePosition String?
+  refereeContact String?
+  relationship   String?
+  mandatory      Boolean                  @default(false)
+  status         RecruitmentCheckStatus   @default(PENDING)
+  verdict        RecruitmentCheckVerdict?
+  answers        Json?
+  notes          String?                  @db.Text
+  // Link único do questionário enviado ao referente (hash SHA-256)
+  tokenHash      String?                  @unique
+  requestedAt    DateTime?
+  completedAt    DateTime?
+  createdById    Int
+  createdAt      DateTime                 @default(now())
+  updatedAt      DateTime                 @updatedAt
+  application    JobApplication           @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, applicationId])
+  @@index([tenantId, status])
+  @@map("recruitment_reference_checks")
+}
+
+// ─── Comunicação (2.5) ───
+model RecruitmentMessageTemplate {
+  id        String                    @id @default(cuid())
+  tenantId  String
+  key       String
+  channel   RecruitmentMessageChannel @default(EMAIL)
+  locale    String                    @default("pt")
+  subject   String?
+  body      String                    @db.Text
+  active    Boolean                   @default(true)
+  createdAt DateTime                  @default(now())
+  updatedAt DateTime                  @updatedAt
+
+  @@unique([tenantId, key, channel, locale])
+  @@map("recruitment_message_templates")
+}
+
+model RecruitmentCommunication {
+  id            String                            @id @default(cuid())
+  tenantId      String
+  candidateId   String
+  applicationId String?
+  channel       RecruitmentMessageChannel
+  direction     RecruitmentCommunicationDirection @default(OUTBOUND)
+  subject       String?
+  body          String                            @db.Text
+  status        String                            @default("SENT")
+  createdById   Int?
+  createdAt     DateTime                          @default(now())
+  candidate     Candidate                         @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  application   JobApplication?                   @relation(fields: [applicationId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, candidateId])
+  @@index([tenantId, applicationId])
+  @@map("recruitment_communications")
 }
