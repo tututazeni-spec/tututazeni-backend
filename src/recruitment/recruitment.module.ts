@@ -22,11 +22,14 @@ import { InterviewsService } from './interviews/interviews.service';
 import { AssessmentsController } from './assessments/assessments.controller';
 import { AssessmentsPublicController } from './assessments/assessments-public.controller';
 import { AssessmentsService } from './assessments/assessments.service';
+import { AiTutorModule } from '../ai-tutor/ai-tutor.module';
+import { CvScreeningController } from './cv-screening/cv-screening.controller';
+import { CvScreeningService } from './cv-screening/cv-screening.service';
 import { CareersPortalController } from './careers-portal/careers-portal.controller';
 import { CareersPortalService } from './careers-portal/careers-portal.service';
 
 @Module({
-  imports: [PrismaModule, AuditModule, NotificationsModule, MailModule],
+  imports: [PrismaModule, AuditModule, NotificationsModule, MailModule, AiTutorModule],
   controllers: [
     RecruitmentSettingsController,
     RequisitionsController,
@@ -37,6 +40,7 @@ import { CareersPortalService } from './careers-portal/careers-portal.service';
     InterviewsController,
     AssessmentsController,
     AssessmentsPublicController,
+    CvScreeningController,
   ],
   providers: [
     RecruitmentAuditService,
@@ -48,6 +52,7 @@ import { CareersPortalService } from './careers-portal/careers-portal.service';
     CareersPortalService,
     InterviewsService,
     AssessmentsService,
+    CvScreeningService,
   ],
   exports: [
     RecruitmentAuditService,
