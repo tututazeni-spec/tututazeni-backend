@@ -1,7 +1,7 @@
 // src/attendance/core/ta-context.service.ts
 // Contexto partilhado por todos os serviços do módulo: tenant, definições (com valores por
 // omissão), feriados, directório de utilizadores e verificação de âmbito/ownership por colaborador.
-import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { AttHoliday, AttSettings } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { resolveDefaultTenantId } from '../../common/helpers/tenant.helper';
@@ -149,6 +149,25 @@ export class TaContextService {
   async assertCanManageUser(user: CurrentUserData, targetUserId: number): Promise<void> {
     if (!(await this.canManageUser(user, targetUserId))) {
       throw new ForbiddenException('Só o gestor da equipa ou o RH podem decidir sobre este colaborador.');
+    }
+  }
+
+  /** Impede alterações num dia pertencente a um período fechado (as correcções exigem reabertura auditada). */
+  async assertPeriodOpen(tenantId: string, userId: number, ymd: Ymd): Promise<void> {
+    const u = await this.prisma.user.findUnique({ where: { id: userId }, select: { departmentId: true } });
+    const closed = await this.prisma.attPeriodClose.findFirst({
+      where: {
+        tenantId,
+        status: 'CLOSED',
+        startDate: { lte: ymdToDate(ymd) },
+        endDate: { gte: ymdToDate(ymd) },
+        OR: [{ departmentId: null }, { departmentId: u?.departmentId ?? -1 }],
+      },
+    });
+    if (closed) {
+      throw new ConflictException(
+        'Este dia pertence a um período fechado; peça a reabertura ao RH (com motivo).',
+      );
     }
   }
 
