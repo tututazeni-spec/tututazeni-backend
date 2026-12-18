@@ -1,6 +1,6 @@
 // src/compliance/incidents/incidents.dto.ts
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Transform, Type } from 'class-transformer';
+import { Transform } from 'class-transformer';
 import {
   IsBoolean,
   IsDateString,
@@ -101,7 +101,7 @@ export class IncidentQueryDto extends BaseFilterDto {
   @ApiPropertyOptional({ description: 'true = só violações de dados pessoais.' })
   @IsOptional()
   @Transform(({ value }) => value === true || value === 'true')
-  @Type(() => Boolean)
+  @IsBoolean()
   personalDataBreach?: boolean;
 
   @ApiPropertyOptional()

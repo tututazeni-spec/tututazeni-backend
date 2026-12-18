@@ -2,7 +2,7 @@
 // Definições do módulo por tenant (prazos e regras configuráveis). Uma linha por tenant,
 // criada à primeira leitura.
 import { Injectable } from '@nestjs/common';
-import { ComplianceSettings } from '@prisma/client';
+import { ComplianceSettings, Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { resolveDefaultTenantId } from '../../common/helpers/tenant.helper';
 import { CurrentUserData } from '../../common/types/current-user';
@@ -21,13 +21,23 @@ export class ComplianceSettingsService {
     return resolveDefaultTenantId(this.prisma);
   }
 
+  /**
+   * Definições do tenant (criadas na primeira leitura). Não usa `upsert`: o painel faz várias
+   * leituras em paralelo e, sem linha ainda, duas chamadas tentavam criá-la ao mesmo tempo
+   * (P2002 no tenantId único → 500). Aqui quem perde a corrida apenas relê.
+   */
   async get(tenantId?: string): Promise<ComplianceSettings> {
     const id = tenantId ?? (await this.resolveTenantId());
-    return this.prisma.complianceSettings.upsert({
-      where: { tenantId: id },
-      update: {},
-      create: { tenantId: id },
-    });
+    const existing = await this.prisma.complianceSettings.findUnique({ where: { tenantId: id } });
+    if (existing) return existing;
+    try {
+      return await this.prisma.complianceSettings.create({ data: { tenantId: id } });
+    } catch (e) {
+      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
+        return this.prisma.complianceSettings.findUniqueOrThrow({ where: { tenantId: id } });
+      }
+      throw e;
+    }
   }
 
   async update(user: CurrentUserData, dto: UpdateComplianceSettingsDto) {
