@@ -11,6 +11,8 @@ import { TaContextService } from './core/ta-context.service';
 import { TaNotifyService } from './core/ta-notify.service';
 import { TaSettingsController } from './settings/ta-settings.controller';
 import { TaSettingsService } from './settings/ta-settings.service';
+import { TaPrivacyController } from './settings/ta-privacy.controller';
+import { TaPrivacyService } from './settings/ta-privacy.service';
 import { SchedulesController } from './schedules/schedules.controller';
 import { SchedulesService } from './schedules/schedules.service';
 import { DevicePunchController, TimeClockController } from './time-clock/time-clock.controller';
@@ -42,6 +44,7 @@ import { ReportsService } from './attendance-control/reports.service';
     TaContextService,
     TaNotifyService,
     TaSettingsService,
+    TaPrivacyService,
     SchedulesService,
     TimeClockService,
     AttendanceRecordsService,
@@ -57,6 +60,7 @@ import { ReportsService } from './attendance-control/reports.service';
   controllers: [
     AttendanceController,
     TaSettingsController,
+    TaPrivacyController,
     SchedulesController,
     TimeClockController,
     DevicePunchController,

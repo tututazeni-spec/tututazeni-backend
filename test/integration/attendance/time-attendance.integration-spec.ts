@@ -27,6 +27,15 @@ describe('Time & Attendance Integration', () => {
   let employeeId: number;
 
   const http = () => request(app.getHttpServer());
+  // A auditoria vai por fila (Bull): espera até 10 s pelo registo em vez de ler logo.
+  const waitForAudit = async (where: { action: string; userId?: number }) => {
+    for (let i = 0; i < 20; i++) {
+      const row = await prisma.auditLog.findFirst({ where });
+      if (row) return row;
+      await new Promise(r => setTimeout(r, 500));
+    }
+    return null;
+  };
   const as = (token: string) => ({ Authorization: `Bearer ${token}` });
 
   beforeAll(async () => {
@@ -376,6 +385,90 @@ describe('Time & Attendance Integration', () => {
     it('arquivar o horário não o apaga: continua legível → 200', async () => {
       await http().post(`${BASE}/schedules/${scheduleId}/archive`).set(as(adminToken));
       await http().get(`${BASE}/schedules/${scheduleId}`).set(as(adminToken)).expect(200);
+    });
+  });
+
+  // ─── 4. LPDP: retenção da localização e exportação dos próprios dados ───────────────
+  describe('privacidade (Lei n.º 22/11)', () => {
+    let oldEntryId: string;
+
+    it('colaborador exporta os próprios dados e só vê os seus → 200', async () => {
+      const res = await http().get(`${BASE}/privacy/my-data`).set(as(employeeToken));
+      expect(res.status).toBe(200);
+      expect(res.body.filename).toMatch(/^os-meus-dados-de-ponto-\d{4}-\d{2}-\d{2}\.json$/);
+      const entries = res.body.data.timeEntries as Array<{ userId: number }>;
+      expect(Array.isArray(entries)).toBe(true);
+      expect(entries.length).toBeGreaterThanOrEqual(1);
+      expect(entries.every(e => e.userId === employeeId)).toBe(true);
+      expect(res.body.data.timeEntries[0]).not.toHaveProperty('tenantId');
+    });
+
+    it('a exportação fica auditada', async () => {
+      const row = await waitForAudit({ action: 'EXPORT_OWN_DATA', userId: employeeId });
+      expect(row).not.toBeNull();
+    });
+
+    it('sem token → 401', async () => {
+      await http().get(`${BASE}/privacy/my-data`).expect(401);
+    });
+
+    it('colaborador e gestor não aplicam a retenção → 403', async () => {
+      await http()
+        .post(`${BASE}/privacy/retention/run`)
+        .set(as(employeeToken))
+        .send({})
+        .expect(403);
+      await http().post(`${BASE}/privacy/retention/run`).set(as(managerToken)).send({}).expect(403);
+    });
+
+    it('retenção com dryRun conta sem alterar → 200', async () => {
+      const settings = await prisma.attSettings.findFirstOrThrow();
+      const entry = await prisma.attTimeEntry.create({
+        data: {
+          tenantId: settings.tenantId,
+          userId: employeeId,
+          type: 'CLOCK_IN',
+          occurredAt: new Date('2010-03-01T08:00:00Z'),
+          localDate: new Date('2010-03-01T00:00:00Z'),
+          latitude: -8.839,
+          longitude: 13.289,
+        },
+      });
+      oldEntryId = entry.id;
+
+      const res = await http()
+        .post(`${BASE}/privacy/retention/run`)
+        .set(as(adminToken))
+        .send({ dryRun: true });
+      expect(res.status).toBe(200);
+      expect(res.body.dryRun).toBe(true);
+      expect(res.body.entries).toBeGreaterThanOrEqual(1);
+      const still = await prisma.attTimeEntry.findUniqueOrThrow({ where: { id: oldEntryId } });
+      expect(still.latitude).toBe(-8.839);
+    });
+
+    it('retenção anonimiza só a localização: a marcação antiga mantém hora e tipo', async () => {
+      const recent = await prisma.attTimeEntry.findFirstOrThrow({
+        where: { userId: employeeId, localDate: { gte: new Date(`${MONTH_START}T00:00:00Z`) } },
+      });
+      const res = await http().post(`${BASE}/privacy/retention/run`).set(as(adminToken)).send({});
+      expect(res.status).toBe(200);
+      expect(res.body.dryRun).toBe(false);
+
+      const old = await prisma.attTimeEntry.findUniqueOrThrow({ where: { id: oldEntryId } });
+      expect(old.latitude).toBeNull();
+      expect(old.longitude).toBeNull();
+      expect(old.type).toBe('CLOCK_IN');
+      expect(old.occurredAt.toISOString()).toBe('2010-03-01T08:00:00.000Z');
+
+      // marcação recente (dentro do prazo) não é tocada
+      const after = await prisma.attTimeEntry.findUniqueOrThrow({ where: { id: recent.id } });
+      expect(after.latitude).toBe(recent.latitude);
+    });
+
+    it('a anonimização fica auditada como evento de sistema/administração', async () => {
+      const row = await waitForAudit({ action: 'ANONYMIZE_GEOLOCATION' });
+      expect(row).not.toBeNull();
     });
   });
 });
