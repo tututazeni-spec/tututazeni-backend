@@ -172,6 +172,79 @@ describe('Time & Attendance Integration', () => {
     });
   });
 
+  // ─── 2b. Escalas: âmbito por departamento (regra 14 — confirmado por método) ────────────
+  describe('escalas — âmbito da chefia', () => {
+    let hrRosterId: string;
+    const roster = (name: string) => ({
+      name,
+      startDate: '2027-03-01',
+      endDate: '2027-03-07',
+    });
+
+    it('RH/admin cria uma escala sem departamento → 201', async () => {
+      const res = await http()
+        .post(`${BASE}/rosters`)
+        .set(as(adminToken))
+        .send(roster(`Escala RH ${Date.now()}`));
+      expect(res.status).toBe(201);
+      hrRosterId = res.body.id;
+    });
+
+    it('gestor não lê a escala de outro âmbito → 403', async () => {
+      await http().get(`${BASE}/rosters/${hrRosterId}`).set(as(managerToken)).expect(403);
+    });
+
+    it.each(['coverage', 'kpis', 'versions'])(
+      'gestor não lê /%s da escala de outro âmbito → 403',
+      async sub => {
+        await http().get(`${BASE}/rosters/${hrRosterId}/${sub}`).set(as(managerToken)).expect(403);
+      },
+    );
+
+    it('gestor não arquiva nem publica a escala de outro âmbito → 403', async () => {
+      await http().delete(`${BASE}/rosters/${hrRosterId}`).set(as(managerToken)).expect(403);
+      await http()
+        .post(`${BASE}/rosters/${hrRosterId}/publish`)
+        .set(as(managerToken))
+        .send({})
+        .expect(403);
+    });
+
+    it('gestor não vê a escala de outro âmbito na listagem', async () => {
+      const res = await http().get(`${BASE}/rosters`).set(as(managerToken)).expect(200);
+      const ids = (res.body as Array<{ id: string }>).map(r => r.id);
+      expect(ids).not.toContain(hrRosterId);
+    });
+
+    it('admin continua a ver a escala na listagem e no detalhe → 200', async () => {
+      const list = await http().get(`${BASE}/rosters`).set(as(adminToken)).expect(200);
+      expect((list.body as Array<{ id: string }>).map(r => r.id)).toContain(hrRosterId);
+      await http().get(`${BASE}/rosters/${hrRosterId}`).set(as(adminToken)).expect(200);
+    });
+
+    it('gestor não cria escala sem departamento (só RH) → 403', async () => {
+      await http()
+        .post(`${BASE}/rosters`)
+        .set(as(managerToken))
+        .send(roster('Escala sem âmbito'))
+        .expect(403);
+    });
+
+    it('gestor não cria regra de cobertura global (só RH) → 403', async () => {
+      await http()
+        .post(`${BASE}/rosters/rules`)
+        .set(as(managerToken))
+        .send({
+          postName: 'Recepção',
+          weekdays: [1, 2, 3, 4, 5],
+          startTime: '08:00',
+          endTime: '16:00',
+          minPeople: 1,
+        })
+        .expect(403);
+    });
+  });
+
   // ─── 3. Fluxo central: horário → atribuição → marcação → apuramento ─────────────────
   describe('fluxo central', () => {
     let scheduleId: string;

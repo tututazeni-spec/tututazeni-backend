@@ -17,7 +17,7 @@ import { TaAuditService } from '../core/ta-audit.service';
 import { TaContextService, TaSettings } from '../core/ta-context.service';
 import { TaNotifyService } from '../core/ta-notify.service';
 import { TA_AUDIT } from '../core/ta.constants';
-import { assertCanWrite, isTaAdmin } from '../core/ta-access';
+import { assertCanWrite, isTaAdmin, roleNameOf } from '../core/ta-access';
 import {
   Ymd,
   addDays,
@@ -111,6 +111,7 @@ export class RostersService {
   async saveRule(user: CurrentUserData, dto: CoverageRuleDto, id?: string) {
     const tenantId = await this.ctx.tenantId();
     this.assertRule(dto);
+    await this.assertDepartmentScope(user, dto.departmentId);
     const data = {
       departmentId: dto.departmentId ?? null,
       postName: dto.postName,
@@ -127,6 +128,7 @@ export class RostersService {
     if (id) {
       const cur = await this.prisma.attCoverageRule.findFirst({ where: { id, tenantId } });
       if (!cur) throw new NotFoundException('Regra não encontrada.');
+      await this.assertDepartmentScope(user, cur.departmentId);
       row = await this.prisma.attCoverageRule.update({ where: { id }, data });
     } else {
       row = await this.prisma.attCoverageRule.create({ data: { tenantId, ...data } });
@@ -143,6 +145,7 @@ export class RostersService {
     const tenantId = await this.ctx.tenantId();
     const cur = await this.prisma.attCoverageRule.findFirst({ where: { id, tenantId } });
     if (!cur) throw new NotFoundException('Regra não encontrada.');
+    await this.assertDepartmentScope(user, cur.departmentId);
     const row = await this.prisma.attCoverageRule.update({
       where: { id },
       data: { active: false },
@@ -154,13 +157,15 @@ export class RostersService {
   // ─── Escalas ────────────────────────────────────────────────────────────────
 
   async list(user: CurrentUserData, q: RosterQueryDto) {
-    void user;
     const tenantId = await this.ctx.tenantId();
+    const seesAll = isTaAdmin(user) || roleNameOf(user) === 'AUDITOR';
+    const managed = seesAll ? [] : await this.managedDepartmentIds(user);
     const rows = await this.prisma.attRoster.findMany({
       where: {
         tenantId,
         status: q.status ?? { not: 'ARCHIVED' },
         ...(q.departmentId ? { departmentId: q.departmentId } : {}),
+        ...(seesAll ? {} : { OR: [{ createdById: user.id }, { departmentId: { in: managed } }] }),
       },
       include: { _count: { select: { slots: true } } },
       orderBy: { startDate: 'desc' },
@@ -180,6 +185,7 @@ export class RostersService {
     const from = dto.startDate.slice(0, 10);
     const to = dto.endDate.slice(0, 10);
     this.assertRange(from, to);
+    await this.assertDepartmentScope(user, dto.departmentId);
     const row = await this.prisma.attRoster.create({
       data: {
         tenantId,
@@ -200,8 +206,7 @@ export class RostersService {
   }
 
   async get(user: CurrentUserData, id: string) {
-    void user;
-    const roster = await this.rosterOrThrow(id);
+    const roster = await this.rosterOrThrow(id, user);
     const settings = await this.ctx.settings();
     const slots = await this.prisma.attRosterSlot.findMany({
       where: { rosterId: id },
@@ -230,7 +235,7 @@ export class RostersService {
   }
 
   async archive(user: CurrentUserData, id: string) {
-    const r = await this.rosterOrThrow(id);
+    const r = await this.rosterOrThrow(id, user);
     if (r.status === 'PUBLISHED')
       throw new ConflictException('Reabra a escala para rascunho antes de a arquivar.');
     const row = await this.prisma.attRoster.update({ where: { id }, data: { status: 'ARCHIVED' } });
@@ -242,7 +247,7 @@ export class RostersService {
 
   async addSlots(user: CurrentUserData, id: string, dto: CreateSlotsDto) {
     assertCanWrite(user);
-    const roster = await this.rosterOrThrow(id);
+    const roster = await this.rosterOrThrow(id, user);
     this.assertDraft(roster);
     const warnings: ShiftViolation[] = [];
     const created: AttRosterSlot[] = [];
@@ -283,7 +288,7 @@ export class RostersService {
   async updateSlot(user: CurrentUserData, slotId: string, dto: UpdateSlotDto) {
     assertCanWrite(user);
     const slot = await this.slotOrThrow(slotId);
-    const roster = await this.rosterOrThrow(slot.rosterId);
+    const roster = await this.rosterOrThrow(slot.rosterId, user);
     this.assertDraft(roster);
     const start = dto.startTime ?? slot.startTime;
     const end = dto.endTime ?? slot.endTime;
@@ -325,7 +330,7 @@ export class RostersService {
   async removeSlot(user: CurrentUserData, slotId: string) {
     assertCanWrite(user);
     const slot = await this.slotOrThrow(slotId);
-    this.assertDraft(await this.rosterOrThrow(slot.rosterId));
+    this.assertDraft(await this.rosterOrThrow(slot.rosterId, user));
     await this.prisma.attRosterSlot.delete({ where: { id: slotId } });
     await this.audit.log(user.id, 'REMOVE_SLOT', TA_AUDIT.roster, slot.rosterId, { slotId });
     return { ok: true };
@@ -334,10 +339,9 @@ export class RostersService {
   // ─── Cobertura, sugestão e lacunas ──────────────────────────────────────────
 
   async coverage(user: CurrentUserData, id: string) {
-    const roster = await this.rosterOrThrow(id);
+    const roster = await this.rosterOrThrow(id, user);
     const slots = await this.prisma.attRosterSlot.findMany({ where: { rosterId: id } });
     const cells = await this.coverageOf(roster, slots);
-    void user;
     return { cells, summary: this.summarize(cells) };
   }
 
@@ -347,7 +351,7 @@ export class RostersService {
    */
   async suggest(user: CurrentUserData, id: string, dto: SuggestDto) {
     assertCanWrite(user);
-    const roster = await this.rosterOrThrow(id);
+    const roster = await this.rosterOrThrow(id, user);
     this.assertDraft(roster);
     const slots = await this.prisma.attRosterSlot.findMany({ where: { rosterId: id } });
     const cells = await this.coverageOf(roster, slots);
@@ -445,7 +449,7 @@ export class RostersService {
   /** Substitutos disponíveis para uma vaga/lacuna (cumprem descanso, sem ausência nem indisponibilidade). */
   async substitutes(user: CurrentUserData, slotId: string) {
     const slot = await this.slotOrThrow(slotId);
-    const roster = await this.rosterOrThrow(slot.rosterId);
+    const roster = await this.rosterOrThrow(slot.rosterId, user);
     const users = await this.ctx.activeUsersInScope(user, {
       departmentId: roster.departmentId ?? undefined,
     });
@@ -567,7 +571,7 @@ export class RostersService {
     assertCanWrite(user);
     if (dto.force && !isTaAdmin(user))
       throw new ForbiddenException('Só o RH pode publicar com violações ou descobertos.');
-    const roster = await this.rosterOrThrow(id);
+    const roster = await this.rosterOrThrow(id, user);
     this.assertDraft(roster);
     const settings = await this.ctx.settings();
     const slots = await this.prisma.attRosterSlot.findMany({ where: { rosterId: id } });
@@ -633,7 +637,7 @@ export class RostersService {
   /** Reabre uma escala publicada como nova versão em rascunho (as anteriores ficam no histórico). */
   async revise(user: CurrentUserData, id: string) {
     assertCanWrite(user);
-    const roster = await this.rosterOrThrow(id);
+    const roster = await this.rosterOrThrow(id, user);
     if (roster.status !== 'PUBLISHED')
       throw new ConflictException('Só uma escala publicada pode ser revista.');
     const row = await this.prisma.attRoster.update({
@@ -645,8 +649,7 @@ export class RostersService {
   }
 
   async versions(user: CurrentUserData, id: string) {
-    await this.rosterOrThrow(id);
-    void user;
+    await this.rosterOrThrow(id, user);
     const rows = await this.prisma.attRosterVersion.findMany({
       where: { rosterId: id },
       orderBy: { version: 'desc' },
@@ -666,7 +669,7 @@ export class RostersService {
   // ─── KPIs ───────────────────────────────────────────────────────────────────
 
   async kpis(user: CurrentUserData, id: string) {
-    const roster = await this.rosterOrThrow(id);
+    const roster = await this.rosterOrThrow(id, user);
     const slots = await this.prisma.attRosterSlot.findMany({ where: { rosterId: id } });
     const cells = await this.coverageOf(roster, slots);
     const summary = this.summarize(cells);
@@ -715,7 +718,6 @@ export class RostersService {
       },
       _sum: { minutes: true },
     });
-    void user;
     return {
       coverageRate: summary.coverageRate,
       uncovered: summary.red,
@@ -1027,11 +1029,49 @@ export class RostersService {
       );
   }
 
-  private async rosterOrThrow(id: string): Promise<AttRoster> {
+  /**
+   * Carrega a escala. Com `user`, aplica o âmbito: ADMIN/RH/auditor vêem todas; a chefia só as que
+   * criou ou as dos departamentos que chefia/gere directamente (regra 14: por método).
+   */
+  private async rosterOrThrow(id: string, user?: CurrentUserData): Promise<AttRoster> {
     const tenantId = await this.ctx.tenantId();
     const r = await this.prisma.attRoster.findFirst({ where: { id, tenantId } });
     if (!r) throw new NotFoundException('Escala não encontrada.');
+    if (user) await this.assertRosterAccess(user, r);
     return r;
+  }
+
+  private async managedDepartmentIds(user: CurrentUserData): Promise<number[]> {
+    const rows = await this.prisma.department.findMany({
+      where: { OR: [{ headId: user.id }, { directManagerId: user.id }] },
+      select: { id: true },
+    });
+    return rows.map(d => d.id);
+  }
+
+  private async assertRosterAccess(user: CurrentUserData, roster: AttRoster): Promise<void> {
+    if (isTaAdmin(user) || roleNameOf(user) === 'AUDITOR') return;
+    if (roster.createdById === user.id) return;
+    if (
+      roster.departmentId &&
+      (await this.managedDepartmentIds(user)).includes(roster.departmentId)
+    )
+      return;
+    throw new ForbiddenException('Sem acesso a esta escala.');
+  }
+
+  /** Departamento indicado tem de ser do âmbito da chefia; sem departamento só ADMIN/RH. */
+  private async assertDepartmentScope(
+    user: CurrentUserData,
+    departmentId: number | null | undefined,
+  ): Promise<void> {
+    if (isTaAdmin(user)) return;
+    if (departmentId && (await this.managedDepartmentIds(user)).includes(departmentId)) return;
+    throw new ForbiddenException(
+      departmentId
+        ? 'Só pode gerir escalas e regras dos departamentos que chefia.'
+        : 'Só o RH pode gerir regras e escalas sem departamento.',
+    );
   }
 
   private async slotOrThrow(id: string): Promise<AttRosterSlot> {
