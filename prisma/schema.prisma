@@ -15110,3 +15110,789 @@ enum MaritalStatus {
   WIDOWED
   COMMON_LAW
 }
+
+// ══════════════════════════════════════════════════════════════════
+// TIME & ATTENDANCE — Assiduidade, horários, turnos, horas extra, banco de horas
+// (docs/assiduidade-horarios.md). Prefixo `Att*` porque `Attendance`, `AttendanceRecord`,
+// `AttendanceJustification`, `WorkSchedule` e `OvertimeRecord` já existem (módulo de presenças
+// anterior, ainda usado pela folha e pelo painel RH). Refs a User são Int sem FK (padrão do
+// módulo Recrutamento); `tenantId` é String desnormalizado em todos os modelos (resolvido por
+// `resolveDefaultTenantId`). Durações em minutos (Int); valores monetários em Decimal.
+// ══════════════════════════════════════════════════════════════════
+
+enum AttScheduleType {
+  FIXED
+  FLEXIBLE
+  SHIFTS
+  PART_TIME
+  EXEMPT
+}
+
+enum AttAssignmentScope {
+  COMPANY
+  DEPARTMENT
+  TEAM
+  POSITION
+  LOCATION
+  USER
+}
+
+enum AttHolidayKind {
+  NATIONAL
+  LOCAL
+  COMPANY
+  BRIDGE
+  CLOSURE
+}
+
+enum AttEntryType {
+  CLOCK_IN
+  BREAK_START
+  BREAK_END
+  CLOCK_OUT
+}
+
+enum AttEntrySource {
+  WEB
+  MOBILE
+  QR
+  DEVICE
+  IMPORT
+  MANUAL
+}
+
+enum AttRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+enum AttDayStatus {
+  PRESENT
+  LATE
+  EARLY_LEAVE
+  JUSTIFIED_ABSENCE
+  UNJUSTIFIED_ABSENCE
+  DAY_OFF
+  HOLIDAY
+  LEAVE
+  INCOMPLETE
+}
+
+enum AttShiftKind {
+  MORNING
+  AFTERNOON
+  NIGHT
+  OFF
+  ON_CALL
+}
+
+enum AttShiftStatus {
+  DRAFT
+  PUBLISHED
+  CANCELLED
+}
+
+enum AttShiftSource {
+  MANUAL
+  ROTATION
+  ROSTER
+  SWAP
+}
+
+enum AttSwapStatus {
+  PENDING_PEER
+  PENDING_MANAGER
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+enum AttOvertimeStatus {
+  PENDING
+  PENDING_HR
+  APPROVED
+  REJECTED
+  RETURNED
+  CANCELLED
+}
+
+enum AttOvertimeOrigin {
+  REQUESTED
+  DETECTED
+}
+
+enum AttOvertimeDayType {
+  WORKDAY
+  REST_DAY
+  HOLIDAY
+  NIGHT
+}
+
+enum AttCompensationTarget {
+  PAYMENT
+  TIME_BANK
+}
+
+enum AttLedgerType {
+  CREDIT
+  DEBIT
+  ADJUSTMENT
+  EXPIRATION
+}
+
+enum AttLedgerSource {
+  OVERTIME
+  REST_DAY_WORK
+  LATENESS
+  COMPENSATION_LEAVE
+  MANUAL
+  EXPIRY
+  YEAR_TRANSITION
+}
+
+enum AttRosterStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum AttSlotStatus {
+  ASSIGNED
+  OPEN
+}
+
+enum AttAvailabilityKind {
+  AVAILABLE
+  PREFERRED
+  UNAVAILABLE
+}
+
+enum AttAlertKind {
+  RECURRENT_LATE
+  CONSECUTIVE_ABSENCE
+  MISSING_ENTRY
+  SUSPICIOUS_ENTRY
+  OVERTIME_EXCESS
+  REST_VIOLATION
+  TIMEBANK_EXPIRING
+  TIMEBANK_LIMIT
+}
+
+enum AttAlertStatus {
+  NEW
+  IN_REVIEW
+  RESOLVED
+  IGNORED
+}
+
+enum AttPeriodStatus {
+  CLOSED
+  REOPENED
+}
+
+// ─── Definições por tenant (regras legais e políticas — nada fixo no código) ───
+model AttSettings {
+  id       String @id @default(cuid())
+  tenantId String @unique
+  timezone String @default("Africa/Luanda")
+
+  // Regras legais — valores de partida, a validar contra a Lei Geral do Trabalho em vigor.
+  dailyNormalMinutes       Int   @default(480)
+  weeklyNormalMinutes      Int   @default(2640)
+  minRestBetweenShiftsMin  Int   @default(660)
+  maxConsecutiveDays       Int   @default(6)
+  nightStart               String @default("20:00")
+  nightEnd                 String @default("06:00")
+  nightPremiumPct          Decimal @default(25) @db.Decimal(5, 2)
+  // Majorações por tipo de dia: {"WORKDAY":1.5,"REST_DAY":2,"HOLIDAY":2,"NIGHT":1.25}
+  overtimeRates            Json?
+  overtimeDailyLimitMin    Int   @default(120)
+  overtimeWeeklyLimitMin   Int   @default(0)
+  overtimeMonthlyLimitMin  Int   @default(0)
+  overtimeAnnualLimitMin   Int   @default(7200)
+  overtimeHrThresholdMin   Int   @default(0)
+  overtimeWarnPct          Int   @default(80)
+  // 'BLOCK' bloqueia ao exceder; 'REINFORCED' exige aprovação de RH
+  overtimeOverLimitPolicy  String @default("REINFORCED")
+
+  // Registo de ponto
+  enabledMethods           String[] @default(["WEB", "MOBILE"])
+  geoEnabled               Boolean @default(false)
+  geoRequired              Boolean @default(false)
+  duplicateWindowSeconds   Int   @default(60)
+  lateToleranceMinutes     Int   @default(10)
+  earlyLeaveToleranceMin   Int   @default(0)
+  roundingMinutes          Int   @default(0)
+  requireConsent           Boolean @default(true)
+  retentionDays            Int   @default(1825)
+
+  // Banco de horas
+  timeBankEnabled          Boolean @default(true)
+  timeBankMinBalanceMin    Int   @default(-480)
+  timeBankMaxBalanceMin    Int   @default(4800)
+  timeBankAllowNegative    Boolean @default(false)
+  timeBankExpiryDays       Int   @default(365)
+  // 'PAY' converte horas expiradas em pagamento; 'LOSE' perde-as
+  timeBankExpiryPolicy     String @default("LOSE")
+  // Factor de conversão por tipo de hora: {"WORKDAY":1,"REST_DAY":1.5,...}
+  timeBankFactors          Json?
+
+  // Turnos / escalas
+  swapMinNoticeHours       Int   @default(24)
+  publishMinNoticeHours    Int   @default(72)
+
+  // Alertas (sinalizam, nunca sancionam)
+  alertLateCount           Int   @default(3)
+  alertLateWindowDays      Int   @default(30)
+  alertAbsenceConsecutive  Int   @default(2)
+  alertTimeBankExpiryDays  Int   @default(30)
+  alertUnusualStartHour    Int   @default(5)
+  alertUnusualEndHour      Int   @default(23)
+
+  updatedById Int?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("att_settings")
+}
+
+model AttHoliday {
+  id        String         @id @default(cuid())
+  tenantId  String
+  date      DateTime       @db.Date
+  name      String
+  kind      AttHolidayKind @default(NATIONAL)
+  location  String?
+  recurring Boolean        @default(false)
+  active    Boolean        @default(true)
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+
+  @@index([tenantId, date])
+  @@map("att_holidays")
+}
+
+// ─── Horários (8.3) ───
+model AttSchedule {
+  id                 String          @id @default(cuid())
+  tenantId           String
+  name               String
+  description        String?
+  type               AttScheduleType @default(FIXED)
+  validFrom          DateTime        @db.Date
+  validTo            DateTime?       @db.Date
+  toleranceMinutes   Int?
+  roundingMinutes    Int?
+  // 'NONE' ou 'AUTO_DEDUCT' (desconta o intervalo previsto quando não há marcações de intervalo)
+  breakDeductionMode String          @default("NONE")
+  minDailyMinutes    Int?
+  minWeeklyMinutes   Int?
+  archived           Boolean         @default(false)
+  createdById        Int?
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+  days               AttScheduleDay[]
+  assignments        AttScheduleAssignment[]
+
+  @@index([tenantId, archived])
+  @@map("att_schedules")
+}
+
+model AttScheduleDay {
+  id              String      @id @default(cuid())
+  tenantId        String
+  scheduleId      String
+  // 0 = domingo … 6 = sábado
+  weekday         Int
+  isWorkday       Boolean     @default(true)
+  startTime       String?
+  endTime         String?
+  breakStart      String?
+  breakEnd        String?
+  breakMinutes    Int         @default(0)
+  breakPaid       Boolean     @default(false)
+  expectedMinutes Int         @default(0)
+  // Horário flexível: janela em que a entrada/saída é aceite
+  flexStartFrom   String?
+  flexStartTo     String?
+  schedule        AttSchedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+
+  @@unique([scheduleId, weekday])
+  @@index([tenantId])
+  @@map("att_schedule_days")
+}
+
+// Prioridade na resolução: USER > TEAM > POSITION > LOCATION > DEPARTMENT > COMPANY.
+// Nunca se sobrescreve o passado: uma nova atribuição fecha (endDate) a anterior.
+model AttScheduleAssignment {
+  id          String             @id @default(cuid())
+  tenantId    String
+  scheduleId  String
+  scope       AttAssignmentScope
+  // userId / departmentId / positionId / managerId (equipa) conforme o âmbito
+  scopeRefId  Int?
+  scopeRefTxt String?
+  startDate   DateTime           @db.Date
+  endDate     DateTime?          @db.Date
+  reason      String?
+  createdById Int?
+  createdAt   DateTime           @default(now())
+  schedule    AttSchedule        @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, scope, scopeRefId])
+  @@index([scheduleId])
+  @@map("att_schedule_assignments")
+}
+
+// ─── Registo de ponto (8.1) ───
+model AttClockDevice {
+  id          String    @id @default(cuid())
+  tenantId    String
+  name        String
+  // 'QR' | 'BIOMETRIC' | 'TERMINAL'
+  kind        String    @default("TERMINAL")
+  location    String?
+  apiKeyHash  String    @unique
+  keyPrefix   String
+  active      Boolean   @default(true)
+  lastSeenAt  DateTime?
+  createdById Int?
+  createdAt   DateTime  @default(now())
+
+  @@index([tenantId, active])
+  @@map("att_clock_devices")
+}
+
+// Marcação bruta: IMUTÁVEL. Uma correcção cria uma nova entrada que aponta para a original
+// (`correctsId`); `isVoid` anula a original sem a apagar.
+model AttTimeEntry {
+  id              String         @id @default(cuid())
+  tenantId        String
+  userId          Int
+  type            AttEntryType
+  occurredAt      DateTime
+  // Dia civil no fuso do tenant — nunca recalcular com datas locais soltas.
+  localDate       DateTime       @db.Date
+  source          AttEntrySource @default(WEB)
+  deviceId        String?
+  note            String?
+  latitude        Float?
+  longitude       Float?
+  locationLabel   String?
+  outsideLocation Boolean        @default(false)
+  ipAddress       String?
+  userAgent       String?
+  // Marcação feita sem rede e sincronizada depois (occurredAt = hora original).
+  offline         Boolean        @default(false)
+  suspicious      Boolean        @default(false)
+  correctsId      String?
+  isVoid          Boolean        @default(false)
+  reason          String?
+  createdById     Int?
+  createdAt       DateTime       @default(now())
+
+  @@index([tenantId, userId, localDate])
+  @@index([tenantId, localDate])
+  @@index([correctsId])
+  @@map("att_time_entries")
+}
+
+// Pedido de correcção do colaborador → aprovação do gestor → nova entrada ligada à original.
+model AttCorrectionRequest {
+  id            String           @id @default(cuid())
+  tenantId      String
+  userId        Int
+  date          DateTime         @db.Date
+  // 'ADD' (marcação em falta) | 'CHANGE' | 'VOID'
+  action        String           @default("ADD")
+  entryId       String?
+  proposedType  AttEntryType?
+  proposedAt    DateTime?
+  reason        String
+  status        AttRequestStatus @default(PENDING)
+  reviewedById  Int?
+  reviewedAt    DateTime?
+  reviewNote    String?
+  resultEntryId String?
+  createdAt     DateTime         @default(now())
+
+  @@index([tenantId, status])
+  @@index([tenantId, userId, date])
+  @@map("att_correction_requests")
+}
+
+// ─── Assiduidade (8.2) ───
+// Resultado calculado por dia/colaborador; recalculável enquanto o período não estiver fechado.
+model AttDay {
+  id                String       @id @default(cuid())
+  tenantId          String
+  userId            Int
+  date              DateTime     @db.Date
+  status            AttDayStatus
+  scheduleId        String?
+  expectedMinutes   Int          @default(0)
+  workedMinutes     Int          @default(0)
+  breakMinutes      Int          @default(0)
+  lateMinutes       Int          @default(0)
+  earlyLeaveMinutes Int          @default(0)
+  overtimeMinutes   Int          @default(0)
+  // workedMinutes - expectedMinutes (saldo do dia)
+  balanceMinutes    Int          @default(0)
+  firstIn           DateTime?
+  lastOut           DateTime?
+  hasPending        Boolean      @default(false)
+  justificationId   String?
+  // Falta com impacto remuneratório (desconto na folha)
+  unpaidAbsence     Boolean      @default(false)
+  computedAt        DateTime     @default(now())
+  locked            Boolean      @default(false)
+
+  @@unique([tenantId, userId, date])
+  @@index([tenantId, date, status])
+  @@index([tenantId, userId, date])
+  @@map("att_days")
+}
+
+model AttJustificationType {
+  id                 String  @id @default(cuid())
+  tenantId           String
+  code               String
+  name               String
+  paid               Boolean @default(true)
+  requiresAttachment Boolean @default(false)
+  active             Boolean @default(true)
+
+  @@unique([tenantId, code])
+  @@map("att_justification_types")
+}
+
+model AttJustification {
+  id           String           @id @default(cuid())
+  tenantId     String
+  userId       Int
+  date         DateTime         @db.Date
+  // 'ABSENCE' | 'LATE' | 'EARLY_LEAVE'
+  kind         String           @default("ABSENCE")
+  typeId       String?
+  reason       String
+  attachments  String[]
+  status       AttRequestStatus @default(PENDING)
+  reviewedById Int?
+  reviewedAt   DateTime?
+  reviewNote   String?
+  createdById  Int?
+  createdAt    DateTime         @default(now())
+
+  @@index([tenantId, status])
+  @@index([tenantId, userId, date])
+  @@map("att_justifications")
+}
+
+model AttPeriodClose {
+  id             String          @id @default(cuid())
+  tenantId       String
+  startDate      DateTime        @db.Date
+  endDate        DateTime        @db.Date
+  departmentId   Int?
+  status         AttPeriodStatus @default(CLOSED)
+  closedById     Int
+  closedAt       DateTime        @default(now())
+  summary        Json?
+  payrollSynced  Boolean         @default(false)
+  reopenReason   String?
+  reopenedById   Int?
+  reopenedAt     DateTime?
+  reopenApprovedById Int?
+
+  @@index([tenantId, startDate, endDate])
+  @@map("att_period_closes")
+}
+
+// ─── Turnos (8.4) ───
+model AttShiftTemplate {
+  id              String       @id @default(cuid())
+  tenantId        String
+  name            String
+  color           String       @default("#0F1F3D")
+  kind            AttShiftKind @default(MORNING)
+  startTime       String
+  endTime         String
+  crossesMidnight Boolean      @default(false)
+  breakMinutes    Int          @default(0)
+  nightPremiumPct Decimal?     @db.Decimal(5, 2)
+  active          Boolean      @default(true)
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  @@index([tenantId, active])
+  @@map("att_shift_templates")
+}
+
+model AttShiftRotation {
+  id          String   @id @default(cuid())
+  tenantId    String
+  name        String
+  // Sequência do ciclo: [templateId | null (folga), ...]
+  pattern     Json
+  cycleLength Int
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  members     AttShiftRotationMember[]
+
+  @@index([tenantId, active])
+  @@map("att_shift_rotations")
+}
+
+model AttShiftRotationMember {
+  id         String           @id @default(cuid())
+  tenantId   String
+  rotationId String
+  userId     Int
+  startDate  DateTime         @db.Date
+  endDate    DateTime?        @db.Date
+  // Posição inicial no ciclo (permite desfasar colaboradores)
+  offset     Int              @default(0)
+  rotation   AttShiftRotation @relation(fields: [rotationId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, userId])
+  @@index([rotationId])
+  @@map("att_shift_rotation_members")
+}
+
+model AttShiftAssignment {
+  id          String         @id @default(cuid())
+  tenantId    String
+  userId      Int
+  date        DateTime       @db.Date
+  templateId  String?
+  // null + template null = folga explícita
+  status      AttShiftStatus @default(DRAFT)
+  source      AttShiftSource @default(MANUAL)
+  rotationId  String?
+  note        String?
+  publishedAt DateTime?
+  createdById Int?
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  @@unique([tenantId, userId, date])
+  @@index([tenantId, date, status])
+  @@map("att_shift_assignments")
+}
+
+model AttShiftSwapRequest {
+  id            String        @id @default(cuid())
+  tenantId      String
+  requesterId   Int
+  peerId        Int
+  requesterDate DateTime      @db.Date
+  peerDate      DateTime      @db.Date
+  note          String?
+  status        AttSwapStatus @default(PENDING_PEER)
+  peerRespondedAt DateTime?
+  managerId     Int?
+  decidedAt     DateTime?
+  decisionNote  String?
+  createdAt     DateTime      @default(now())
+
+  @@index([tenantId, status])
+  @@index([requesterId])
+  @@index([peerId])
+  @@map("att_shift_swap_requests")
+}
+
+// ─── Trabalho extraordinário (8.8) ───
+model AttOvertimeRequest {
+  id               String                @id @default(cuid())
+  tenantId         String
+  userId           Int
+  date             DateTime              @db.Date
+  startTime        String?
+  endTime          String?
+  minutes          Int
+  origin           AttOvertimeOrigin     @default(REQUESTED)
+  dayType          AttOvertimeDayType    @default(WORKDAY)
+  target           AttCompensationTarget @default(PAYMENT)
+  reason           String
+  project          String?
+  status           AttOvertimeStatus     @default(PENDING)
+  requestedById    Int?
+  // Majoração aplicada (vinda da configuração à data da aprovação)
+  rate             Decimal?              @db.Decimal(5, 2)
+  estimatedCost    Decimal?              @db.Decimal(14, 2)
+  managerId        Int?
+  managerDecidedAt DateTime?
+  hrId             Int?
+  hrDecidedAt      DateTime?
+  decisionNote     String?
+  // Histórico de decisões: [{at, by, action, comment}]
+  history          Json?
+  ledgerId         String?
+  payrollCloseId   String?
+  createdAt        DateTime              @default(now())
+  updatedAt        DateTime              @updatedAt
+
+  @@index([tenantId, status])
+  @@index([tenantId, userId, date])
+  @@map("att_overtime_requests")
+}
+
+// ─── Banco de horas (8.10) ───
+// Livro de movimentos IMUTÁVEL. `minutes` é assinado (crédito > 0, débito < 0); saldo = soma.
+model AttTimeBankLedger {
+  id          String          @id @default(cuid())
+  tenantId    String
+  userId      Int
+  date        DateTime        @db.Date
+  type        AttLedgerType
+  minutes     Int
+  source      AttLedgerSource
+  refType     String?
+  refId       String?
+  approvedById Int?
+  note        String?
+  expiresAt   DateTime?       @db.Date
+  createdById Int?
+  createdAt   DateTime        @default(now())
+
+  @@index([tenantId, userId, date])
+  @@index([tenantId, expiresAt])
+  @@map("att_time_bank_ledger")
+}
+
+model AttTimeBankCompensation {
+  id           String           @id @default(cuid())
+  tenantId     String
+  userId       Int
+  date         DateTime         @db.Date
+  minutes      Int
+  startTime    String?
+  endTime      String?
+  reason       String?
+  status       AttRequestStatus @default(PENDING)
+  reviewedById Int?
+  reviewedAt   DateTime?
+  reviewNote   String?
+  ledgerId     String?
+  createdAt    DateTime         @default(now())
+
+  @@index([tenantId, status])
+  @@index([tenantId, userId, date])
+  @@map("att_time_bank_compensations")
+}
+
+// ─── Escalas e cobertura (8.11) ───
+model AttCoverageRule {
+  id             String   @id @default(cuid())
+  tenantId       String
+  departmentId   Int?
+  postName       String
+  // 0 = domingo … 6 = sábado
+  weekdays       Int[]
+  startTime      String
+  endTime        String
+  minPeople      Int      @default(1)
+  idealPeople    Int?
+  maxPeople      Int?
+  requiredSkills String[]
+  active         Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([tenantId, departmentId, active])
+  @@map("att_coverage_rules")
+}
+
+model AttRoster {
+  id           String          @id @default(cuid())
+  tenantId     String
+  name         String
+  departmentId Int?
+  startDate    DateTime        @db.Date
+  endDate      DateTime        @db.Date
+  status       AttRosterStatus @default(DRAFT)
+  version      Int             @default(1)
+  publishedAt  DateTime?
+  publishedById Int?
+  createdById  Int?
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+  slots        AttRosterSlot[]
+  versions     AttRosterVersion[]
+
+  @@index([tenantId, status])
+  @@map("att_rosters")
+}
+
+model AttRosterSlot {
+  id              String        @id @default(cuid())
+  tenantId        String
+  rosterId        String
+  date            DateTime      @db.Date
+  postName        String
+  startTime       String
+  endTime         String
+  shiftTemplateId String?
+  userId          Int?
+  status          AttSlotStatus @default(ASSIGNED)
+  note            String?
+  roster          AttRoster     @relation(fields: [rosterId], references: [id], onDelete: Cascade)
+
+  @@index([rosterId, date])
+  @@index([tenantId, userId, date])
+  @@map("att_roster_slots")
+}
+
+model AttRosterVersion {
+  id            String    @id @default(cuid())
+  tenantId      String
+  rosterId      String
+  version       Int
+  snapshot      Json
+  publishedAt   DateTime  @default(now())
+  publishedById Int?
+  roster        AttRoster @relation(fields: [rosterId], references: [id], onDelete: Cascade)
+
+  @@unique([rosterId, version])
+  @@map("att_roster_versions")
+}
+
+model AttAvailability {
+  id        String              @id @default(cuid())
+  tenantId  String
+  userId    Int
+  date      DateTime            @db.Date
+  kind      AttAvailabilityKind
+  note      String?
+  createdAt DateTime            @default(now())
+
+  @@unique([tenantId, userId, date])
+  @@map("att_availability")
+}
+
+// ─── Alertas (8.12) — sinalizam, nunca sancionam ───
+model AttAlert {
+  id            String         @id @default(cuid())
+  tenantId      String
+  userId        Int?
+  kind          AttAlertKind
+  // 'INFO' | 'WARNING' | 'CRITICAL'
+  severity      String         @default("WARNING")
+  date          DateTime       @db.Date
+  message       String
+  data          Json?
+  // Evita duplicar o mesmo alerta (kind+utilizador+dia/período)
+  dedupKey      String
+  status        AttAlertStatus @default(NEW)
+  resolvedById  Int?
+  resolvedAt    DateTime?
+  resolutionNote String?
+  createdAt     DateTime       @default(now())
+
+  @@unique([tenantId, dedupKey])
+  @@index([tenantId, status, kind])
+  @@map("att_alerts")
+}
