@@ -33,6 +33,6 @@ import { PrismaModule } from '../prisma/prisma.module';
     AuditReportsController,
     AuditController,
   ],
-  exports: [AuditService, AuditPolicyService],
+  exports: [AuditService, AuditPolicyService, AuditIncidentsService],
 })
 export class AuditModule {}
