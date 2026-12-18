@@ -23,6 +23,8 @@ import { TimeBankController } from './time-bank/time-bank.controller';
 import { TimeBankService } from './time-bank/time-bank.service';
 import { OvertimeController } from './overtime/overtime.controller';
 import { OvertimeService } from './overtime/overtime.service';
+import { AbsenceCalendarController } from './absence-calendar/absence-calendar.controller';
+import { AbsenceCalendarService } from './absence-calendar/absence-calendar.service';
 
 // Módulo Time & Attendance (docs/assiduidade-horarios.md): as abas novas entram uma a uma,
 // cada uma como controller/service/dto na sua pasta, sob a rota `time-attendance/*`
@@ -41,6 +43,7 @@ import { OvertimeService } from './overtime/overtime.service';
     ShiftsService,
     TimeBankService,
     OvertimeService,
+    AbsenceCalendarService,
     { provide: ABSENCE_PROVIDER, useClass: LeaveAbsenceProvider },
   ],
   controllers: [
@@ -53,6 +56,7 @@ import { OvertimeService } from './overtime/overtime.service';
     ShiftsController,
     TimeBankController,
     OvertimeController,
+    AbsenceCalendarController,
   ],
   exports: [AttendanceService, TaContextService, SchedulesService, TimeClockService, AttendanceRecordsService],
 })
