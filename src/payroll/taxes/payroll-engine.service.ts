@@ -17,6 +17,9 @@ interface SocialSecurityConfig {
   ceiling: number | null;
 }
 
+/** Majoração por omissão das horas extra quando a origem não indica outra (150 %). */
+export const DEFAULT_OVERTIME_MULTIPLIER = 1.5;
+
 export interface PayrollContext {
   userId: number;
   baseSalary: number;
@@ -181,7 +184,7 @@ export class PayrollEngineService {
     // 4. Horas extras (tributáveis)
     if (ctx.overtimeHours && ctx.overtimeHours > 0) {
       const hourlyRate = baseSalary / (workDays * 8);
-      const multiplier = ctx.overtimeRateMultiplier ?? 1.5;
+      const multiplier = ctx.overtimeRateMultiplier ?? DEFAULT_OVERTIME_MULTIPLIER;
       const overtimeValue = ctx.overtimeHours * hourlyRate * multiplier;
       lines.push({
         code: 'OVERTIME',

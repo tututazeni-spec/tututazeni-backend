@@ -46,6 +46,8 @@ import {
 const MAX_RANGE_DAYS = 62;
 const INLINE_LIMIT = 20_000;
 const CHUNK = 100;
+/** Pares (colaborador, dia) por consulta ao enviar faltas para a folha (2 parâmetros cada). */
+const BRIDGE_CHUNK = 1000;
 
 function assertRange(from: string, to: string): void {
   if (!isYmd(from) || !isYmd(to) || to < from)
@@ -718,12 +720,22 @@ export class AttendanceRecordsService {
       return row;
     });
 
-    const bridged = await this.bridgeToPayroll(close.id, days);
-    const overtimeSent = await this.overtime.syncToPayroll(close.id, ids, from, to, user.id);
-    await this.prisma.attPeriodClose.update({
-      where: { id: close.id },
-      data: { payrollSynced: true },
-    });
+    // O fecho e o envio para a folha não cabem numa só transação (o envio de horas extra abre as
+    // suas). Se o envio falhar, desfaz-se o fecho: um período fechado sem folha não se podia voltar
+    // a fechar («já existe um fecho») nem reabrir sem pedido e aprovação.
+    let bridged = 0;
+    let overtimeSent = 0;
+    try {
+      bridged = await this.bridgeToPayroll(close.id, days);
+      overtimeSent = await this.overtime.syncToPayroll(close.id, ids, from, to, user.id);
+      await this.prisma.attPeriodClose.update({
+        where: { id: close.id },
+        data: { payrollSynced: true },
+      });
+    } catch (e) {
+      await this.undoClose(close.id, settings.tenantId, ids, range);
+      throw e;
+    }
     await this.audit.log(user.id, 'CLOSE_PERIOD', TA_AUDIT.periodClose, close.id, {
       from,
       to,
@@ -849,6 +861,25 @@ export class AttendanceRecordsService {
   }
 
   // ─── Internos ───────────────────────────────────────────────────────────────
+
+  /** Desfaz um fecho cujo envio para a folha falhou: tira da folha o que entrou, desbloqueia os dias e apaga o fecho. */
+  private async undoClose(
+    closeId: string,
+    tenantId: string,
+    userIds: number[],
+    range: { gte: Date; lte: Date },
+  ): Promise<void> {
+    await this.prisma.userAttendance.deleteMany({
+      where: { notes: `${PAYROLL_BRIDGE_PREFIX}${closeId}` },
+    });
+    await this.overtime.unsyncFromPayroll(closeId);
+    await this.prisma.attDay.updateMany({
+      where: { tenantId, userId: { in: userIds }, date: range },
+      data: { locked: false },
+    });
+    await this.prisma.attPeriodClose.delete({ where: { id: closeId } });
+    await this.audit.log(0, 'CLOSE_PERIOD_ROLLBACK', TA_AUDIT.periodClose, closeId, {});
+  }
 
   /** `null` = sem restrição de utilizadores; lista = âmbito ∩ filtros. */
   private async scopedIds(
@@ -993,10 +1024,18 @@ export class AttendanceRecordsService {
   private async bridgeToPayroll(closeId: string, days: AttDay[]): Promise<number> {
     const unpaid = days.filter(d => d.unpaidAbsence);
     if (unpaid.length === 0) return 0;
-    const existing = await this.prisma.userAttendance.findMany({
-      where: { OR: unpaid.map(d => ({ userId: d.userId, date: d.date })) },
-      select: { userId: true, date: true },
-    });
+    // Em blocos: um OR com um par por falta passa o limite de parâmetros do Postgres numa empresa grande.
+    const existing: Array<{ userId: number; date: Date }> = [];
+    for (let i = 0; i < unpaid.length; i += BRIDGE_CHUNK) {
+      existing.push(
+        ...(await this.prisma.userAttendance.findMany({
+          where: {
+            OR: unpaid.slice(i, i + BRIDGE_CHUNK).map(d => ({ userId: d.userId, date: d.date })),
+          },
+          select: { userId: true, date: true },
+        })),
+      );
+    }
     const taken = new Set(existing.map(e => `${e.userId}|${dateToYmd(e.date)}`));
     const data = unpaid
       .filter(d => !taken.has(`${d.userId}|${dateToYmd(d.date)}`))
