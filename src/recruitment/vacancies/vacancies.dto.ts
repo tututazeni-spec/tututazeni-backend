@@ -317,7 +317,7 @@ export class AddVacancyChannelDto {
   @IsOptional()
   @IsUrl({ require_protocol: true, protocols: ['http', 'https'] })
   @MaxLength(500)
-  url?: string;
+  postUrl?: string;
 
   @ApiPropertyOptional({ default: 0 })
   @IsOptional()

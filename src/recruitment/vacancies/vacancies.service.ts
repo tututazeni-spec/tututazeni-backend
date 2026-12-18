@@ -299,7 +299,7 @@ export class VacanciesService {
         vacancyId: id,
         type: dto.type,
         name: dto.name,
-        url: dto.url,
+        url: dto.postUrl,
         cost: dto.cost ?? 0,
         currency: dto.currency ?? vacancy.currency,
         publishedAt: vacancy.status === 'PUBLISHED' ? new Date() : null,

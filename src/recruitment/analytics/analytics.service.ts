@@ -153,7 +153,7 @@ export class AnalyticsService {
       vacanciesByRecruiter: this.count(
         vacancies.map(v => String(v.recruiterId ?? 'sem recrutador')),
       ),
-      diversity: null,
+      diversity: null as null,
     };
   }
 

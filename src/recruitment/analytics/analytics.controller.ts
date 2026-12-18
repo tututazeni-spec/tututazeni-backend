@@ -45,6 +45,6 @@ export class AnalyticsController {
       'Content-Disposition': 'attachment; filename="recrutamento-indicadores.csv"',
     });
     // BOM para o Excel reconhecer UTF-8.
-    res.send(`﻿${csv}`);
+    res.send(`${String.fromCharCode(0xfeff)}${csv}`);
   }
 }

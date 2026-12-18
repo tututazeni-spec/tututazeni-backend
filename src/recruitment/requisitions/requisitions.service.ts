@@ -138,7 +138,7 @@ export class RequisitionsService {
     if (!EDITABLE.includes(row.status)) {
       throw new ConflictException('Só é possível editar requisições em rascunho ou devolvidas.');
     }
-    this.validateBusinessRules({ ...row, ...dto, attachments: undefined });
+    this.validateBusinessRules({ ...row, ...dto });
     const { attachments, deadline, ...rest } = dto;
     const updated = await this.prisma.jobRequisition.update({
       where: { id },
