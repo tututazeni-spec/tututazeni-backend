@@ -21,6 +21,9 @@ export type RecruitmentSettingsView = Omit<
   offerChain: RecruitmentApprovalRole[];
 };
 
+/** Segmentos fixos das rotas públicas (/public/careers/<segmento>/…): não podem ser slugs de portal. */
+const RESERVED_SLUGS = ['applications', 'assessments', 'references', 'offers'];
+
 @Injectable()
 export class RecruitmentSettingsService {
   constructor(
@@ -50,7 +53,7 @@ export class RecruitmentSettingsService {
     const tenantId = await this.resolveTenantId();
     const { requisitionChain, offerChain, ...rest } = dto;
     // 'applications' é um segmento fixo das rotas públicas (/public/careers/applications/:token).
-    if (dto.portalSlug === 'applications') {
+    if (dto.portalSlug && RESERVED_SLUGS.includes(dto.portalSlug)) {
       throw new BadRequestException('Esse endereço (slug) é reservado. Escolha outro.');
     }
     if (requisitionChain && requisitionChain.length === 0) {

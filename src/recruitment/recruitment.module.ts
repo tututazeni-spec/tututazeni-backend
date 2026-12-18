@@ -17,6 +17,11 @@ import { CandidatesController } from './candidates/candidates.controller';
 import { CandidatesService } from './candidates/candidates.service';
 import { ApplicationsController } from './applications/applications.controller';
 import { ApplicationsService } from './applications/applications.service';
+import { InterviewsController } from './interviews/interviews.controller';
+import { InterviewsService } from './interviews/interviews.service';
+import { AssessmentsController } from './assessments/assessments.controller';
+import { AssessmentsPublicController } from './assessments/assessments-public.controller';
+import { AssessmentsService } from './assessments/assessments.service';
 import { CareersPortalController } from './careers-portal/careers-portal.controller';
 import { CareersPortalService } from './careers-portal/careers-portal.service';
 
@@ -29,6 +34,9 @@ import { CareersPortalService } from './careers-portal/careers-portal.service';
     CandidatesController,
     ApplicationsController,
     CareersPortalController,
+    InterviewsController,
+    AssessmentsController,
+    AssessmentsPublicController,
   ],
   providers: [
     RecruitmentAuditService,
@@ -38,6 +46,8 @@ import { CareersPortalService } from './careers-portal/careers-portal.service';
     CandidatesService,
     ApplicationsService,
     CareersPortalService,
+    InterviewsService,
+    AssessmentsService,
   ],
   exports: [
     RecruitmentAuditService,

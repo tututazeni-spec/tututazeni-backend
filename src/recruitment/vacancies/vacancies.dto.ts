@@ -332,3 +332,29 @@ export class AddVacancyChannelDto {
   @MaxLength(3)
   currency?: string;
 }
+
+export class UpdateStageDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(100)
+  name?: string;
+
+  @ApiPropertyOptional({
+    description: 'Dias máximos nesta etapa antes de gerar alerta (omissão: definição do tenant).',
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(90)
+  @Type(() => Number)
+  slaDays?: number | null;
+
+  @ApiPropertyOptional({
+    description: 'Teste enviado automaticamente ao entrar na etapa (null remove).',
+  })
+  @IsOptional()
+  @IsString()
+  assessmentId?: string | null;
+}

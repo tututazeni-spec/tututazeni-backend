@@ -16,6 +16,7 @@ import { MailService } from '../../mail/mail.service';
 import { buildPaginatedResponse } from '../../common/helpers/pagination.helper';
 import { CurrentUserData } from '../../common/types/current-user';
 import { RecruitmentAuditService } from '../recruitment-audit.service';
+import { AssessmentsService } from '../assessments/assessments.service';
 import { RecruitmentSettingsService } from '../settings/recruitment-settings.service';
 import { RECRUITMENT_AUDIT } from '../recruitment.constants';
 import { assertCanWrite, isRecruitmentAdmin, pageParams, roleNameOf } from '../recruitment-access';
@@ -54,6 +55,7 @@ export class ApplicationsService {
     private readonly settings: RecruitmentSettingsService,
     private readonly audit: RecruitmentAuditService,
     private readonly mail: MailService,
+    private readonly assessments: AssessmentsService,
   ) {}
 
   // ─── Criação ─────────────────────────────────────────────────────────────
@@ -280,6 +282,8 @@ export class ApplicationsService {
       from: a.stageId,
       to: stage.id,
     });
+    // Etapa com teste associado: envia o convite automaticamente (não bloqueia a movimentação).
+    if (stage.assessmentId) await this.assessments.sendAutomatic(id, stage.assessmentId, user.id);
     return this.findOne(user, id);
   }
 

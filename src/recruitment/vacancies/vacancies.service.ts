@@ -22,6 +22,7 @@ import {
   pageParams,
 } from '../recruitment-access';
 import {
+  UpdateStageDto,
   AddVacancyChannelDto,
   CreateVacancyDto,
   UpdateVacancyDto,
@@ -323,6 +324,34 @@ export class VacanciesService {
     if (count === 0) throw new NotFoundException('Canal não encontrado.');
     await this.audit.log(user.id, 'CHANNEL_REMOVE', RECRUITMENT_AUDIT.vacancy, id, { channelId });
     return { removed: true };
+  }
+
+  /** Etapa do pipeline: nome, SLA e teste associado (envio automático ao entrar). */
+  async updateStage(user: CurrentUserData, id: string, stageId: string, dto: UpdateStageDto) {
+    assertCanWrite(user);
+    const vacancy = await this.findOrThrow(id);
+    this.assertCanManage(user, vacancy);
+    const stage = vacancy.stages.find(s => s.id === stageId);
+    if (!stage) throw new NotFoundException('Etapa não encontrada nesta vaga.');
+    if (dto.assessmentId) {
+      const ok = await this.prisma.recruitmentAssessment.count({
+        where: { id: dto.assessmentId, tenantId: vacancy.tenantId, status: 'ACTIVE' },
+      });
+      if (ok === 0) throw new BadRequestException('Teste inexistente ou não ativo.');
+    }
+    await this.prisma.applicationStage.update({
+      where: { id: stageId },
+      data: {
+        ...(dto.name !== undefined ? { name: dto.name } : {}),
+        ...(dto.slaDays !== undefined ? { slaDays: dto.slaDays } : {}),
+        ...(dto.assessmentId !== undefined ? { assessmentId: dto.assessmentId } : {}),
+      },
+    });
+    await this.audit.log(user.id, 'STAGE_UPDATE', RECRUITMENT_AUDIT.vacancy, id, {
+      stageId,
+      changed: Object.keys(dto),
+    });
+    return this.findOne(user, id);
   }
 
   // ─── KPIs ────────────────────────────────────────────────────────────────

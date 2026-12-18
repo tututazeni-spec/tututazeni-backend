@@ -21,6 +21,7 @@ import { CurrentUserData } from '../../common/types/current-user';
 import { RECRUITMENT_MANAGER_ROLES, RECRUITMENT_READ_ROLES } from '../recruitment.constants';
 import { VacanciesService } from './vacancies.service';
 import {
+  UpdateStageDto,
   AddVacancyChannelDto,
   ChangeVacancyStatusDto,
   CreateVacancyDto,
@@ -84,6 +85,18 @@ export class VacanciesController {
     @Body() dto: ChangeVacancyStatusDto,
   ) {
     return this.vacancies.changeStatus(user, id, dto.status);
+  }
+
+  @Patch(':id/stages/:stageId')
+  @Roles(...RECRUITMENT_MANAGER_ROLES)
+  @ApiOperation({ summary: 'Configurar etapa do pipeline (nome, SLA, teste automático)' })
+  updateStage(
+    @CurrentUser() user: CurrentUserData,
+    @Param('id') id: string,
+    @Param('stageId') stageId: string,
+    @Body() dto: UpdateStageDto,
+  ) {
+    return this.vacancies.updateStage(user, id, stageId, dto);
   }
 
   @Post(':id/duplicate')
