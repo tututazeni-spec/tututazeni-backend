@@ -5,7 +5,7 @@
 // (único por origem). Risco ALTO/CRÍTICO exige responsável e data de revisão.
 import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
-import { ComplianceRiskLevel, ComplianceRiskStatus, Prisma, RiskLevel } from '@prisma/client';
+import { ComplianceRiskLevel, Prisma, RiskLevel } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { NotificationsService } from '../../notifications/notifications.service';
 import { buildPaginatedResponse } from '../../common/helpers/pagination.helper';
