@@ -105,7 +105,7 @@ export class InterviewsService {
       scheduledAt: start.toISOString(),
     });
     await this.notifyInvite(created, 'convite');
-    return this.present(user, created);
+    return this.present(user, created, await this.names([created]));
   }
 
   async reschedule(user: CurrentUserData, id: string, dto: RescheduleInterviewDto) {
@@ -139,7 +139,7 @@ export class InterviewsService {
       to: start.toISOString(),
     });
     await this.notifyInvite(updated, 'reagendamento');
-    return this.present(user, updated);
+    return this.present(user, updated, await this.names([updated]));
   }
 
   async cancel(user: CurrentUserData, id: string, dto: CancelInterviewDto) {
@@ -159,7 +159,7 @@ export class InterviewsService {
       reason: dto.reason,
     });
     await this.notifyInvite(updated, 'cancelamento');
-    return this.present(user, updated);
+    return this.present(user, updated, await this.names([updated]));
   }
 
   async markNoShow(user: CurrentUserData, id: string) {
@@ -173,7 +173,7 @@ export class InterviewsService {
       include: INCLUDE,
     });
     await this.audit.log(user.id, 'NO_SHOW', RECRUITMENT_AUDIT.interview, id, {});
-    return this.present(user, updated);
+    return this.present(user, updated, await this.names([updated]));
   }
 
   // ─── Consulta ────────────────────────────────────────────────────────────
@@ -204,8 +204,9 @@ export class InterviewsService {
       }),
       this.prisma.recruitmentInterview.count({ where }),
     ]);
+    const names = await this.names(rows);
     return buildPaginatedResponse(
-      rows.map(r => this.present(user, r)),
+      rows.map(r => this.present(user, r, names)),
       total,
       page,
       limit,
@@ -215,7 +216,7 @@ export class InterviewsService {
   async findOne(user: CurrentUserData, id: string) {
     const row = await this.findOrThrow(id);
     this.assertCanSee(user, row);
-    return this.present(user, row);
+    return this.present(user, row, await this.names([row]));
   }
 
   /** Critérios da ficha: os da vaga ou, sem configuração, uma avaliação global. */
@@ -353,13 +354,25 @@ export class InterviewsService {
   }
 
   /** Esconde as fichas dos colegas a quem ainda não submeteu a sua (avaliação cega). */
-  private present(user: CurrentUserData, row: InterviewRow) {
+  /** Nomes dos entrevistadores (os participantes guardam só o id do utilizador). */
+  private async names(rows: InterviewRow[]): Promise<Map<number, string>> {
+    const ids = [...new Set(rows.flatMap(r => r.participants.map(p => p.userId)))];
+    if (ids.length === 0) return new Map();
+    const users = await this.prisma.user.findMany({
+      where: { id: { in: ids } },
+      select: { id: true, fullName: true },
+    });
+    return new Map(users.map(u => [u.id, u.fullName]));
+  }
+
+  private present(user: CurrentUserData, row: InterviewRow, names: Map<number, string>) {
     const admin = isRecruitmentAdmin(user);
     const mine = row.scorecards.some(s => s.evaluatorId === user.id);
     const { application, ...rest } = row;
     const vac = application.vacancy;
     return {
       ...rest,
+      participants: row.participants.map(p => ({ ...p, fullName: names.get(p.userId) ?? null })),
       candidate: application.candidate,
       vacancy: vac ? { id: vac.id, code: vac.code, title: vac.title } : null,
       criteria: this.criteriaFor(row),
