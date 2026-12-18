@@ -17,6 +17,7 @@ import { MailService } from '../../mail/mail.service';
 import { buildPaginatedResponse } from '../../common/helpers/pagination.helper';
 import { RecruitmentSettingsService } from '../settings/recruitment-settings.service';
 import { pageParams } from '../recruitment-access';
+import { TalentPoolService } from '../talent-pool/talent-pool.service';
 import {
   PublicApplicantDto,
   PublicApplyDto,
@@ -76,6 +77,7 @@ export class CareersPortalService {
     private readonly prisma: PrismaService,
     private readonly settings: RecruitmentSettingsService,
     private readonly mail: MailService,
+    private readonly talentPool: TalentPoolService,
   ) {}
 
   // ─── Leitura ─────────────────────────────────────────────────────────────
@@ -233,6 +235,7 @@ export class CareersPortalService {
         },
       },
     });
+    await this.talentPool.addToDefaultPool(candidate.id, 'SPONTANEOUS');
     await this.confirmByEmail(candidate.email, candidate.fullName, 'candidatura espontânea', token);
     return { applicationId: app.id, trackingToken: token };
   }

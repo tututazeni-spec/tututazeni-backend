@@ -27,6 +27,7 @@ import { CurrentUserData } from '../../common/types/current-user';
 import { RecruitmentAuditService } from '../recruitment-audit.service';
 import { RecruitmentSettingsService } from '../settings/recruitment-settings.service';
 import { ReferencesService } from '../references/references.service';
+import { TalentPoolService } from '../talent-pool/talent-pool.service';
 import { APPROVAL_STEP_ROLES, RECRUITMENT_AUDIT } from '../recruitment.constants';
 import { assertCanWrite, isRecruitmentAdmin, pageParams, roleNameOf } from '../recruitment-access';
 import {
@@ -81,6 +82,7 @@ export class OffersService {
     private readonly pdf: PdfService,
     private readonly users: UsersService,
     private readonly references: ReferencesService,
+    private readonly talentPool: TalentPoolService,
   ) {}
 
   // ─── CRUD ────────────────────────────────────────────────────────────────
@@ -443,6 +445,7 @@ export class OffersService {
       }),
     ]);
     await this.closeVacancyIfFilled(o);
+    await this.talentPool.syncReferralStatus(o.application.candidateId, 'HIRED');
     await this.notifyUser(
       o.createdById,
       'Proposta aceite',

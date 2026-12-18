@@ -17,6 +17,7 @@ import { buildPaginatedResponse } from '../../common/helpers/pagination.helper';
 import { CurrentUserData } from '../../common/types/current-user';
 import { RecruitmentAuditService } from '../recruitment-audit.service';
 import { AssessmentsService } from '../assessments/assessments.service';
+import { TalentPoolService } from '../talent-pool/talent-pool.service';
 import { RecruitmentSettingsService } from '../settings/recruitment-settings.service';
 import { RECRUITMENT_AUDIT } from '../recruitment.constants';
 import { assertCanWrite, isRecruitmentAdmin, pageParams, roleNameOf } from '../recruitment-access';
@@ -56,6 +57,7 @@ export class ApplicationsService {
     private readonly audit: RecruitmentAuditService,
     private readonly mail: MailService,
     private readonly assessments: AssessmentsService,
+    private readonly talentPool: TalentPoolService,
   ) {}
 
   // ─── Criação ─────────────────────────────────────────────────────────────
@@ -447,6 +449,9 @@ export class ApplicationsService {
       }),
     ]);
     await this.audit.log(user.id, status, RECRUITMENT_AUDIT.application, id, { reason });
+    // Entrada automática no banco geral de talentos (só se houver consentimento válido).
+    if (status === 'TALENT_POOL')
+      await this.talentPool.addToDefaultPool(a.candidateId, 'END_OF_PROCESS', user.id);
     return this.findOne(user, id);
   }
 

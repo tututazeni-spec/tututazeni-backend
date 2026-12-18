@@ -33,6 +33,10 @@ import { ReferencesService } from './references/references.service';
 import { OffersController } from './offers/offers.controller';
 import { OffersPublicController } from './offers/offers-public.controller';
 import { OffersService } from './offers/offers.service';
+import { TalentPoolController } from './talent-pool/talent-pool.controller';
+import { TalentPoolService } from './talent-pool/talent-pool.service';
+import { AnalyticsController } from './analytics/analytics.controller';
+import { AnalyticsService } from './analytics/analytics.service';
 import { CareersPortalController } from './careers-portal/careers-portal.controller';
 import { CareersPortalService } from './careers-portal/careers-portal.service';
 
@@ -61,6 +65,8 @@ import { CareersPortalService } from './careers-portal/careers-portal.service';
     ReferencesPublicController,
     OffersController,
     OffersPublicController,
+    TalentPoolController,
+    AnalyticsController,
   ],
   providers: [
     RecruitmentAuditService,
@@ -75,6 +81,8 @@ import { CareersPortalService } from './careers-portal/careers-portal.service';
     CvScreeningService,
     ReferencesService,
     OffersService,
+    TalentPoolService,
+    AnalyticsService,
   ],
   exports: [
     RecruitmentAuditService,
