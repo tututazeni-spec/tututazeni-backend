@@ -157,31 +157,35 @@ export class AnalyticsService {
     };
   }
 
-  /** CSV agregado (um cabeçalho + linhas «indicador;valor»), pronto para Excel (separador ;). */
+  /** CSV agregado (vírgula como separador — mesma convenção do frontend/parseCsv). */
   async csv(user: CurrentUserData, q: AnalyticsQueryDto): Promise<string> {
     const o = await this.overview(user, q);
-    const lines: string[] = ['Indicador;Valor'];
     const k = o.kpis;
-    lines.push(
-      `Tempo médio de preenchimento (dias);${k.timeToFillDays ?? ''}`,
-      `Tempo médio até contratar (dias);${k.timeToHireDays ?? ''}`,
-      `Custo por contratação;${k.costPerHire ?? ''}`,
-      `Custo total de canais;${k.totalCost}`,
-      `Taxa de aceitação de propostas (%);${k.offerAcceptanceRate ?? ''}`,
-      `Retenção aos 90 dias (%);${k.retention90 ?? ''}`,
-      `Contratações;${k.hires}`,
-      `Candidaturas;${k.applications}`,
-      '',
-      'Etapa;Candidaturas',
-      ...o.funnel.map(f => `${f.stage};${f.count}`),
-      '',
-      'Fonte;Candidaturas;Contratações',
-      ...o.bySource.map(s => `${s.source};${s.applications};${s.hires}`),
-      '',
-      'Canal;Custo',
-      ...o.costByChannel.map(c => `${c.type};${c.cost}`),
-    );
-    return lines.join('\r\n');
+    const cell = (v: unknown): string => {
+      const t = v === null || v === undefined ? '' : String(v);
+      return /[",\r\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
+    };
+    const row = (...cols: unknown[]) => cols.map(cell).join(',');
+    return [
+      row('Indicador', 'Valor'),
+      row('Tempo médio de preenchimento (dias)', k.timeToFillDays),
+      row('Tempo médio até contratar (dias)', k.timeToHireDays),
+      row('Custo por contratação', k.costPerHire),
+      row('Custo total de canais', k.totalCost),
+      row('Taxa de aceitação de propostas (%)', k.offerAcceptanceRate),
+      row('Retenção aos 90 dias (%)', k.retention90),
+      row('Contratações', k.hires),
+      row('Candidaturas', k.applications),
+      row(''),
+      row('Etapa', 'Candidaturas'),
+      ...o.funnel.map(f => row(f.stage, f.count)),
+      row(''),
+      row('Fonte', 'Candidaturas', 'Contratações'),
+      ...o.bySource.map(s => row(s.source, s.applications, s.hires)),
+      row(''),
+      row('Canal', 'Custo'),
+      ...o.costByChannel.map(c => row(c.type, c.cost)),
+    ].join('\r\n');
   }
 
   /** Candidaturas distintas que chegaram a cada tipo de etapa (ordem do pipeline). */
