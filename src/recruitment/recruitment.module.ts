@@ -25,11 +25,27 @@ import { AssessmentsService } from './assessments/assessments.service';
 import { AiTutorModule } from '../ai-tutor/ai-tutor.module';
 import { CvScreeningController } from './cv-screening/cv-screening.controller';
 import { CvScreeningService } from './cv-screening/cv-screening.service';
+import { PdfModule } from '../pdf/pdf.module';
+import { UsersModule } from '../users/users.module';
+import { ReferencesController } from './references/references.controller';
+import { ReferencesPublicController } from './references/references-public.controller';
+import { ReferencesService } from './references/references.service';
+import { OffersController } from './offers/offers.controller';
+import { OffersPublicController } from './offers/offers-public.controller';
+import { OffersService } from './offers/offers.service';
 import { CareersPortalController } from './careers-portal/careers-portal.controller';
 import { CareersPortalService } from './careers-portal/careers-portal.service';
 
 @Module({
-  imports: [PrismaModule, AuditModule, NotificationsModule, MailModule, AiTutorModule],
+  imports: [
+    PrismaModule,
+    AuditModule,
+    NotificationsModule,
+    MailModule,
+    AiTutorModule,
+    PdfModule,
+    UsersModule,
+  ],
   controllers: [
     RecruitmentSettingsController,
     RequisitionsController,
@@ -41,6 +57,10 @@ import { CareersPortalService } from './careers-portal/careers-portal.service';
     AssessmentsController,
     AssessmentsPublicController,
     CvScreeningController,
+    ReferencesController,
+    ReferencesPublicController,
+    OffersController,
+    OffersPublicController,
   ],
   providers: [
     RecruitmentAuditService,
@@ -53,6 +73,8 @@ import { CareersPortalService } from './careers-portal/careers-portal.service';
     InterviewsService,
     AssessmentsService,
     CvScreeningService,
+    ReferencesService,
+    OffersService,
   ],
   exports: [
     RecruitmentAuditService,
