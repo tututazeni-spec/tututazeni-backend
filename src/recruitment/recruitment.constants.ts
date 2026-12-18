@@ -64,3 +64,18 @@ export const RECRUITMENT_AUDIT = {
 
 /** Retenção por omissão de dados de candidatos sem consentimento renovado (2 anos). */
 export const DEFAULT_RETENTION_DAYS = 730;
+
+/** Pipeline por omissão de cada vaga (spec 1.3). As etapas são editáveis por vaga. */
+export const DEFAULT_PIPELINE: ReadonlyArray<{
+  key: string;
+  name: string;
+  kind: 'NEW' | 'SCREENING' | 'HR_INTERVIEW' | 'TEST' | 'MANAGER_INTERVIEW' | 'OFFER' | 'HIRED';
+}> = [
+  { key: 'new', name: 'Nova', kind: 'NEW' },
+  { key: 'screening', name: 'Triagem', kind: 'SCREENING' },
+  { key: 'hr-interview', name: 'Entrevista RH', kind: 'HR_INTERVIEW' },
+  { key: 'test', name: 'Teste', kind: 'TEST' },
+  { key: 'manager-interview', name: 'Entrevista Gestor', kind: 'MANAGER_INTERVIEW' },
+  { key: 'offer', name: 'Proposta', kind: 'OFFER' },
+  { key: 'hired', name: 'Contratado', kind: 'HIRED' },
+];
