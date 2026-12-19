@@ -18015,3 +18015,472 @@ model StoredFile {
   @@index([claimedByType, claimedById])
   @@map("stored_files")
 }
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Módulo 16 — IA aplicada ao RH (docs/ia-aplicada-rh.md)
+// Camada comum (AI Core) + 12 abas. Tudo por tenant, desactivado por defeito.
+// Decisão: as entidades AiSkillInference / AiTalentSuggestion / AiCareerSuggestion /
+// AiLearningSuggestion do documento são tipos (`kind`) de AiSuggestion — uma só fila de
+// validação humana, um só fluxo Aceitar/Editar/Rejeitar. AiAuditLog é o AiRequestLog +
+// a cadeia SHA-256 comum (regra 12), sem um segundo registo de auditoria.
+// ═══════════════════════════════════════════════════════════════════════════
+
+enum AiDataClass {
+  PUBLIC
+  AGGREGATED
+  PSEUDONYMIZED
+  PERSONAL
+  SENSITIVE
+}
+
+enum AiFeature {
+  HR_ASSISTANT
+  RECRUITMENT
+  LEARNING
+  PERFORMANCE
+  SKILLS
+  TALENT
+  WORKFORCE
+  SENTIMENT
+  DOCUMENTS
+  KNOWLEDGE
+  CAREER
+  RISK
+}
+
+enum AiSuggestionStatus {
+  PROPOSED
+  ACCEPTED
+  EDITED
+  REJECTED
+  EXPIRED
+}
+
+enum AiRequestStatus {
+  OK
+  ERROR
+  BLOCKED
+  QUOTA
+  DEGRADED
+  INVALID
+}
+
+enum AiRiskStatus {
+  NEW
+  IN_REVIEW
+  CONFIRMED
+  FALSE_POSITIVE
+  RESOLVED
+}
+
+enum AiExtractionStatus {
+  PENDING_REVIEW
+  CONFIRMED
+  REJECTED
+}
+
+model AiSettings {
+  id                   String   @id @default(cuid())
+  tenantId             String   @unique
+  /// Interruptor de emergência: desliga toda a IA do tenant sem deploy.
+  killSwitch           Boolean  @default(false)
+  retentionDays        Int      @default(180)
+  conversationRetentionDays Int @default(90)
+  /// Número mínimo de pessoas/respostas para mostrar qualquer agregado.
+  minGroupSize         Int      @default(5)
+  monthlyTokenQuota    Int      @default(2000000)
+  userDailyRequests    Int      @default(100)
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  @@map("ai_settings")
+}
+
+model AiFeatureConfig {
+  id            String      @id @default(cuid())
+  tenantId      String
+  feature       AiFeature
+  enabled       Boolean     @default(false)
+  /// Classificação máxima de dados que esta funcionalidade pode enviar ao fornecedor.
+  maxDataClass  AiDataClass @default(PSEUDONYMIZED)
+  modelOverride String?
+  /// Limiares e opções próprias da aba (ex.: sensibilidade de risco).
+  options       Json?
+  enabledAt     DateTime?
+  enabledById   Int?
+  updatedAt     DateTime    @updatedAt
+  createdAt     DateTime    @default(now())
+
+  @@unique([tenantId, feature])
+  @@map("ai_feature_configs")
+}
+
+model AiProviderConfig {
+  id                String      @id @default(cuid())
+  tenantId          String
+  provider          String
+  /// Classificação máxima aceite por este fornecedor (planos gratuitos podem treinar com os dados).
+  maxDataClass      AiDataClass @default(PSEUDONYMIZED)
+  paidPlan          Boolean     @default(false)
+  excludesTraining  Boolean     @default(false)
+  termsConfirmedAt  DateTime?
+  termsConfirmedById Int?
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
+
+  @@unique([tenantId, provider])
+  @@map("ai_provider_configs")
+}
+
+model AiPrompt {
+  id            String            @id @default(cuid())
+  tenantId      String
+  key           String
+  feature       AiFeature
+  description   String?
+  activeVersion Int               @default(1)
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+  versions      AiPromptVersion[]
+
+  @@unique([tenantId, key])
+  @@map("ai_prompts")
+}
+
+model AiPromptVersion {
+  id          String   @id @default(cuid())
+  promptId    String
+  version     Int
+  system      String   @db.Text
+  userTemplate String  @db.Text
+  notes       String?
+  createdById Int?
+  createdAt   DateTime @default(now())
+  prompt      AiPrompt @relation(fields: [promptId], references: [id], onDelete: Cascade)
+
+  @@unique([promptId, version])
+  @@map("ai_prompt_versions")
+}
+
+model AiRequestLog {
+  id              String          @id @default(cuid())
+  tenantId        String
+  userId          Int?
+  feature         AiFeature
+  purpose         String
+  /// Categorias de dados enviadas (nunca o conteúdo em bruto).
+  dataCategories  String[]
+  dataClass       AiDataClass     @default(PUBLIC)
+  provider        String?
+  model           String?
+  promptKey       String?
+  promptVersion   Int?
+  status          AiRequestStatus
+  errorCode       String?
+  tokens          Int             @default(0)
+  durationMs      Int             @default(0)
+  cached          Boolean         @default(false)
+  redactions      Int             @default(0)
+  suggestionId    String?
+  createdAt       DateTime        @default(now())
+
+  @@index([tenantId, createdAt])
+  @@index([tenantId, feature, createdAt])
+  @@index([tenantId, userId, createdAt])
+  @@map("ai_request_logs")
+}
+
+model AiSuggestion {
+  id             String             @id @default(cuid())
+  tenantId       String
+  feature        AiFeature
+  kind           String
+  /// Colaborador a quem a sugestão diz respeito (quando aplicável).
+  subjectUserId  Int?
+  /// Quem pediu/recebe a sugestão (visibilidade base).
+  createdById    Int?
+  targetType     String?
+  targetId       String?
+  title          String
+  payload        Json
+  rationale      String             @db.Text
+  confidence     Float              @default(0.5)
+  dataCategories String[]
+  limitations    String?
+  status         AiSuggestionStatus @default(PROPOSED)
+  editedPayload  Json?
+  decidedById    Int?
+  decidedAt      DateTime?
+  decisionReason String?
+  expiresAt      DateTime?
+  requestLogId   String?
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+  feedback       AiSuggestionFeedback[]
+
+  @@index([tenantId, feature, status])
+  @@index([tenantId, subjectUserId])
+  @@index([tenantId, createdById])
+  @@map("ai_suggestions")
+}
+
+model AiSuggestionFeedback {
+  id           String       @id @default(cuid())
+  suggestionId String
+  userId       Int
+  helpful      Boolean
+  comment      String?
+  createdAt    DateTime     @default(now())
+  suggestion   AiSuggestion @relation(fields: [suggestionId], references: [id], onDelete: Cascade)
+
+  @@unique([suggestionId, userId])
+  @@map("ai_suggestion_feedback")
+}
+
+model AiConsentNotice {
+  id               String    @id @default(cuid())
+  tenantId         String
+  feature          AiFeature
+  version          Int       @default(1)
+  title            String
+  body             String    @db.Text
+  requiresAcceptance Boolean @default(false)
+  active           Boolean   @default(true)
+  createdAt        DateTime  @default(now())
+  acceptances      AiConsentAcceptance[]
+
+  @@unique([tenantId, feature, version])
+  @@map("ai_consent_notices")
+}
+
+model AiConsentAcceptance {
+  id         String          @id @default(cuid())
+  noticeId   String
+  userId     Int
+  acceptedAt DateTime        @default(now())
+  notice     AiConsentNotice @relation(fields: [noticeId], references: [id], onDelete: Cascade)
+
+  @@unique([noticeId, userId])
+  @@map("ai_consent_acceptances")
+}
+
+model AiQuotaUsage {
+  id        String    @id @default(cuid())
+  tenantId  String
+  /// Dia (UTC) no formato yyyy-mm-dd; o consumo mensal soma os dias do mês.
+  day       String
+  userId    Int
+  feature   AiFeature
+  requests  Int       @default(0)
+  tokens    Int       @default(0)
+
+  @@unique([tenantId, day, userId, feature])
+  @@index([tenantId, day])
+  @@map("ai_quota_usage")
+}
+
+model AiEvaluationRun {
+  id          String    @id @default(cuid())
+  tenantId    String
+  feature     AiFeature
+  promptKey   String?
+  promptVersion Int?
+  total       Int
+  passed      Int
+  metrics     Json?
+  createdById Int?
+  createdAt   DateTime  @default(now())
+
+  @@index([tenantId, feature, createdAt])
+  @@map("ai_evaluation_runs")
+}
+
+model AiBiasReport {
+  id          String    @id @default(cuid())
+  tenantId    String
+  feature     AiFeature
+  periodStart DateTime
+  periodEnd   DateTime
+  /// Agregado por etapa/grupo; grupos abaixo do mínimo são suprimidos.
+  findings    Json
+  flagged     Int       @default(0)
+  createdById Int?
+  createdAt   DateTime  @default(now())
+
+  @@index([tenantId, feature, createdAt])
+  @@map("ai_bias_reports")
+}
+
+model AiKnowledgeChunk {
+  id          String   @id @default(cuid())
+  tenantId    String
+  sourceType  String
+  sourceId    String
+  title       String
+  section     String?
+  version     String?
+  content     String   @db.Text
+  contentHash String
+  /// ACL do documento original: vazio = qualquer autenticado.
+  allowedRoles String[] @default([])
+  departmentId Int?
+  archived    Boolean  @default(false)
+  indexedAt   DateTime @default(now())
+
+  @@unique([tenantId, sourceType, sourceId, section])
+  @@index([tenantId, archived])
+  @@map("ai_knowledge_chunks")
+}
+
+model AiConversation {
+  id        String   @id @default(cuid())
+  tenantId  String
+  userId    Int
+  feature   AiFeature @default(HR_ASSISTANT)
+  title     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  messages  AiConversationMessage[]
+
+  @@index([tenantId, userId, updatedAt])
+  @@map("ai_conversations")
+}
+
+model AiConversationMessage {
+  id             String         @id @default(cuid())
+  conversationId String
+  role           String
+  content        String         @db.Text
+  sources        Json?
+  helpful        Boolean?
+  createdAt      DateTime       @default(now())
+  conversation   AiConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt])
+  @@map("ai_conversation_messages")
+}
+
+model AiDocumentExtraction {
+  id             String             @id @default(cuid())
+  tenantId       String
+  uploadedById   Int
+  fileName       String
+  fileRef        String?
+  docType        String?
+  docTypeConfidence Float?
+  sensitive      Boolean            @default(false)
+  status         AiExtractionStatus @default(PENDING_REVIEW)
+  targetUserId   Int?
+  checks         Json?
+  reviewedById   Int?
+  reviewedAt     DateTime?
+  createdAt      DateTime           @default(now())
+  fields         AiExtractedField[]
+
+  @@index([tenantId, status])
+  @@map("ai_document_extractions")
+}
+
+model AiExtractedField {
+  id           String               @id @default(cuid())
+  extractionId String
+  key          String
+  value        String?
+  /// Valor corrigido pelo revisor (o original da IA nunca se perde).
+  correctedValue String?
+  confidence   Float                @default(0.5)
+  masked       Boolean              @default(false)
+  extraction   AiDocumentExtraction @relation(fields: [extractionId], references: [id], onDelete: Cascade)
+
+  @@index([extractionId])
+  @@map("ai_extracted_fields")
+}
+
+model AiSentimentBatch {
+  id          String    @id @default(cuid())
+  tenantId    String
+  surveyId    Int?
+  label       String
+  total       Int
+  positive    Int
+  neutral     Int
+  negative    Int
+  /// Índice agregado -100..100.
+  index       Int
+  summary     String?   @db.Text
+  suppressed  Boolean   @default(false)
+  createdById Int?
+  createdAt   DateTime  @default(now())
+  topics      AiSentimentTopic[]
+
+  @@index([tenantId, createdAt])
+  @@map("ai_sentiment_batches")
+}
+
+model AiSentimentTopic {
+  id        String           @id @default(cuid())
+  batchId   String
+  topic     String
+  groupKey  String?
+  mentions  Int
+  sentiment Int
+  batch     AiSentimentBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
+
+  @@index([batchId])
+  @@map("ai_sentiment_topics")
+}
+
+model AiForecast {
+  id          String   @id @default(cuid())
+  tenantId    String
+  metric      String
+  horizon     Int
+  baseline    Json
+  optimistic  Json
+  pessimistic Json
+  reliability Float    @default(0.5)
+  explanation String?  @db.Text
+  createdById Int?
+  createdAt   DateTime @default(now())
+
+  @@index([tenantId, metric, createdAt])
+  @@map("ai_forecasts")
+}
+
+model AiRiskSignal {
+  id          String       @id @default(cuid())
+  tenantId    String
+  category    String
+  type        String
+  severity    String
+  title       String
+  explanation String       @db.Text
+  data        Json?
+  suggestedAction String?
+  /// Chave estável para não duplicar o mesmo sinal em execuções seguintes.
+  dedupeKey   String
+  status      AiRiskStatus @default(NEW)
+  assigneeId  Int?
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  reviews     AiRiskReview[]
+
+  @@unique([tenantId, dedupeKey])
+  @@index([tenantId, status])
+  @@map("ai_risk_signals")
+}
+
+model AiRiskReview {
+  id         String       @id @default(cuid())
+  signalId   String
+  reviewerId Int
+  fromStatus AiRiskStatus
+  toStatus   AiRiskStatus
+  comment    String?
+  evidence   String?
+  createdAt  DateTime     @default(now())
+  signal     AiRiskSignal @relation(fields: [signalId], references: [id], onDelete: Cascade)
+
+  @@index([signalId])
+  @@map("ai_risk_reviews")
+}

@@ -1,0 +1,44 @@
+// src/ai-hr/ai-hr.module.ts
+// Módulo 16 — IA aplicada ao RH (docs/ia-aplicada-rh.md). Camada comum (AI Core) primeiro; as 12
+// abas entram depois como serviços que usam o AiGatewayService — nunca chamam fornecedores.
+// Só acrescenta: reutiliza a integração existente (AiProvidersService) e a cadeia de auditoria.
+import { Module } from '@nestjs/common';
+import { PrismaModule } from '../prisma/prisma.module';
+import { AuditModule as CommonAuditModule } from '../common/modules/audit.module';
+import { AiTutorModule } from '../ai-tutor/ai-tutor.module';
+import { AiCoreController } from './core/ai-core.controller';
+import { AiProviderPort, ExistingProviderAdapter } from './core/ai-provider.port';
+import { AiSettingsService } from './core/ai-settings.service';
+import { AiPromptsService } from './core/ai-prompts.service';
+import { AiQuotaService } from './core/ai-quota.service';
+import { AiGatewayService } from './core/ai-gateway.service';
+import { AiSuggestionsService } from './core/ai-suggestions.service';
+import { AiConsentService } from './core/ai-consent.service';
+import { AiEvaluationService } from './core/ai-evaluation.service';
+import { AiMaintenanceService } from './core/ai-maintenance.service';
+
+@Module({
+  imports: [PrismaModule, CommonAuditModule, AiTutorModule],
+  controllers: [AiCoreController],
+  providers: [
+    { provide: AiProviderPort, useClass: ExistingProviderAdapter },
+    AiSettingsService,
+    AiPromptsService,
+    AiQuotaService,
+    AiGatewayService,
+    AiSuggestionsService,
+    AiConsentService,
+    AiEvaluationService,
+    AiMaintenanceService,
+  ],
+  // As abas (módulos próprios) importam o AiHrModule e usam o gateway/sugestões.
+  exports: [
+    AiGatewayService,
+    AiSuggestionsService,
+    AiPromptsService,
+    AiSettingsService,
+    AiConsentService,
+    AiEvaluationService,
+  ],
+})
+export class AiHrModule {}
