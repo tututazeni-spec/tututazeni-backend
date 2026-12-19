@@ -6,11 +6,12 @@ import { PrismaModule } from '../prisma/prisma.module';
 import { AuditModule as CommonAuditModule } from '../common/modules/audit.module';
 import { UploadsController } from './uploads.controller';
 import { UploadsService } from './uploads.service';
+import { UploadsCleanupService } from './uploads-cleanup.service';
 
 @Module({
   imports: [PrismaModule, CommonAuditModule],
   controllers: [UploadsController],
-  providers: [UploadsService],
+  providers: [UploadsService, UploadsCleanupService],
   exports: [UploadsService],
 })
 export class UploadsModule {}
