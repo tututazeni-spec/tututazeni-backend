@@ -231,7 +231,7 @@ export class NineBoxMatrixService {
       : [];
     const classified = employees.filter(e => e.classification && e.cycleId !== null);
     const userIds = classified.map(e => e.userId);
-    const classifiedCycleIds = [...new Set(classified.map(e => e.cycleId))];
+    const classifiedCycleIds = [...new Set(classified.map(e => e.cycleId as number))];
 
     const existing = userIds.length
       ? await this.prisma.nineBoxClassification.findMany({
@@ -247,7 +247,7 @@ export class NineBoxMatrixService {
 
     const toCreate: Prisma.NineBoxClassificationCreateManyInput[] = [];
     for (const e of classified) {
-      const c = e.classification;
+      const c = e.classification!;
       const prev = latest.get(`${e.userId}_${e.cycleId}`);
       const unchanged =
         prev &&
@@ -258,7 +258,7 @@ export class NineBoxMatrixService {
       if (unchanged) continue;
       toCreate.push({
         userId: e.userId,
-        cycleId: e.cycleId,
+        cycleId: e.cycleId as number,
         configVersion: active.version,
         performanceScore: c.performance,
         potentialScore: c.potential,

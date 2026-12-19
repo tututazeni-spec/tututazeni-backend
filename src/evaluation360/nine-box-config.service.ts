@@ -142,8 +142,8 @@ function toActive(
     note,
     updatedAt,
     percent: {
-      performance: pct(config.performanceWeights),
-      potential: pct(config.potentialWeights),
+      performance: pct(config.performanceWeights as unknown as Record<string, number>),
+      potential: pct(config.potentialWeights as unknown as Record<string, number>),
     },
   };
 }
