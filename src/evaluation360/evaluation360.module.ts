@@ -8,6 +8,7 @@ import { EventEmitterModule } from '@nestjs/event-emitter';
 import { Evaluation360Service } from './evaluation360.service';
 import { NineBoxMatrixService } from './nine-box-matrix.service';
 import { NineBoxConfigService } from './nine-box-config.service';
+import { NineBoxRecalcService } from './nine-box-recalc.service';
 import { Evaluation360Controller } from './evaluation360.controller';
 import { Evaluation360EventListeners } from './evaluation360.events';
 import { PrismaModule } from '../prisma/prisma.module';
@@ -28,6 +29,7 @@ import { CompetenciesModule } from '../competencies/competencies.module';
     Evaluation360Service,
     NineBoxMatrixService,
     NineBoxConfigService,
+    NineBoxRecalcService,
     Evaluation360EventListeners,
   ],
   exports: [Evaluation360Service],

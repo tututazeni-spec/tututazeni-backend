@@ -5,6 +5,7 @@
 // ============================================================
 
 import { BadRequestException, Injectable } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../common/services/audit.service';
@@ -37,6 +38,7 @@ export class NineBoxConfigService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly events: EventEmitter2,
   ) {}
 
   /** Configuração em vigor (a da BD marcada como activa, senão a de omissão). */
@@ -99,6 +101,8 @@ export class NineBoxConfigService {
       },
       reason: dto.note,
     });
+    // Pesos/limiares novos: reclassifica os ciclos activos com a versão nova.
+    this.events.emit('nine-box.config.updated', {});
     return this.getActive();
   }
 

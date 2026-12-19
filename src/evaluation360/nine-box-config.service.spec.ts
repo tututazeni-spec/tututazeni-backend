@@ -29,10 +29,23 @@ function build(active: unknown = null) {
     $transaction: jest.fn().mockImplementation(fn => fn(tx)),
   };
   const audit = { log: jest.fn().mockResolvedValue(undefined) };
-  return { svc: new NineBoxConfigService(prisma as never, audit as never), prisma, tx, audit };
+  const events = { emit: jest.fn() };
+  return {
+    svc: new NineBoxConfigService(prisma as never, audit as never, events as never),
+    prisma,
+    tx,
+    audit,
+    events,
+  };
 }
 
 describe('NineBoxConfigService', () => {
+  it('ao guardar pesos novos emite o evento de recálculo', async () => {
+    const { svc, events } = build();
+    await svc.update(valid(), 5);
+    expect(events.emit).toHaveBeenCalledWith('nine-box.config.updated', {});
+  });
+
   it('sem registo usa a configuração de omissão (versão 0, 60/80)', async () => {
     const { svc } = build();
     const a = await svc.getActive();

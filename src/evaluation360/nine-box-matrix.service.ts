@@ -206,20 +206,36 @@ export class NineBoxMatrixService {
    * cada cálculo. Chamada explícita (nunca numa leitura).
    */
   async saveSnapshot(query: NineBoxMatrixQueryDto, actorId: number) {
-    const active = await this.configs.getActive();
     const cycles = await this.resolveCycles(query);
-    const employees = await this.classifyEmployees(
+    const result = await this.snapshotCycles(
       cycles.map(c => c.id),
       query.departmentId,
-      active.config,
     );
+    await this.audit.log({
+      action: 'NINE_BOX_SNAPSHOT_SAVED',
+      entity: 'NineBox',
+      userId: actorId,
+      metadata: { filters: query, ...result },
+    });
+    return result;
+  }
+
+  /**
+   * Núcleo do snapshot, sem auditoria nem contexto de pedido: serve tanto a
+   * gravação manual como o recálculo automático (eventos/varrimento).
+   */
+  async snapshotCycles(cycleIds: number[], departmentId?: number) {
+    const active = await this.configs.getActive();
+    const employees = cycleIds.length
+      ? await this.classifyEmployees(cycleIds, departmentId, active.config)
+      : [];
     const classified = employees.filter(e => e.classification && e.cycleId !== null);
     const userIds = classified.map(e => e.userId);
-    const cycleIds = [...new Set(classified.map(e => e.cycleId as number))];
+    const classifiedCycleIds = [...new Set(classified.map(e => e.cycleId as number))];
 
     const existing = userIds.length
       ? await this.prisma.nineBoxClassification.findMany({
-          where: { userId: { in: userIds }, cycleId: { in: cycleIds } },
+          where: { userId: { in: userIds }, cycleId: { in: classifiedCycleIds } },
           orderBy: { calculatedAt: 'desc' },
         })
       : [];
@@ -253,17 +269,6 @@ export class NineBoxMatrixService {
     }
     if (toCreate.length) await this.prisma.nineBoxClassification.createMany({ data: toCreate });
 
-    await this.audit.log({
-      action: 'NINE_BOX_SNAPSHOT_SAVED',
-      entity: 'NineBox',
-      userId: actorId,
-      metadata: {
-        filters: query,
-        configVersion: active.version,
-        saved: toCreate.length,
-        unchanged: classified.length - toCreate.length,
-      },
-    });
     return {
       configVersion: active.version,
       saved: toCreate.length,
