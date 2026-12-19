@@ -38,6 +38,7 @@ const MODULE_PATTERNS: ReadonlyArray<readonly [RegExp, string]> = [
   [/^(history)/i, 'History'],
   [/^(instructor)/i, 'Instructor'],
   [/^(engagement|survey)/i, 'Engagement'],
+  [/^(compliance)/i, 'Compliance'],
   [/^(audit)/i, 'Audit'],
   [/^(setting|config|policy)/i, 'Administração'],
   [/^(user|employee|auth|session)/i, 'Users'],

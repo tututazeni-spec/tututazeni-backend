@@ -43,6 +43,7 @@ import { AnalyticsModule } from './analytics/analytics.module';
 import { ExecutiveReportsModule } from './executive-reports/executive-reports.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { AuditModule } from './audit/audit.module';
+import { ComplianceModule } from './compliance/compliance.module';
 import { FilesModule } from './common/files/files.module';
 import { AiTutorModule } from './ai-tutor/ai-tutor.module';
 import { AvatarTrainingModule } from './avatar-training/avatar-training.module';
@@ -224,6 +225,7 @@ const accessPath = (url = ''): string => url.split('?')[0];
     PdfModule,
     WorkDeclarationModule,
     RecruitmentModule,
+    ComplianceModule,
     DeclarationsModule,
     DocumentRepositoryModule,
     CareerModule,

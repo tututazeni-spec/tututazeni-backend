@@ -4,13 +4,19 @@
 //
 // Anonimização em vez de DELETE: recibos, presenças e a cadeia de auditoria têm retenção legal e
 // FKs; a pessoa deixa de ser identificável, os registos agregados mantêm-se.
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { DsrStatus, DsrType } from '@prisma/client';
 import { SessionRevocationService } from '../auth/session-revocation.service';
 import { writeChainedAuditLog } from '../common/helpers/audit-chain';
 import { resolveDefaultTenantId } from '../common/helpers/tenant.helper';
 import { swallow } from '../common/logging/swallow';
 import { decryptUserPii } from '../common/security/pii-crypto';
+import { findBlockingLegalHolds } from '../compliance/retention/legal-hold.helper';
 import { PrismaService } from '../prisma/prisma.service';
 import { PrivacySettings, parsePrivacySettings } from './privacy-settings';
 
@@ -180,6 +186,7 @@ export class PersonalDataService {
     if (request.type === DsrType.ACCESS || request.type === DsrType.PORTABILITY) {
       result = await this.exportUserData(request.userId, actorId);
     } else if (request.type === DsrType.ERASURE) {
+      await this.assertNoLegalHold(request.userId);
       result = await this.anonymizeUser(request.userId, actorId);
     } else {
       throw new BadRequestException('Este tipo de pedido é tratado manualmente');
@@ -192,6 +199,23 @@ export class PersonalDataService {
     return result;
   }
 
+  /** Módulo 17 (Conformidade): um legal hold activo suspende a eliminação dos dados do titular. */
+  private async hasLegalHold(userId: number): Promise<boolean> {
+    const tenantId = await resolveDefaultTenantId(this.prisma);
+    const holds = await findBlockingLegalHolds(this.prisma, tenantId, [
+      { targetType: 'USER', targetId: String(userId) },
+    ]);
+    return holds.length > 0;
+  }
+
+  private async assertNoLegalHold(userId: number): Promise<void> {
+    if (await this.hasLegalHold(userId)) {
+      throw new ConflictException(
+        'Existe uma retenção legal (legal hold) activa sobre este titular: a eliminação está suspensa. Consulte Conformidade › Retenção.',
+      );
+    }
+  }
+
   /** `autoDeleteOnRequest`: ao concluir um pedido de eliminação, anonimiza sem passo extra. */
   async afterRequestUpdated(
     request: { type: DsrType; status: DsrStatus; userId: number | null },
@@ -199,6 +223,8 @@ export class PersonalDataService {
   ) {
     if (request.type !== DsrType.ERASURE || request.status !== DsrStatus.COMPLETED) return;
     if (!request.userId || !(await this.settings()).autoDeleteOnRequest) return;
+    // Com retenção legal activa a eliminação automática não corre; fica para decisão manual.
+    if (await this.hasLegalHold(request.userId)) return;
     await this.anonymizeUser(request.userId, actorId).catch(
       swallow('personal-data.service', 'auto-anonimização falhou', undefined, 'error'),
     );

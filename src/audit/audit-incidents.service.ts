@@ -3,7 +3,7 @@
 // pista a investigar por pessoas autorizadas — uma deteção automática não é
 // prova de fraude. Todas as operações ficam registadas como eventos de auditoria.
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { Prisma, SecurityIncidentStatus } from '@prisma/client';
+import { Prisma, RiskLevel, SecurityIncidentStatus } from '@prisma/client';
 import { randomUUID } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from './audit.service';
@@ -230,6 +230,53 @@ export class AuditIncidentsService {
       severity: inc.severity,
       category: inc.category,
     });
+    return inc;
+  }
+
+  /**
+   * Reporte de um colaborador (Conformidade 17.10). Com `anonymous` não se guarda quem reportou
+   * nem o IP, e o evento de auditoria fica sem autor — o anonimato é real, não só visual.
+   */
+  async createReport(
+    dto: {
+      title: string;
+      description?: string;
+      category: string;
+      type?: string;
+      severity: RiskLevel;
+      detectedAt?: Date;
+      anonymous: boolean;
+    },
+    reporter: AuditActor,
+  ) {
+    const created = await this.prisma.securityIncident.create({
+      data: {
+        code: `TMP-${randomUUID()}`,
+        title: dto.title.trim(),
+        description: dto.description?.trim() || null,
+        category: dto.category,
+        type: dto.type,
+        severity: dto.severity,
+        source: 'USER',
+        sourceLabel: dto.anonymous ? 'Reporte anónimo' : 'Reporte de colaborador',
+        createdById: dto.anonymous ? null : reporter.id,
+        ...(dto.detectedAt ? { detectedAt: dto.detectedAt } : {}),
+      },
+    });
+    const inc = await this.prisma.securityIncident.update({
+      where: { id: created.id },
+      data: { code: this.code(created.id, created.createdAt) },
+    });
+    // Reporte anónimo: não há evento de auditoria. A cadeia (audit-chain) preencheria o autor com
+    // o utilizador do pedido em curso e o IP, o que desfaria o anonimato; o próprio incidente
+    // (sem createdById) é o registo.
+    if (!dto.anonymous) {
+      await this.record(reporter, 'INCIDENT_CREATED', inc.id, {
+        code: inc.code,
+        severity: inc.severity,
+        category: inc.category,
+      });
+    }
     return inc;
   }
 
