@@ -536,3 +536,35 @@ export class NineBoxEmployeesQueryDto extends NineBoxMatrixQueryDto {
   @IsNotEmpty()
   box: string;
 }
+
+export class NineBoxPerformanceWeightsDto {
+  @ApiProperty() @IsNumber() @Min(0) @Max(100) formal: number;
+  @ApiProperty() @IsNumber() @Min(0) @Max(100) objectives: number;
+  @ApiProperty() @IsNumber() @Min(0) @Max(100) productivity: number;
+  @ApiProperty() @IsNumber() @Min(0) @Max(100) competencies: number;
+}
+
+export class NineBoxPotentialWeightsDto {
+  @ApiProperty() @IsNumber() @Min(0) @Max(100) learning: number;
+  @ApiProperty() @IsNumber() @Min(0) @Max(100) adaptability: number;
+  @ApiProperty() @IsNumber() @Min(0) @Max(100) leadership: number;
+  @ApiProperty() @IsNumber() @Min(0) @Max(100) futureRoles: number;
+  @ApiProperty() @IsNumber() @Min(0) @Max(100) competencyEvolution: number;
+}
+
+/** Pesos em percentagem (cada grupo soma 100) e limiares de Médio/Alto. */
+export class UpdateNineBoxConfigDto {
+  @ApiProperty({ type: NineBoxPerformanceWeightsDto })
+  @ValidateNested()
+  @Type(() => NineBoxPerformanceWeightsDto)
+  performanceWeights: NineBoxPerformanceWeightsDto;
+
+  @ApiProperty({ type: NineBoxPotentialWeightsDto })
+  @ValidateNested()
+  @Type(() => NineBoxPotentialWeightsDto)
+  potentialWeights: NineBoxPotentialWeightsDto;
+
+  @ApiProperty() @IsInt() @Min(1) @Max(99) thresholdMid: number;
+  @ApiProperty() @IsInt() @Min(2) @Max(100) thresholdHigh: number;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(500) note?: string;
+}

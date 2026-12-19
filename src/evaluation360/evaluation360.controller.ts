@@ -10,6 +10,8 @@ import {
   Post,
   Patch,
   Delete,
+  Put,
+  ParseIntPipe,
   Body,
   Param,
   Query,
@@ -21,6 +23,7 @@ import {
 import { ApiTags, ApiBearerAuth, ApiOperation, ApiQuery } from '@nestjs/swagger';
 import { Evaluation360Service } from './evaluation360.service';
 import { NineBoxMatrixService } from './nine-box-matrix.service';
+import { NineBoxConfigService } from './nine-box-config.service';
 import { ALL_BOXES, BoxKey } from './nine-box-engine';
 import {
   Evaluation360CreateCompetencyDto,
@@ -43,6 +46,7 @@ import {
   NineBoxQueryDto,
   NineBoxMatrixQueryDto,
   NineBoxEmployeesQueryDto,
+  UpdateNineBoxConfigDto,
   GenerateReportDto,
   CycleReportQueryDto,
   CycleEvolutionQueryDto,
@@ -87,6 +91,7 @@ export class Evaluation360Controller {
   constructor(
     private readonly service: Evaluation360Service,
     private readonly nineBox: NineBoxMatrixService,
+    private readonly nineBoxConfig: NineBoxConfigService,
   ) {}
 
   // ============================================================
@@ -644,6 +649,50 @@ export class Evaluation360Controller {
     if (box !== 'INSUFFICIENT' && !ALL_BOXES.includes(box as BoxKey))
       throw new BadRequestException('Categoria inválida.');
     return this.nineBox.getEmployees(period, box as BoxKey | 'INSUFFICIENT', Number(user.id));
+  }
+
+  @Get('analytics/nine-box/config')
+  @Roles(Role.ADMIN, Role.RH)
+  @ApiOperation({ summary: 'Pesos e limiares em vigor da Matriz 9 Box' })
+  async nineBoxGetConfig() {
+    const { config, ...rest } = await this.nineBoxConfig.getActive();
+    return { ...rest, thresholds: config.thresholds };
+  }
+
+  // Só o administrador altera pesos/limiares (cria uma nova versão e recalcula
+  // o histórico do período mais recente com a nova configuração).
+  @Put('analytics/nine-box/config')
+  @Roles(Role.ADMIN)
+  @ApiOperation({ summary: 'Actualiza pesos e limiares da Matriz 9 Box (nova versão)' })
+  async nineBoxUpdateConfig(
+    @Body() dto: UpdateNineBoxConfigDto,
+    @CurrentUser() user: CurrentUserData,
+  ) {
+    const updated = await this.nineBoxConfig.update(dto, Number(user.id));
+    await this.nineBox.saveSnapshot({}, Number(user.id));
+    const { config, ...rest } = updated;
+    return { ...rest, thresholds: config.thresholds };
+  }
+
+  @Post('analytics/nine-box/recalculate')
+  @HttpCode(HttpStatus.OK)
+  @Roles(Role.ADMIN, Role.RH)
+  @ApiOperation({ summary: 'Guarda a classificação actual no histórico (só regista alterações)' })
+  async nineBoxRecalculate(
+    @Query() query: NineBoxMatrixQueryDto,
+    @CurrentUser() user: CurrentUserData,
+  ) {
+    return this.nineBox.saveSnapshot(query, Number(user.id));
+  }
+
+  @Get('analytics/nine-box/history/:userId')
+  @Roles(Role.ADMIN, Role.RH)
+  @ApiOperation({ summary: 'Evolução da classificação de um colaborador entre períodos' })
+  async nineBoxHistory(
+    @Param('userId', ParseIntPipe) userId: number,
+    @CurrentUser() user: CurrentUserData,
+  ) {
+    return this.nineBox.getHistory(userId, Number(user.id));
   }
 
   // ============================================================

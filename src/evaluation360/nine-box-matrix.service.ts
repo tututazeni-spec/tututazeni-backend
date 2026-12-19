@@ -14,12 +14,12 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../common/services/audit.service';
+import { ActiveNineBoxConfig, NineBoxConfigService } from './nine-box-config.service';
 import {
   ALL_BOXES,
   BOX_LABELS,
   BoxKey,
   Classification,
-  DEFAULT_NINE_BOX_CONFIG,
   INSUFFICIENT_REASON_LABEL,
   InsufficientReason,
   NineBoxConfig,
@@ -60,6 +60,8 @@ export interface NineBoxMatrixResult {
   totals: { eligible: number; classified: number; insufficient: number };
   insufficientByReason: { reason: InsufficientReason; label: string; count: number }[];
   thresholds: NineBoxConfig['thresholds'];
+  /** Versão e pesos (%) em vigor — o que explica a classificação mostrada. */
+  config: { version: number; percent: ActiveNineBoxConfig['percent'] };
   lastUpdated: string | null;
 }
 
@@ -68,6 +70,7 @@ export class NineBoxMatrixService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly configs: NineBoxConfigService,
   ) {}
 
   /** Ciclos de avaliação disponíveis para o filtro de período. */
@@ -80,10 +83,9 @@ export class NineBoxMatrixService {
     return cycles;
   }
 
-  async getMatrix(
-    query: NineBoxMatrixQueryDto,
-    config: NineBoxConfig = DEFAULT_NINE_BOX_CONFIG,
-  ): Promise<NineBoxMatrixResult> {
+  async getMatrix(query: NineBoxMatrixQueryDto): Promise<NineBoxMatrixResult> {
+    const active = await this.configs.getActive();
+    const config = active.config;
     const cycles = await this.resolveCycles(query);
     const cycleIds = cycles.map(c => c.id);
     const employees = await this.classifyEmployees(cycleIds, query.departmentId, config);
@@ -161,6 +163,7 @@ export class NineBoxMatrixService {
         count,
       })),
       thresholds: config.thresholds,
+      config: { version: active.version, percent: active.percent },
       lastUpdated: lastReview?._max.updatedAt?.toISOString() ?? null,
     };
   }
@@ -174,8 +177,8 @@ export class NineBoxMatrixService {
     query: NineBoxMatrixQueryDto,
     box: BoxKey | 'INSUFFICIENT',
     actorId: number,
-    config: NineBoxConfig = DEFAULT_NINE_BOX_CONFIG,
   ): Promise<NineBoxEmployee[]> {
+    const config = (await this.configs.getActive()).config;
     const cycles = await this.resolveCycles(query);
     const employees = await this.classifyEmployees(
       cycles.map(c => c.id),
@@ -194,6 +197,111 @@ export class NineBoxMatrixService {
       metadata: { box, filters: query, count: list.length },
     });
     return list;
+  }
+
+  /**
+   * Guarda a classificação actual (snapshot) dos colaboradores classificados
+   * dos ciclos do período. Só cria linha nova quando algo mudou (posição,
+   * pontuações ou versão dos pesos) — o histórico regista alterações, não
+   * cada cálculo. Chamada explícita (nunca numa leitura).
+   */
+  async saveSnapshot(query: NineBoxMatrixQueryDto, actorId: number) {
+    const active = await this.configs.getActive();
+    const cycles = await this.resolveCycles(query);
+    const employees = await this.classifyEmployees(
+      cycles.map(c => c.id),
+      query.departmentId,
+      active.config,
+    );
+    const classified = employees.filter(e => e.classification && e.cycleId !== null);
+    const userIds = classified.map(e => e.userId);
+    const cycleIds = [...new Set(classified.map(e => e.cycleId as number))];
+
+    const existing = userIds.length
+      ? await this.prisma.nineBoxClassification.findMany({
+          where: { userId: { in: userIds }, cycleId: { in: cycleIds } },
+          orderBy: { calculatedAt: 'desc' },
+        })
+      : [];
+    const latest = new Map<string, (typeof existing)[number]>();
+    for (const row of existing) {
+      const key = `${row.userId}_${row.cycleId}`;
+      if (!latest.has(key)) latest.set(key, row);
+    }
+
+    const toCreate: Prisma.NineBoxClassificationCreateManyInput[] = [];
+    for (const e of classified) {
+      const c = e.classification!;
+      const prev = latest.get(`${e.userId}_${e.cycleId}`);
+      const unchanged =
+        prev &&
+        prev.box === c.box &&
+        prev.configVersion === active.version &&
+        Math.abs(prev.performanceScore - c.performance) < 0.05 &&
+        Math.abs(prev.potentialScore - c.potential) < 0.05;
+      if (unchanged) continue;
+      toCreate.push({
+        userId: e.userId,
+        cycleId: e.cycleId as number,
+        configVersion: active.version,
+        performanceScore: c.performance,
+        potentialScore: c.potential,
+        box: c.box,
+        performanceSources: c.performanceSources,
+        potentialSources: c.potentialSources,
+      });
+    }
+    if (toCreate.length) await this.prisma.nineBoxClassification.createMany({ data: toCreate });
+
+    await this.audit.log({
+      action: 'NINE_BOX_SNAPSHOT_SAVED',
+      entity: 'NineBox',
+      userId: actorId,
+      metadata: {
+        filters: query,
+        configVersion: active.version,
+        saved: toCreate.length,
+        unchanged: classified.length - toCreate.length,
+      },
+    });
+    return {
+      configVersion: active.version,
+      saved: toCreate.length,
+      unchanged: classified.length - toCreate.length,
+    };
+  }
+
+  /** Evolução de um colaborador entre períodos (acesso registado em auditoria). */
+  async getHistory(userId: number, actorId: number) {
+    const rows = await this.prisma.nineBoxClassification.findMany({
+      where: { userId },
+      orderBy: { calculatedAt: 'asc' },
+    });
+    const cycles = rows.length
+      ? await this.prisma.performanceCycle.findMany({
+          where: { id: { in: [...new Set(rows.map(r => r.cycleId))] } },
+          select: { id: true, name: true },
+        })
+      : [];
+    const names = new Map(cycles.map(c => [c.id, c.name]));
+    await this.audit.log({
+      action: 'NINE_BOX_HISTORY_VIEWED',
+      entity: 'NineBox',
+      entityId: userId,
+      userId: actorId,
+      metadata: { count: rows.length },
+    });
+    return rows.map(r => ({
+      id: r.id,
+      cycleId: r.cycleId,
+      cycleName: names.get(r.cycleId) ?? `Ciclo ${r.cycleId}`,
+      box: r.box,
+      label: BOX_LABELS[r.box as BoxKey] ?? r.box,
+      performance: r.performanceScore,
+      potential: r.potentialScore,
+      configVersion: r.configVersion,
+      calculatedAt: r.calculatedAt.toISOString(),
+    }));
   }
 
   // ── Período ────────────────────────────────────────────────

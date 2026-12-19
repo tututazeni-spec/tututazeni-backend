@@ -1,4 +1,5 @@
 import { NineBoxMatrixService } from './nine-box-matrix.service';
+import { DEFAULT_NINE_BOX_CONFIG } from './nine-box-engine';
 
 const cycle = (id: number, endDate: string) => ({
   id,
@@ -14,6 +15,7 @@ function build(opts: {
   earlier?: Record<string, unknown>[];
   objectives?: Record<string, unknown>[];
   compEvals?: Record<string, unknown>[];
+  snapshots?: Record<string, unknown>[];
   cycles?: ReturnType<typeof cycle>[];
 }) {
   const cycles = opts.cycles ?? [cycle(2, '2026-12-31')];
@@ -49,11 +51,27 @@ function build(opts: {
         ),
     },
     objective: { findMany: jest.fn().mockResolvedValue(opts.objectives ?? []) },
+    nineBoxClassification: {
+      findMany: jest.fn().mockResolvedValue(opts.snapshots ?? []),
+      createMany: jest.fn().mockResolvedValue({ count: 0 }),
+    },
     competency: { findMany: jest.fn().mockResolvedValue([]) },
     performanceGoal: { findMany: jest.fn().mockResolvedValue([]) },
   };
+  const configs = {
+    getActive: jest.fn().mockResolvedValue({
+      version: 0,
+      config: DEFAULT_NINE_BOX_CONFIG,
+      percent: { performance: {}, potential: {} },
+    }),
+  };
   const audit = { log: jest.fn().mockResolvedValue(undefined) };
-  return { audit, svc: new NineBoxMatrixService(prisma as never, audit as never), prisma };
+  return {
+    audit,
+    configs,
+    svc: new NineBoxMatrixService(prisma as never, audit as never, configs as never),
+    prisma,
+  };
 }
 
 const review = (over: Record<string, unknown>) => ({
@@ -216,6 +234,93 @@ describe('NineBoxMatrixService', () => {
         userId: 42,
         entity: 'NineBox',
       }),
+    );
+  });
+
+  it('guarda snapshot só do que mudou e regista em auditoria', async () => {
+    const first = build({ users: [{ id: 1, fullName: 'Ana' }], reviews: [review({})] });
+    const r1 = await first.svc.saveSnapshot({}, 9);
+    expect(r1).toMatchObject({ saved: 1, unchanged: 0, configVersion: 0 });
+    const row = first.prisma.nineBoxClassification.createMany.mock.calls[0][0].data[0];
+    expect(row).toMatchObject({ userId: 1, cycleId: 2, box: 'HIGH_HIGH' });
+
+    // segunda execução com o snapshot igual já guardado: nada a gravar
+    const second = build({
+      users: [{ id: 1, fullName: 'Ana' }],
+      reviews: [review({})],
+      snapshots: [{ ...row, calculatedAt: new Date() }],
+    });
+    const r2 = await second.svc.saveSnapshot({}, 9);
+    expect(r2).toMatchObject({ saved: 0, unchanged: 1 });
+    expect(second.prisma.nineBoxClassification.createMany).not.toHaveBeenCalled();
+    expect(second.audit.log).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'NINE_BOX_SNAPSHOT_SAVED' }),
+    );
+  });
+
+  it('nova versão dos pesos volta a gravar mesmo com a mesma posição', async () => {
+    const base = build({ users: [{ id: 1, fullName: 'Ana' }], reviews: [review({})] });
+    await base.svc.saveSnapshot({}, 9);
+    const row = base.prisma.nineBoxClassification.createMany.mock.calls[0][0].data[0];
+    const next = build({
+      users: [{ id: 1, fullName: 'Ana' }],
+      reviews: [review({})],
+      snapshots: [{ ...row, configVersion: 0, calculatedAt: new Date() }],
+    });
+    next.configs.getActive.mockResolvedValue({
+      version: 1,
+      config: DEFAULT_NINE_BOX_CONFIG,
+      percent: { performance: {}, potential: {} },
+    });
+    expect(await next.svc.saveSnapshot({}, 9)).toMatchObject({ saved: 1, configVersion: 1 });
+  });
+
+  it('a matriz usa a configuração activa (limiares)', async () => {
+    const { svc, configs } = build({ users: [{ id: 1, fullName: 'Ana' }], reviews: [review({})] });
+    configs.getActive.mockResolvedValue({
+      version: 3,
+      config: { ...DEFAULT_NINE_BOX_CONFIG, thresholds: { mid: 99, high: 100 } },
+      percent: { performance: {}, potential: {} },
+    });
+    const m = await svc.getMatrix({});
+    expect(m.config.version).toBe(3);
+    // com limiar alto = 100 e scores < 100, a Ana já não é HIGH_HIGH
+    expect(m.cards.find(c => c.box === 'HIGH_HIGH')!.count).toBe(0);
+  });
+
+  it('histórico devolve a evolução ordenada e regista o acesso', async () => {
+    const { svc, prisma, audit } = build({ users: [], reviews: [] });
+    prisma.nineBoxClassification.findMany.mockResolvedValue([
+      {
+        id: 1,
+        userId: 1,
+        cycleId: 1,
+        box: 'LOW_LOW',
+        performanceScore: 40,
+        potentialScore: 40,
+        configVersion: 0,
+        calculatedAt: new Date('2025-12-01'),
+      },
+      {
+        id: 2,
+        userId: 1,
+        cycleId: 2,
+        box: 'HIGH_HIGH',
+        performanceScore: 90,
+        potentialScore: 90,
+        configVersion: 0,
+        calculatedAt: new Date('2026-12-01'),
+      },
+    ]);
+    (prisma.performanceCycle.findMany as jest.Mock).mockResolvedValue([
+      { id: 1, name: 'C1' },
+      { id: 2, name: 'C2' },
+    ]);
+    const h = await svc.getHistory(1, 9);
+    expect(h.map(r => r.label)).toEqual(['Acção Imediata', 'Alto Potencial']);
+    expect(h[1].cycleName).toBe('C2');
+    expect(audit.log).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'NINE_BOX_HISTORY_VIEWED' }),
     );
   });
 });
