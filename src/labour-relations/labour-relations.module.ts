@@ -14,6 +14,8 @@ import { LrCaseAccessController } from './case-access/lr-case-access.controller'
 import { LrCaseAccessService } from './case-access/lr-case-access.service';
 import { LrOccurrencesController } from './occurrences/lr-occurrences.controller';
 import { LrOccurrencesService } from './occurrences/lr-occurrences.service';
+import { LrDisciplinaryController } from './disciplinary/lr-disciplinary.controller';
+import { LrDisciplinaryService } from './disciplinary/lr-disciplinary.service';
 
 @Module({
   imports: [PrismaModule, CommonAuditModule],
@@ -22,6 +24,7 @@ import { LrOccurrencesService } from './occurrences/lr-occurrences.service';
     LrCatalogsController,
     LrCaseAccessController,
     LrOccurrencesController,
+    LrDisciplinaryController,
   ],
   providers: [
     LrAuditService,
@@ -29,6 +32,7 @@ import { LrOccurrencesService } from './occurrences/lr-occurrences.service';
     LrCatalogsService,
     LrCaseAccessService,
     LrOccurrencesService,
+    LrDisciplinaryService,
   ],
   exports: [LrSettingsService, LrCaseAccessService, LrAuditService],
 })

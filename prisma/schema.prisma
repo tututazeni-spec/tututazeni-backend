@@ -17542,3 +17542,400 @@ model LrOccurrenceLink {
   @@unique([occurrenceId, targetType, targetId])
   @@map("lr_occurrence_links")
 }
+
+// ── Módulo 11 · Fase 3 — Processos disciplinares (11.2) ──
+// O sistema regista e valida a sequência e os prazos configurados; a decisão é sempre humana e
+// nenhuma sanção é aplicada automaticamente (só PROPOSTAS para Payroll/Assiduidade).
+enum LrDisciplinaryStatus {
+  OPEN
+  PRELIMINARY
+  INSTRUCTION
+  CHARGE_ISSUED
+  DEFENSE
+  DECISION
+  DECIDED
+  APPEAL
+  CLOSED
+  ARCHIVED
+  VOIDED
+}
+
+enum LrDisciplinaryOrigin {
+  MANAGER
+  HR
+  OCCURRENCE
+  COMPLAINT
+}
+
+enum LrPreliminaryOutcome {
+  INSTRUCT
+  ARCHIVE
+}
+
+enum LrChargeDeliveryMethod {
+  IN_PERSON
+  EMAIL
+  REGISTERED_MAIL
+  PLATFORM
+}
+
+enum LrEvidenceSource {
+  INSTRUCTION
+  DEFENSE
+}
+
+enum LrDiligenceKind {
+  INTERVIEW
+  WITNESS
+  INSPECTION
+  OTHER
+}
+
+enum LrHearingStatus {
+  SCHEDULED
+  HELD
+  CANCELLED
+}
+
+enum LrDecisionOutcome {
+  ARCHIVE
+  SANCTION
+}
+
+enum LrAppealStatus {
+  FILED
+  UPHELD
+  REVERSED
+  WITHDRAWN
+}
+
+enum LrDeadlineKind {
+  PRELIMINARY
+  CHARGE_RESPONSE
+  DECISION
+  APPEAL
+  PRESCRIPTION
+}
+
+enum LrProposalStatus {
+  PENDING
+  CONFIRMED
+  REJECTED
+}
+
+enum LrProposalTarget {
+  PAYROLL
+  ATTENDANCE
+}
+
+model LrDisciplinaryCase {
+  id                 String               @id @default(cuid())
+  tenantId           String
+  seq                Int                  @default(autoincrement())
+  status             LrDisciplinaryStatus @default(OPEN)
+  origin             LrDisciplinaryOrigin
+  // Ocorrência (11.3) que originou o pedido, quando existe.
+  originOccurrenceId String?
+  // Colaborador visado (User.id).
+  employeeId         Int
+  departmentId       Int?
+  infractionTypeId   String?
+  severity           LrSeverity           @default(LIGHT)
+  factsSummary       String               @db.Text
+  requestedById      Int
+  instructorId       Int?
+  decisionMakerId    Int?
+  // Data em que a empresa teve conhecimento dos factos (base da prescrição).
+  knowledgeAt        DateTime
+  prescriptionDate   DateTime?
+  preliminaryOutcome LrPreliminaryOutcome?
+  preliminaryNotes   String?              @db.Text
+  preliminaryById    Int?
+  preliminaryAt      DateTime?
+  archivedAt         DateTime?
+  archiveReason      String?              @db.Text
+  closedAt           DateTime?
+  voidedAt           DateTime?
+  voidedById         Int?
+  voidReason         String?
+  createdAt          DateTime             @default(now())
+  updatedAt          DateTime             @updatedAt
+
+  charge      LrDisciplinaryCharge?
+  response    LrDisciplinaryResponse?
+  report      LrDisciplinaryReport?
+  decision    LrDisciplinaryDecision?
+  appeal      LrDisciplinaryAppeal?
+  evidences   LrDisciplinaryEvidence[]
+  diligences  LrDisciplinaryDiligence[]
+  hearings    LrDisciplinaryHearing[]
+  deadlines   LrDisciplinaryDeadline[]
+  opinions    LrDisciplinaryOpinion[]
+  suspensions LrDisciplinarySuspension[]
+  proposals   LrDisciplinaryProposal[]
+
+  @@unique([tenantId, seq])
+  @@index([tenantId, status])
+  @@index([tenantId, employeeId])
+  @@index([tenantId, instructorId])
+  @@index([originOccurrenceId])
+  @@map("lr_disciplinary_cases")
+}
+
+model LrDisciplinaryCharge {
+  id             String                  @id @default(cuid())
+  caseId         String                  @unique
+  factsText      String                  @db.Text
+  violatedRules  String                  @db.Text
+  issuedById     Int
+  issuedAt       DateTime                @default(now())
+  deliveryMethod LrChargeDeliveryMethod?
+  deliveredAt    DateTime?
+  deliveredById  Int?
+  receiptProof   String?
+  acknowledgedAt DateTime?
+  // Calculado a partir de LrSettings.chargeResponseDays na entrega.
+  responseDueAt  DateTime?
+
+  case     LrDisciplinaryCase      @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  response LrDisciplinaryResponse?
+
+  @@map("lr_disciplinary_charges")
+}
+
+model LrDisciplinaryResponse {
+  id                String   @id @default(cuid())
+  caseId            String   @unique
+  chargeId          String   @unique
+  text              String   @db.Text
+  requestedEvidence String?  @db.Text
+  submittedById     Int
+  submittedAt       DateTime @default(now())
+
+  case   LrDisciplinaryCase   @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  charge LrDisciplinaryCharge @relation(fields: [chargeId], references: [id], onDelete: Cascade)
+
+  @@map("lr_disciplinary_responses")
+}
+
+// Cadeia de custódia: nunca se edita nem apaga; só se anula com motivo.
+model LrDisciplinaryEvidence {
+  id              String           @id @default(cuid())
+  caseId          String
+  source          LrEvidenceSource @default(INSTRUCTION)
+  name            String
+  description     String?          @db.Text
+  fileUrl         String
+  mimeType        String?
+  sha256          String?
+  sharedWithParty Boolean          @default(false)
+  uploadedById    Int
+  createdAt       DateTime         @default(now())
+  voidedAt        DateTime?
+  voidedById      Int?
+  voidReason      String?
+
+  case LrDisciplinaryCase @relation(fields: [caseId], references: [id], onDelete: Cascade)
+
+  @@index([caseId])
+  @@map("lr_disciplinary_evidences")
+}
+
+model LrDisciplinaryDiligence {
+  id            String          @id @default(cuid())
+  caseId        String
+  kind          LrDiligenceKind
+  description   String          @db.Text
+  personName    String?
+  performedAt   DateTime
+  performedById Int
+  createdAt     DateTime        @default(now())
+
+  case LrDisciplinaryCase @relation(fields: [caseId], references: [id], onDelete: Cascade)
+
+  @@index([caseId])
+  @@map("lr_disciplinary_diligences")
+}
+
+model LrDisciplinaryHearing {
+  id           String          @id @default(cuid())
+  caseId       String
+  scheduledAt  DateTime
+  location     String?
+  status       LrHearingStatus @default(SCHEDULED)
+  minutes      String?         @db.Text
+  // [{ userId?: number, externalName?: string, role: string }]
+  participants Json?
+  heldAt       DateTime?
+  createdById  Int
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+
+  case LrDisciplinaryCase @relation(fields: [caseId], references: [id], onDelete: Cascade)
+
+  @@index([caseId])
+  @@index([scheduledAt])
+  @@map("lr_disciplinary_hearings")
+}
+
+model LrDisciplinaryReport {
+  id                     String            @id @default(cuid())
+  caseId                 String            @unique
+  findings               String            @db.Text
+  proposedOutcome        LrDecisionOutcome
+  proposedSanctionTypeId String?
+  authorId               Int
+  submittedAt            DateTime          @default(now())
+
+  case LrDisciplinaryCase @relation(fields: [caseId], references: [id], onDelete: Cascade)
+
+  @@map("lr_disciplinary_reports")
+}
+
+model LrDisciplinaryDecision {
+  id               String            @id @default(cuid())
+  caseId           String            @unique
+  outcome          LrDecisionOutcome
+  sanctionTypeId   String?
+  durationDays     Int?
+  justification    String            @db.Text
+  decidedById      Int
+  decidedAt        DateTime          @default(now())
+  communicatedAt   DateTime?
+  communicatedById Int?
+  appealDueAt      DateTime?
+
+  case      LrDisciplinaryCase       @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  proposals LrDisciplinaryProposal[]
+
+  @@map("lr_disciplinary_decisions")
+}
+
+model LrDisciplinaryAppeal {
+  id           String         @id @default(cuid())
+  caseId       String         @unique
+  grounds      String         @db.Text
+  status       LrAppealStatus @default(FILED)
+  filedById    Int
+  filedAt      DateTime       @default(now())
+  resolution   String?        @db.Text
+  resolvedById Int?
+  resolvedAt   DateTime?
+
+  case LrDisciplinaryCase @relation(fields: [caseId], references: [id], onDelete: Cascade)
+
+  @@map("lr_disciplinary_appeals")
+}
+
+model LrDisciplinaryDeadline {
+  id              String         @id @default(cuid())
+  caseId          String
+  kind            LrDeadlineKind
+  dueAt           DateTime
+  originalDueAt   DateTime
+  pausedAt        DateTime?
+  pauseReason     String?
+  extensionReason String?
+  extendedById    Int?
+  doneAt          DateTime?
+  createdAt       DateTime       @default(now())
+
+  case LrDisciplinaryCase @relation(fields: [caseId], references: [id], onDelete: Cascade)
+
+  @@index([caseId])
+  @@index([dueAt, doneAt])
+  @@map("lr_disciplinary_deadlines")
+}
+
+// Parecer do departamento jurídico (anexável, sem substituir a análise jurídica).
+model LrDisciplinaryOpinion {
+  id        String   @id @default(cuid())
+  caseId    String
+  text      String   @db.Text
+  fileUrl   String?
+  authorId  Int
+  createdAt DateTime @default(now())
+
+  case LrDisciplinaryCase @relation(fields: [caseId], references: [id], onDelete: Cascade)
+
+  @@index([caseId])
+  @@map("lr_disciplinary_opinions")
+}
+
+// Suspensão preventiva: registo com aprovação por pessoa diferente de quem propõe.
+model LrDisciplinarySuspension {
+  id           String           @id @default(cuid())
+  caseId       String
+  reason       String           @db.Text
+  startDate    DateTime
+  endDate      DateTime?
+  status       LrProposalStatus @default(PENDING)
+  proposedById Int
+  decidedById  Int?
+  decidedAt    DateTime?
+  endedAt      DateTime?
+  createdAt    DateTime         @default(now())
+
+  case LrDisciplinaryCase @relation(fields: [caseId], references: [id], onDelete: Cascade)
+
+  @@index([caseId])
+  @@map("lr_disciplinary_suspensions")
+}
+
+// Proposta para Payroll/Assiduidade. Exige confirmação humana e não escreve nesses módulos.
+model LrDisciplinaryProposal {
+  id           String           @id @default(cuid())
+  caseId       String
+  decisionId   String
+  target       LrProposalTarget
+  payload      Json
+  status       LrProposalStatus @default(PENDING)
+  resolvedById Int?
+  resolvedAt   DateTime?
+  note         String?
+  createdAt    DateTime         @default(now())
+
+  case     LrDisciplinaryCase     @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  decision LrDisciplinaryDecision @relation(fields: [decisionId], references: [id], onDelete: Cascade)
+
+  @@index([caseId])
+  @@index([status, target])
+  @@map("lr_disciplinary_proposals")
+}
+
+// ── Matriz 9 Box — configuração versionada e histórico de classificação ──
+// Pesos/limiares configuráveis pelo ADMIN (cada alteração cria uma nova versão;
+// só uma fica activa — garantido no serviço, dentro de transacção) e snapshots
+// de classificação por colaborador e período para acompanhar a evolução.
+// FKs soltas para User/PerformanceCycle (padrão KpiDefinition.responsibleId):
+// o histórico sobrevive a alterações nessas tabelas.
+model NineBoxConfig {
+  id                 Int      @id @default(autoincrement())
+  version            Int      @unique
+  performanceWeights Json
+  potentialWeights   Json
+  thresholdMid       Int      @default(60)
+  thresholdHigh      Int      @default(80)
+  isActive           Boolean  @default(false)
+  note               String?
+  createdById        Int
+  createdAt          DateTime @default(now())
+
+  @@index([isActive])
+}
+
+model NineBoxClassification {
+  id                 Int      @id @default(autoincrement())
+  userId             Int
+  cycleId            Int
+  configVersion      Int
+  performanceScore   Float
+  potentialScore     Float
+  box                String
+  performanceSources Json
+  potentialSources   Json
+  calculatedAt       DateTime @default(now())
+
+  @@index([userId, cycleId, calculatedAt])
+  @@index([cycleId])
+}

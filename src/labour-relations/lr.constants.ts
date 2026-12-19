@@ -22,4 +22,5 @@ export const LR_AUDIT = {
   CASE_READ: 'LrCaseRead',
   OCCURRENCE: 'LrOccurrence',
   OCCURRENCE_TYPE: 'LrOccurrenceType',
+  DISCIPLINARY: 'LrDisciplinaryCase',
 } as const;
