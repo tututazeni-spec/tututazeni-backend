@@ -1,0 +1,22 @@
+// src/labour-relations/labour-relations.module.ts
+// Módulo 11 — Relações Laborais e Gestão Disciplinar (docs/relacoes-laborais-disciplinar.md).
+// Só acrescenta. Auditoria pela cadeia SHA-256 partilhada (regra 12). Cada aba entra como
+// sub-pasta própria, na ordem do plano de execução.
+import { Module } from '@nestjs/common';
+import { PrismaModule } from '../prisma/prisma.module';
+import { AuditModule as CommonAuditModule } from '../common/modules/audit.module';
+import { LrAuditService } from './lr-audit.service';
+import { LrSettingsController } from './settings/lr-settings.controller';
+import { LrSettingsService } from './settings/lr-settings.service';
+import { LrCatalogsController } from './catalogs/lr-catalogs.controller';
+import { LrCatalogsService } from './catalogs/lr-catalogs.service';
+import { LrCaseAccessController } from './case-access/lr-case-access.controller';
+import { LrCaseAccessService } from './case-access/lr-case-access.service';
+
+@Module({
+  imports: [PrismaModule, CommonAuditModule],
+  controllers: [LrSettingsController, LrCatalogsController, LrCaseAccessController],
+  providers: [LrAuditService, LrSettingsService, LrCatalogsService, LrCaseAccessService],
+  exports: [LrSettingsService, LrCaseAccessService, LrAuditService],
+})
+export class LabourRelationsModule {}

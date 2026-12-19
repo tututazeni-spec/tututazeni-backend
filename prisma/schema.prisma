@@ -17265,3 +17265,138 @@ model ComplianceIncidentAssessment {
   @@index([tenantId, authorityNotifyRequired])
   @@map("compliance_incident_assessments")
 }
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Módulo 11 — Relações Laborais e Gestão Disciplinar (docs/relacoes-laborais-disciplinar.md)
+// Fase 1: definições, catálogos configuráveis e acesso por caso. A auditoria usa a cadeia
+// SHA-256 partilhada (regra 12), por isso não existe um `LrAuditLog` próprio.
+// ═══════════════════════════════════════════════════════════════════════════
+
+enum LrDeadlineMode {
+  CALENDAR_DAYS
+  BUSINESS_DAYS
+}
+
+enum LrSeverity {
+  LIGHT
+  SERIOUS
+  VERY_SERIOUS
+}
+
+enum LrSanctionKind {
+  WARNING
+  REPRIMAND
+  SUSPENSION
+  FINANCIAL
+  TERMINATION
+  OTHER
+}
+
+enum LrCaseType {
+  RELATION
+  OCCURRENCE
+  DISCIPLINARY
+  COMPLAINT
+  CONFLICT
+  UNION_MATTER
+  LEGAL_CASE
+}
+
+// Papel DENTRO do caso (não é um role do sistema).
+enum LrCaseRole {
+  OWNER
+  INSTRUCTOR
+  DECISION_MAKER
+  LEGAL
+  CHANNEL_MANAGER
+  MEDIATOR
+  PARTY
+  REVIEWER
+  OBSERVER
+}
+
+// Prazos legais ficam a null até o tenant os configurar (validados por jurista) — nunca fixos no código.
+model LrSettings {
+  id                        String         @id @default(cuid())
+  tenantId                  String         @unique
+  unionModuleEnabled        Boolean        @default(false)
+  anonymousChannelEnabled   Boolean        @default(true)
+  deadlineMode              LrDeadlineMode @default(CALENDAR_DAYS)
+  reminderDaysBeforeDue     Int            @default(3)
+  preliminaryAnalysisDays   Int?
+  chargeResponseDays        Int?
+  decisionDays              Int?
+  appealDays                Int?
+  prescriptionDays          Int?
+  recidivismRelevanceMonths Int?
+  complaintAckDays          Int?
+  complaintConclusionDays   Int?
+  // Mínimo de casos para mostrar um agregado (evita identificação indireta).
+  aggregateMinGroupSize     Int            @default(5)
+  retentionMonths           Int?
+  createdAt                 DateTime       @default(now())
+  updatedAt                 DateTime       @updatedAt
+
+  @@map("lr_settings")
+}
+
+model LrInfractionType {
+  id               String     @id @default(cuid())
+  tenantId         String
+  code             String
+  name             String
+  description      String?    @db.Text
+  severity         LrSeverity @default(LIGHT)
+  prescriptionDays Int?
+  legalBasis       String?
+  isActive         Boolean    @default(true)
+  sortOrder        Int        @default(0)
+  createdAt        DateTime   @default(now())
+  updatedAt        DateTime   @updatedAt
+
+  @@unique([tenantId, code])
+  @@index([tenantId, isActive])
+  @@map("lr_infraction_types")
+}
+
+model LrSanctionType {
+  id                       String         @id @default(cuid())
+  tenantId                 String
+  code                     String
+  name                     String
+  description              String?        @db.Text
+  kind                     LrSanctionKind @default(WARNING)
+  maxDurationDays          Int?
+  // Relevância para reincidência (meses); null = sem limite configurado.
+  relevanceMonths          Int?
+  // Gera apenas uma PROPOSTA para Payroll/Assiduidade (confirmação humana).
+  generatesPayrollProposal Boolean        @default(false)
+  isActive                 Boolean        @default(true)
+  sortOrder                Int            @default(0)
+  createdAt                DateTime       @default(now())
+  updatedAt                DateTime       @updatedAt
+
+  @@unique([tenantId, code])
+  @@index([tenantId, isActive])
+  @@map("lr_sanction_types")
+}
+
+// Lista explícita de acesso por caso: ninguém vê um caso só pelo perfil.
+model LrCaseAccess {
+  id          String     @id @default(cuid())
+  tenantId    String
+  caseType    LrCaseType
+  caseId      String
+  userId      Int
+  role        LrCaseRole
+  reason      String
+  grantedById Int
+  expiresAt   DateTime?
+  revokedAt   DateTime?
+  revokedById Int?
+  createdAt   DateTime   @default(now())
+
+  @@index([tenantId, caseType, caseId])
+  @@index([tenantId, userId, revokedAt])
+  @@map("lr_case_access")
+}
