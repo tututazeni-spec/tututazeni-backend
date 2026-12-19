@@ -42,6 +42,8 @@ const mockSvc = {
 
 const mockUser = { id: 1, role: { name: 'ADMIN' } };
 
+import { NineBoxMatrixService } from './nine-box-matrix.service';
+
 describe('Evaluation360Controller', () => {
   let controller: Evaluation360Controller;
 
@@ -49,7 +51,10 @@ describe('Evaluation360Controller', () => {
     jest.clearAllMocks();
     const module: TestingModule = await Test.createTestingModule({
       controllers: [Evaluation360Controller],
-      providers: [{ provide: Evaluation360Service, useValue: mockSvc }],
+      providers: [
+        { provide: Evaluation360Service, useValue: mockSvc },
+        { provide: NineBoxMatrixService, useValue: {} },
+      ],
     })
       .overrideGuard(JwtAuthGuard)
       .useValue({ canActivate: () => true })

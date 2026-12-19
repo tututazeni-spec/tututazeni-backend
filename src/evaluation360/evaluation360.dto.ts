@@ -486,3 +486,53 @@ export class ListQuestionnairesDto extends Evaluation360PaginationDto {
   @IsEnum(Eval360QuestionnaireStatus)
   status?: Eval360QuestionnaireStatus;
 }
+
+// ─── MATRIZ 9 BOX (motor de cálculo) ─────────────────────────
+export class NineBoxMatrixQueryDto {
+  @ApiPropertyOptional({ description: 'Ciclo de avaliação de desempenho (PerformanceCycle.id)' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  cycleId?: number;
+
+  @ApiPropertyOptional({ description: 'Ano (ex.: 2026) — usa os ciclos que terminam nesse ano' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(2000)
+  @Max(2100)
+  year?: number;
+
+  @ApiPropertyOptional({ enum: [1, 2], description: 'Semestre do ano (requer year)' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(2)
+  semester?: number;
+
+  @ApiPropertyOptional({ description: 'Período personalizado — início (ISO)' })
+  @IsOptional()
+  @IsDateString()
+  from?: string;
+
+  @ApiPropertyOptional({ description: 'Período personalizado — fim (ISO)' })
+  @IsOptional()
+  @IsDateString()
+  to?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  departmentId?: number;
+}
+
+export class NineBoxEmployeesQueryDto extends NineBoxMatrixQueryDto {
+  @ApiProperty({ description: 'Posição (ex.: HIGH_HIGH) ou INSUFFICIENT' })
+  @IsString()
+  @IsNotEmpty()
+  box: string;
+}

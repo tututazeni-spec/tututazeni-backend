@@ -16,9 +16,12 @@ import {
   UseGuards,
   HttpCode,
   HttpStatus,
+  BadRequestException,
 } from '@nestjs/common';
 import { ApiTags, ApiBearerAuth, ApiOperation, ApiQuery } from '@nestjs/swagger';
 import { Evaluation360Service } from './evaluation360.service';
+import { NineBoxMatrixService } from './nine-box-matrix.service';
+import { ALL_BOXES, BoxKey } from './nine-box-engine';
 import {
   Evaluation360CreateCompetencyDto,
   Evaluation360UpdateCompetencyDto,
@@ -38,6 +41,8 @@ import {
   SubmitPulseSurveyDto,
   AnalyticsQueryDto,
   NineBoxQueryDto,
+  NineBoxMatrixQueryDto,
+  NineBoxEmployeesQueryDto,
   GenerateReportDto,
   CycleReportQueryDto,
   CycleEvolutionQueryDto,
@@ -79,7 +84,10 @@ const EVAL_CYCLE_DELETE_ROLES = ADMIN_DIRECTOR_ROLES;
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Controller('evaluation360')
 export class Evaluation360Controller {
-  constructor(private readonly service: Evaluation360Service) {}
+  constructor(
+    private readonly service: Evaluation360Service,
+    private readonly nineBox: NineBoxMatrixService,
+  ) {}
 
   // ============================================================
   // COMPETÊNCIAS
@@ -606,6 +614,36 @@ export class Evaluation360Controller {
   })
   async getNineBox(@Query() query: NineBoxQueryDto) {
     return this.service.getNineBox(query);
+  }
+
+  // Matriz 9 Box calculada (Performance x Potencial, 0-100) a partir das
+  // avaliações de desempenho aprovadas. Só ADMIN/RH. Os endpoints de lista
+  // (drill-down) identificam colaboradores — o acesso fica registado.
+  @Get('analytics/nine-box/periods')
+  @Roles(Role.ADMIN, Role.RH)
+  @ApiOperation({ summary: 'Períodos (ciclos de desempenho) disponíveis para a Matriz 9 Box' })
+  async nineBoxPeriods() {
+    return this.nineBox.listPeriods();
+  }
+
+  @Get('analytics/nine-box/matrix')
+  @Roles(Role.ADMIN, Role.RH)
+  @ApiOperation({ summary: 'Matriz 9 Box: 9 cartões com contagem, % e variação' })
+  async nineBoxMatrix(@Query() query: NineBoxMatrixQueryDto) {
+    return this.nineBox.getMatrix(query);
+  }
+
+  @Get('analytics/nine-box/employees')
+  @Roles(Role.ADMIN, Role.RH)
+  @ApiOperation({ summary: 'Colaboradores de uma categoria da Matriz 9 Box (drill-down)' })
+  async nineBoxEmployees(
+    @Query() query: NineBoxEmployeesQueryDto,
+    @CurrentUser() user: CurrentUserData,
+  ) {
+    const { box, ...period } = query;
+    if (box !== 'INSUFFICIENT' && !ALL_BOXES.includes(box as BoxKey))
+      throw new BadRequestException('Categoria inválida.');
+    return this.nineBox.getEmployees(period, box as BoxKey | 'INSUFFICIENT', Number(user.id));
   }
 
   // ============================================================
