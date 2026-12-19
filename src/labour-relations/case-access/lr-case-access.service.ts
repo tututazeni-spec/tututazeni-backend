@@ -93,6 +93,42 @@ export class LrCaseAccessService {
     return row;
   }
 
+  /**
+   * Concessão feita pelo próprio sistema (autor do registo, responsável que tria). Idempotente e
+   * auditada; o chamador já validou o fluxo, por isso não repete as verificações de `grant`.
+   */
+  async grantSystem(
+    tenantId: string,
+    userId: number,
+    caseType: LrCaseType,
+    caseId: string,
+    opts: { role: LrCaseRole; reason: string; grantedById: number },
+  ): Promise<LrCaseAccess> {
+    const existing = await this.prisma.lrCaseAccess.findFirst({
+      where: {
+        tenantId,
+        userId,
+        caseType,
+        caseId,
+        role: opts.role,
+        revokedAt: null,
+        OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+      },
+    });
+    if (existing) return existing;
+    const row = await this.prisma.lrCaseAccess.create({
+      data: { tenantId, userId, caseType, caseId, ...opts },
+    });
+    await this.audit.log(opts.grantedById, 'CREATE', LR_AUDIT.CASE_ACCESS, row.id, {
+      caseType,
+      caseId,
+      userId,
+      role: opts.role,
+      reason: opts.reason,
+    });
+    return row;
+  }
+
   async revoke(user: CurrentUserData, id: string, reason: string): Promise<LrCaseAccess> {
     const tenantId = await this.settings.resolveTenantId();
     const found = await this.prisma.lrCaseAccess.findFirst({ where: { id, tenantId } });

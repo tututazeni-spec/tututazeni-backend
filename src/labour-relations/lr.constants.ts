@@ -20,4 +20,6 @@ export const LR_AUDIT = {
   SANCTION_TYPE: 'LrSanctionType',
   CASE_ACCESS: 'LrCaseAccess',
   CASE_READ: 'LrCaseRead',
+  OCCURRENCE: 'LrOccurrence',
+  OCCURRENCE_TYPE: 'LrOccurrenceType',
 } as const;

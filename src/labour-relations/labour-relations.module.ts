@@ -12,11 +12,24 @@ import { LrCatalogsController } from './catalogs/lr-catalogs.controller';
 import { LrCatalogsService } from './catalogs/lr-catalogs.service';
 import { LrCaseAccessController } from './case-access/lr-case-access.controller';
 import { LrCaseAccessService } from './case-access/lr-case-access.service';
+import { LrOccurrencesController } from './occurrences/lr-occurrences.controller';
+import { LrOccurrencesService } from './occurrences/lr-occurrences.service';
 
 @Module({
   imports: [PrismaModule, CommonAuditModule],
-  controllers: [LrSettingsController, LrCatalogsController, LrCaseAccessController],
-  providers: [LrAuditService, LrSettingsService, LrCatalogsService, LrCaseAccessService],
+  controllers: [
+    LrSettingsController,
+    LrCatalogsController,
+    LrCaseAccessController,
+    LrOccurrencesController,
+  ],
+  providers: [
+    LrAuditService,
+    LrSettingsService,
+    LrCatalogsService,
+    LrCaseAccessService,
+    LrOccurrencesService,
+  ],
   exports: [LrSettingsService, LrCaseAccessService, LrAuditService],
 })
 export class LabourRelationsModule {}

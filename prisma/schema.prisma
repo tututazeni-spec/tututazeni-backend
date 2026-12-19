@@ -17400,3 +17400,145 @@ model LrCaseAccess {
   @@index([tenantId, userId, revokedAt])
   @@map("lr_case_access")
 }
+
+// ── Módulo 11 · Fase 2 — Gestão de ocorrências (11.3) ──
+enum LrOccurrenceStatus {
+  REPORTED
+  TRIAGE
+  MONITORING
+  FORWARDED
+  RESOLVED
+  CLOSED
+  VOIDED
+}
+
+// Decisão de triagem do RH. É sempre humana; encaminhar não cria nada sozinho nas outras abas.
+enum LrTriageDecision {
+  RECORD_ONLY
+  FOLLOW_UP
+  CONFLICT
+  DISCIPLINARY
+  COMPLAINT
+  SAFETY
+}
+
+enum LrParticipantKind {
+  INVOLVED
+  WITNESS
+  AFFECTED
+}
+
+// Tipos configuráveis por tenant (incumprimento de regras, abandono de posto, etc.).
+model LrOccurrenceType {
+  id          String   @id @default(cuid())
+  tenantId    String
+  code        String
+  name        String
+  description String?  @db.Text
+  isActive    Boolean  @default(true)
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  occurrences LrOccurrence[]
+
+  @@unique([tenantId, code])
+  @@index([tenantId, isActive])
+  @@map("lr_occurrence_types")
+}
+
+model LrOccurrence {
+  id              String             @id @default(cuid())
+  tenantId        String
+  seq             Int                @default(autoincrement())
+  typeId          String
+  status          LrOccurrenceStatus @default(REPORTED)
+  severity        LrSeverity         @default(LIGHT)
+  occurredAt      DateTime
+  location        String?
+  departmentId    Int?
+  // Registo factual e objetivo, sem juízos de valor.
+  description     String             @db.Text
+  reportedById    Int
+  triageDecision  LrTriageDecision?
+  triageNotes     String?            @db.Text
+  triagedById     Int?
+  triagedAt       DateTime?
+  forwardedToType LrCaseType?
+  // Id do caso de destino (preenchido quando a aba de destino o criar).
+  forwardedToId   String?
+  resolvedAt      DateTime?
+  resolutionNotes String?            @db.Text
+  voidedAt        DateTime?
+  voidedById      Int?
+  voidReason      String?
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+
+  type         LrOccurrenceType          @relation(fields: [typeId], references: [id])
+  participants LrOccurrenceParticipant[]
+  followUps    LrOccurrenceFollowUp[]
+  links        LrOccurrenceLink[]
+
+  @@unique([tenantId, seq])
+  @@index([tenantId, status])
+  @@index([tenantId, departmentId])
+  @@index([tenantId, occurredAt])
+  @@index([tenantId, reportedById])
+  @@map("lr_occurrences")
+}
+
+model LrOccurrenceParticipant {
+  id           String            @id @default(cuid())
+  occurrenceId String
+  kind         LrParticipantKind
+  // Colaborador interno OU pessoa externa (nome livre).
+  userId       Int?
+  externalName String?
+  statement    String?           @db.Text
+  // Quando o colaborador visado foi informado (conforme a política e a lei).
+  informedAt   DateTime?
+  informedById Int?
+  createdAt    DateTime          @default(now())
+
+  occurrence LrOccurrence @relation(fields: [occurrenceId], references: [id], onDelete: Cascade)
+
+  @@index([occurrenceId])
+  @@index([userId])
+  @@map("lr_occurrence_participants")
+}
+
+model LrOccurrenceFollowUp {
+  id            String    @id @default(cuid())
+  occurrenceId  String
+  action        String    @db.Text
+  responsibleId Int?
+  dueDate       DateTime?
+  doneAt        DateTime?
+  outcome       String?   @db.Text
+  createdById   Int
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  occurrence LrOccurrence @relation(fields: [occurrenceId], references: [id], onDelete: Cascade)
+
+  @@index([occurrenceId])
+  @@index([responsibleId, doneAt])
+  @@map("lr_occurrence_follow_ups")
+}
+
+// Ligação a conflitos, processos ou registos de Saúde e Segurança, sem duplicar dados.
+model LrOccurrenceLink {
+  id           String   @id @default(cuid())
+  occurrenceId String
+  targetType   String
+  targetId     String
+  note         String?
+  createdById  Int
+  createdAt    DateTime @default(now())
+
+  occurrence LrOccurrence @relation(fields: [occurrenceId], references: [id], onDelete: Cascade)
+
+  @@unique([occurrenceId, targetType, targetId])
+  @@map("lr_occurrence_links")
+}
