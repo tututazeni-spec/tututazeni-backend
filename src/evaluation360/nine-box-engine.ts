@@ -128,7 +128,7 @@ export const BOX_LABELS: Record<BoxKey, string> = {
 };
 
 export const ALL_BOXES: BoxKey[] = (['HIGH', 'MID', 'LOW'] as Level[]).flatMap(potential =>
-  (['LOW', 'MID', 'HIGH'] as Level[]).map(performance => `${performance}_${potential}` as BoxKey),
+  (['LOW', 'MID', 'HIGH'] as Level[]).map(performance => `${performance}_${potential}`),
 );
 
 export interface Classification {
@@ -149,7 +149,7 @@ export function classify(
 ): Classification {
   const performanceLevel = levelOf(perf.score, config);
   const potentialLevel = levelOf(pot.score, config);
-  const box = `${performanceLevel}_${potentialLevel}` as BoxKey;
+  const box = `${performanceLevel}_${potentialLevel}`;
   return {
     performance: perf.score,
     potential: pot.score,
