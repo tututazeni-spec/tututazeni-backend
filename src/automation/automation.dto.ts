@@ -68,6 +68,9 @@ export enum TriggerType {
   // Legacy (from original)
   BIRTHDAY_TODAY = 'BIRTHDAY_TODAY',
   PENDING_LEAVE_3_DAYS = 'PENDING_LEAVE_3_DAYS',
+  // Relações Laborais (processos disciplinares): lembretes de prazo.
+  LABOUR_DEADLINE_APPROACHING = 'labour.deadline_approaching',
+  LABOUR_DEADLINE_OVERDUE = 'labour.deadline_overdue',
   ENROLLMENT_EXPIRING = 'ENROLLMENT_EXPIRING',
   PAYSLIP_DUE = 'PAYSLIP_DUE',
   // Manual / catch-all

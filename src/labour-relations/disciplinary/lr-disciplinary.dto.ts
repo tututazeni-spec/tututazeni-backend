@@ -178,10 +178,19 @@ export class CreateEvidenceDto {
   @MaxLength(2000)
   description?: string;
 
-  @ApiProperty({ description: 'URL do ficheiro já carregado' })
+  @ApiPropertyOptional({
+    description: 'Ficheiro carregado em POST /uploads (finalidade LR_DISCIPLINARY_EVIDENCE)',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(60)
+  fileId?: string;
+
+  @ApiPropertyOptional({ description: 'URL externa do ficheiro (alternativa a fileId)' })
+  @IsOptional()
   @IsString()
   @MaxLength(2000)
-  fileUrl!: string;
+  fileUrl?: string;
 
   @ApiPropertyOptional()
   @IsOptional()
@@ -422,4 +431,18 @@ export class ResolveProposalDto {
   @IsString()
   @MaxLength(2000)
   note?: string;
+
+  @ApiPropertyOptional({
+    description: 'Propostas de Assiduidade: início da suspensão (obrigatório ao confirmar)',
+  })
+  @IsOptional()
+  @Type(() => Date)
+  @IsDate()
+  effectiveFrom?: Date;
+
+  @ApiPropertyOptional({ description: 'Fim da suspensão; omitido = início + duração da decisão' })
+  @IsOptional()
+  @Type(() => Date)
+  @IsDate()
+  effectiveTo?: Date;
 }

@@ -45,6 +45,7 @@ import { NotificationsModule } from './notifications/notifications.module';
 import { AuditModule } from './audit/audit.module';
 import { ComplianceModule } from './compliance/compliance.module';
 import { LabourRelationsModule } from './labour-relations/labour-relations.module';
+import { UploadsModule } from './uploads/uploads.module';
 import { FilesModule } from './common/files/files.module';
 import { AiTutorModule } from './ai-tutor/ai-tutor.module';
 import { AvatarTrainingModule } from './avatar-training/avatar-training.module';
@@ -228,6 +229,7 @@ const accessPath = (url = ''): string => url.split('?')[0];
     RecruitmentModule,
     ComplianceModule,
     LabourRelationsModule,
+    UploadsModule,
     DeclarationsModule,
     DocumentRepositoryModule,
     CareerModule,

@@ -17673,6 +17673,7 @@ model LrDisciplinaryCase {
   opinions    LrDisciplinaryOpinion[]
   suspensions LrDisciplinarySuspension[]
   proposals   LrDisciplinaryProposal[]
+  documents   LrDisciplinaryDocument[]
 
   @@unique([tenantId, seq])
   @@index([tenantId, status])
@@ -17725,9 +17726,11 @@ model LrDisciplinaryEvidence {
   source          LrEvidenceSource @default(INSTRUCTION)
   name            String
   description     String?          @db.Text
-  fileUrl         String
+  fileUrl         String?
   mimeType        String?
   sha256          String?
+  // Ficheiro carregado pelo módulo de uploads (StoredFile); alternativa a fileUrl.
+  fileId          String?
   sharedWithParty Boolean          @default(false)
   uploadedById    Int
   createdAt       DateTime         @default(now())
@@ -17838,6 +17841,9 @@ model LrDisciplinaryDeadline {
   extensionReason String?
   extendedById    Int?
   doneAt          DateTime?
+  // Lembretes já enviados à Automação (repostos quando o prazo muda).
+  reminderSentAt    DateTime?
+  overdueNotifiedAt DateTime?
   createdAt       DateTime       @default(now())
 
   case LrDisciplinaryCase @relation(fields: [caseId], references: [id], onDelete: Cascade)
@@ -17889,6 +17895,9 @@ model LrDisciplinaryProposal {
   decisionId   String
   target       LrProposalTarget
   payload      Json
+  // Vigência decidida por quem confirma (Assiduidade lê estas datas).
+  effectiveFrom DateTime? @db.Date
+  effectiveTo   DateTime? @db.Date
   status       LrProposalStatus @default(PENDING)
   resolvedById Int?
   resolvedAt   DateTime?
@@ -17938,4 +17947,71 @@ model NineBoxClassification {
 
   @@index([userId, cycleId, calculatedAt])
   @@index([cycleId])
+}
+
+// ── Módulo 11 · Fase 3b — modelos de documentos e upload genérico ──
+enum LrDocumentKind {
+  CHARGE
+  MINUTES
+  DECISION
+}
+
+// Modelo configurável por tenant; sem modelo ativo usa-se o texto por omissão do código.
+model LrDocumentTemplate {
+  id          String         @id @default(cuid())
+  tenantId    String
+  kind        LrDocumentKind
+  name        String
+  // Texto com variáveis {{grupo.campo}}; só variáveis conhecidas do tipo são aceites.
+  body        String         @db.Text
+  isActive    Boolean        @default(true)
+  createdById Int
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  @@unique([tenantId, kind, name])
+  @@index([tenantId, kind, isActive])
+  @@map("lr_document_templates")
+}
+
+// PDF gerado e guardado (imutável, com hash): a versão entregue é sempre a que ficou registada.
+model LrDisciplinaryDocument {
+  id            String         @id @default(cuid())
+  caseId        String
+  kind          LrDocumentKind
+  templateId    String?
+  // Referência da audiência (atas).
+  hearingId     String?
+  fileId        String
+  sha256        String
+  generatedById Int
+  createdAt     DateTime       @default(now())
+
+  case LrDisciplinaryCase @relation(fields: [caseId], references: [id], onDelete: Cascade)
+
+  @@index([caseId, kind])
+  @@map("lr_disciplinary_documents")
+}
+
+// Upload genérico (módulo uploads): bytes validados (tipo real, tamanho, antivírus) e hash SHA-256
+// calculado no servidor. Quem consome reclama o ficheiro (claimed*) e controla o acesso.
+model StoredFile {
+  id            String    @id @default(cuid())
+  tenantId      String
+  fileName      String
+  mimeType      String
+  size          Int
+  sha256        String
+  content       Bytes
+  purpose       String
+  uploadedById  Int
+  // Preenchido quando um módulo consumidor reclama o ficheiro (um ficheiro, um dono).
+  claimedAt     DateTime?
+  claimedByType String?
+  claimedById   String?
+  createdAt     DateTime  @default(now())
+
+  @@index([tenantId, uploadedById, claimedAt])
+  @@index([claimedByType, claimedById])
+  @@map("stored_files")
 }

@@ -4,6 +4,8 @@
 // sub-pasta própria, na ordem do plano de execução.
 import { Module } from '@nestjs/common';
 import { PrismaModule } from '../prisma/prisma.module';
+import { UploadsModule } from '../uploads/uploads.module';
+import { AutomationModule } from '../automation/automation.module';
 import { AuditModule as CommonAuditModule } from '../common/modules/audit.module';
 import { LrAuditService } from './lr-audit.service';
 import { LrSettingsController } from './settings/lr-settings.controller';
@@ -16,15 +18,20 @@ import { LrOccurrencesController } from './occurrences/lr-occurrences.controller
 import { LrOccurrencesService } from './occurrences/lr-occurrences.service';
 import { LrDisciplinaryController } from './disciplinary/lr-disciplinary.controller';
 import { LrDisciplinaryService } from './disciplinary/lr-disciplinary.service';
+import { LrCalendarService } from './disciplinary/lr-calendar.service';
+import { LrDisciplinaryDocumentsController } from './disciplinary/lr-disciplinary-documents.controller';
+import { LrDisciplinaryDocumentsService } from './disciplinary/lr-disciplinary-documents.service';
+import { LrDeadlineRemindersService } from './disciplinary/lr-deadline-reminders.service';
 
 @Module({
-  imports: [PrismaModule, CommonAuditModule],
+  imports: [PrismaModule, CommonAuditModule, UploadsModule, AutomationModule],
   controllers: [
     LrSettingsController,
     LrCatalogsController,
     LrCaseAccessController,
     LrOccurrencesController,
     LrDisciplinaryController,
+    LrDisciplinaryDocumentsController,
   ],
   providers: [
     LrAuditService,
@@ -33,6 +40,9 @@ import { LrDisciplinaryService } from './disciplinary/lr-disciplinary.service';
     LrCaseAccessService,
     LrOccurrencesService,
     LrDisciplinaryService,
+    LrCalendarService,
+    LrDisciplinaryDocumentsService,
+    LrDeadlineRemindersService,
   ],
   exports: [LrSettingsService, LrCaseAccessService, LrAuditService],
 })

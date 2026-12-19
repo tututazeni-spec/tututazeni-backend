@@ -405,4 +405,65 @@ export class PdfService {
     this.addFooter(doc, 1);
     return this.bufferFromDoc(doc);
   }
+
+  // ─── DOCUMENTOS DE RELAÇÕES LABORAIS (nota de culpa, ata, decisão) ──────────
+
+  /**
+   * PDF de texto corrido a partir de um modelo já preenchido. Linhas que começam por «## » são
+   * títulos de secção; linhas em branco separam parágrafos. O texto é desenhado como texto simples
+   * (nunca interpretado), por isso os valores das variáveis não podem injetar nada no documento.
+   */
+  async generateLabourDocumentPdf(data: {
+    title: string;
+    reference: string;
+    body: string;
+    signatureLines?: string[];
+    companyName?: string;
+  }): Promise<Buffer> {
+    const doc = new PDFDocument({ margin: 50, size: 'A4', bufferPages: true });
+    this.addHeader(doc, await this.branding(data.companyName));
+
+    doc
+      .moveDown(1.5)
+      .fontSize(15)
+      .font('Helvetica-Bold')
+      .text(data.title.toUpperCase(), { align: 'center' })
+      .moveDown(0.3)
+      .fontSize(9)
+      .font('Helvetica')
+      .text(`Ref. ${data.reference}`, { align: 'center' })
+      .moveDown(1.5);
+
+    for (const block of data.body.replace(/\r\n/g, '\n').split(/\n{2,}/)) {
+      const text = block.trim();
+      if (!text) continue;
+      if (text.startsWith('## ')) {
+        doc.moveDown(0.5).fontSize(11).font('Helvetica-Bold').text(text.slice(3), { lineGap: 4 });
+        doc.font('Helvetica').moveDown(0.3);
+      } else {
+        doc
+          .fontSize(10.5)
+          .font('Helvetica')
+          .text(text, { align: 'justify', lineGap: 4 })
+          .moveDown(0.8);
+      }
+    }
+
+    if (data.signatureLines?.length) {
+      doc.moveDown(3).fontSize(10);
+      for (const line of data.signatureLines) {
+        doc
+          .text('_______________________________', { align: 'center' })
+          .text(line, { align: 'center' })
+          .moveDown(1.5);
+      }
+    }
+
+    const range = doc.bufferedPageRange();
+    for (let i = 0; i < range.count; i++) {
+      doc.switchToPage(range.start + i);
+      this.addFooter(doc, i + 1);
+    }
+    return this.bufferFromDoc(doc);
+  }
 }

@@ -38,8 +38,9 @@ import { LrAuditService } from '../lr-audit.service';
 import { assertCanWrite, pageParams, roleNameOf } from '../lr-access';
 import { LR_AUDIT, LR_MANAGE_ROLES } from '../lr.constants';
 import { suppress } from '../occurrences/lr-occurrences.service';
+import { UploadsService, StoredFileMeta } from '../../uploads/uploads.service';
+import { LrCalendarService } from './lr-calendar.service';
 import {
-  addDays,
   canTransition,
   deadlineRisk,
   isTerminal,
@@ -81,6 +82,9 @@ const OWNER_ONLY: readonly LrCaseRole[] = [R.OWNER];
 const INSTRUCT: readonly LrCaseRole[] = [R.OWNER, R.INSTRUCTOR];
 const DECIDE: readonly LrCaseRole[] = [R.OWNER, R.DECISION_MAKER];
 
+/** Dono (consumidor) dos ficheiros guardados no módulo de uploads por este módulo. */
+export const UPLOAD_OWNER_TYPE = 'LR_DISCIPLINARY_CASE';
+
 const ACTIVE_DEFENSE_STATUSES: readonly S[] = [
   S.INSTRUCTION,
   S.CHARGE_ISSUED,
@@ -96,6 +100,26 @@ interface Ctx {
   view: View;
 }
 
+const DAY = 86_400_000;
+
+/**
+ * Vigência de uma suspensão (proposta ATTENDANCE): início obrigatório; o fim vem indicado ou
+ * deriva da duração da decisão em dias corridos (início inclusive).
+ */
+export function proposalWindow(
+  payload: Prisma.JsonValue,
+  eff?: { from?: Date; to?: Date },
+): { from: Date; to: Date } {
+  if (!eff?.from) throw new BadRequestException('Indique a data de início da suspensão.');
+  const days = (payload as { durationDays?: number | null } | null)?.durationDays ?? null;
+  const to = eff.to ?? (days ? new Date(eff.from.getTime() + (days - 1) * DAY) : null);
+  if (!to) throw new BadRequestException('Indique a data de fim da suspensão.');
+  if (to.getTime() < eff.from.getTime()) {
+    throw new BadRequestException('O fim da suspensão não pode ser anterior ao início.');
+  }
+  return { from: eff.from, to };
+}
+
 export const caseRef = (seq: number): string => `PD-${String(seq).padStart(5, '0')}`;
 
 @Injectable()
@@ -105,6 +129,8 @@ export class LrDisciplinaryService {
     private readonly settings: LrSettingsService,
     private readonly access: LrCaseAccessService,
     private readonly audit: LrAuditService,
+    private readonly calendar: LrCalendarService,
+    private readonly uploads: UploadsService,
   ) {}
 
   // ───────────────────────── Abertura e leitura ─────────────────────────
@@ -292,7 +318,12 @@ export class LrDisciplinaryService {
       await this.openDeadline(
         id,
         LrDeadlineKind.PRELIMINARY,
-        addDays(new Date(), cfg.preliminaryAnalysisDays, cfg.deadlineMode),
+        await this.calendar.addDays(
+          tenantId,
+          new Date(),
+          cfg.preliminaryAnalysisDays,
+          cfg.deadlineMode,
+        ),
       );
     }
     await this.audit.log(user.id, 'UPDATE', LR_AUDIT.DISCIPLINARY, id, {
@@ -424,25 +455,66 @@ export class LrDisciplinaryService {
     } else {
       this.assertStatusIn(ctx.c, ACTIVE_DEFENSE_STATUSES);
     }
-    const row = await this.prisma.lrDisciplinaryEvidence.create({
-      data: {
-        caseId: id,
-        name: dto.name,
-        description: dto.description,
-        fileUrl: dto.fileUrl,
-        mimeType: dto.mimeType,
-        sha256: dto.sha256?.toLowerCase(),
-        source: isParty ? LrEvidenceSource.DEFENSE : LrEvidenceSource.INSTRUCTION,
-        sharedWithParty: isParty ? true : (dto.sharedWithParty ?? false),
-        uploadedById: user.id,
-      },
+    if (!dto.fileId === !dto.fileUrl) {
+      throw new BadRequestException(
+        'Indique o ficheiro carregado (fileId) ou uma URL, mas não ambos.',
+      );
+    }
+    // Ficheiro carregado: o hash e o tipo vêm do servidor (cadeia de custódia), nunca do cliente.
+    let file: StoredFileMeta | null = null;
+    if (dto.fileId) {
+      file = await this.uploads.claim(dto.fileId, user.id, {
+        type: UPLOAD_OWNER_TYPE,
+        id,
+        purpose: 'LR_DISCIPLINARY_EVIDENCE',
+      });
+    }
+    try {
+      const row = await this.prisma.lrDisciplinaryEvidence.create({
+        data: {
+          caseId: id,
+          name: dto.name,
+          description: dto.description,
+          fileUrl: file ? null : dto.fileUrl,
+          fileId: file?.id,
+          mimeType: file?.mimeType ?? dto.mimeType,
+          sha256: file?.sha256 ?? dto.sha256?.toLowerCase(),
+          source: isParty ? LrEvidenceSource.DEFENSE : LrEvidenceSource.INSTRUCTION,
+          sharedWithParty: isParty ? true : (dto.sharedWithParty ?? false),
+          uploadedById: user.id,
+        },
+      });
+      await this.audit.log(user.id, 'CREATE', LR_AUDIT.DISCIPLINARY, id, {
+        action: 'EVIDENCE',
+        evidenceId: row.id,
+        source: row.source,
+        fileId: file?.id ?? null,
+      });
+      return row;
+    } catch (e) {
+      if (file) await this.uploads.release(file.id);
+      throw e;
+    }
+  }
+
+  /** Descarregar o ficheiro de uma prova: interno vê tudo; o colaborador só o que lhe foi partilhado. */
+  async evidenceFile(user: CurrentUserData, id: string, evidenceId: string) {
+    const ctx = await this.resolve(user, id);
+    if (ctx.view === 'observer') throw new ForbiddenException('Sem acesso às provas do processo.');
+    const ev = await this.prisma.lrDisciplinaryEvidence.findFirst({
+      where: { id: evidenceId, caseId: id },
     });
-    await this.audit.log(user.id, 'CREATE', LR_AUDIT.DISCIPLINARY, id, {
-      action: 'EVIDENCE',
-      evidenceId: row.id,
-      source: row.source,
+    if (!ev || (ctx.view === 'party' && (!ev.sharedWithParty || ev.voidedAt))) {
+      throw new NotFoundException('Prova não encontrada.');
+    }
+    if (!ev.fileId)
+      throw new BadRequestException('Esta prova é uma ligação externa, sem ficheiro guardado.');
+    const file = await this.uploads.readForOwner(ev.fileId, { type: UPLOAD_OWNER_TYPE, id });
+    await this.audit.log(user.id, 'READ', LR_AUDIT.DISCIPLINARY, id, {
+      action: 'EVIDENCE_DOWNLOAD',
+      evidenceId,
     });
-    return row;
+    return file;
   }
 
   async voidEvidence(user: CurrentUserData, id: string, evidenceId: string, reason: string) {
@@ -482,7 +554,11 @@ export class LrDisciplinaryService {
         caseId: id,
         scheduledAt: dto.scheduledAt,
         location: dto.location,
-        participants: (dto.participants ?? []) as Prisma.InputJsonValue,
+        participants: (dto.participants ?? []).map(p => ({
+          userId: p.userId ?? null,
+          externalName: p.externalName ?? null,
+          role: p.role,
+        })),
         createdById: user.id,
       },
     });
@@ -765,7 +841,7 @@ export class LrDisciplinaryService {
       await this.openDeadline(
         id,
         LrDeadlineKind.DECISION,
-        addDays(new Date(), cfg.decisionDays, cfg.deadlineMode),
+        await this.calendar.addDays(ctx.c.tenantId, new Date(), cfg.decisionDays, cfg.deadlineMode),
       );
     }
     await this.audit.log(user.id, 'CREATE', LR_AUDIT.DISCIPLINARY, id, {
@@ -875,7 +951,7 @@ export class LrDisciplinaryService {
     const cfg = await this.settings.get(ctx.c.tenantId);
     const days = this.requireDays(cfg.appealDays, 'recurso');
     const now = new Date();
-    const appealDueAt = addDays(now, days, cfg.deadlineMode);
+    const appealDueAt = await this.calendar.addDays(ctx.c.tenantId, now, days, cfg.deadlineMode);
     await this.prisma.lrDisciplinaryDecision.update({
       where: { caseId: id },
       data: { communicatedAt: now, communicatedById: user.id, appealDueAt },
@@ -1032,7 +1108,7 @@ export class LrDisciplinaryService {
     const dueAt = resumeDueAt(d.dueAt, d.pausedAt, new Date());
     const row = await this.prisma.lrDisciplinaryDeadline.update({
       where: { id: deadlineId },
-      data: { pausedAt: null, dueAt },
+      data: { pausedAt: null, dueAt, reminderSentAt: null, overdueNotifiedAt: null },
     });
     await this.audit.log(user.id, 'UPDATE', LR_AUDIT.DISCIPLINARY, id, {
       action: 'DEADLINE_RESUMED',
@@ -1056,7 +1132,13 @@ export class LrDisciplinaryService {
     }
     const row = await this.prisma.lrDisciplinaryDeadline.update({
       where: { id: deadlineId },
-      data: { dueAt: dto.newDueAt, extensionReason: dto.reason, extendedById: user.id },
+      data: {
+        dueAt: dto.newDueAt,
+        extensionReason: dto.reason,
+        extendedById: user.id,
+        reminderSentAt: null,
+        overdueNotifiedAt: null,
+      },
     });
     await this.audit.log(user.id, 'UPDATE', LR_AUDIT.DISCIPLINARY, id, {
       action: 'DEADLINE_EXTENDED',
@@ -1086,6 +1168,7 @@ export class LrDisciplinaryService {
     proposalId: string,
     confirm: boolean,
     note?: string,
+    effective?: { from?: Date; to?: Date },
   ) {
     assertCanWrite(user);
     await this.resolve(user, id, OWNER_ONLY);
@@ -1095,6 +1178,11 @@ export class LrDisciplinaryService {
     if (!p) throw new NotFoundException('Proposta não encontrada.');
     if (p.status !== LrProposalStatus.PENDING)
       throw new ConflictException('Esta proposta já foi resolvida.');
+    // Assiduidade só passa a ver a ausência com a vigência decidida por uma pessoa.
+    const window =
+      confirm && p.target === LrProposalTarget.ATTENDANCE
+        ? proposalWindow(p.payload, effective)
+        : null;
     const row = await this.prisma.lrDisciplinaryProposal.update({
       where: { id: proposalId },
       data: {
@@ -1102,6 +1190,7 @@ export class LrDisciplinaryService {
         resolvedById: user.id,
         resolvedAt: new Date(),
         note,
+        ...(window ? { effectiveFrom: window.from, effectiveTo: window.to } : {}),
       },
     });
     await this.audit.log(user.id, 'UPDATE', LR_AUDIT.DISCIPLINARY, id, {
@@ -1267,6 +1356,19 @@ export class LrDisciplinaryService {
     return { c, roles, view };
   }
 
+  /** Acesso por caso para os serviços irmãos (documentos): devolve o papel/vista do utilizador ou lança 403. */
+  authorize(
+    user: CurrentUserData,
+    id: string,
+    allowed?: readonly LrCaseRole[],
+  ): Promise<{
+    c: LrDisciplinaryCase;
+    roles: LrCaseRole[];
+    view: 'internal' | 'party' | 'observer';
+  }> {
+    return this.resolve(user, id, allowed);
+  }
+
   private assertParty(ctx: Ctx, user: CurrentUserData): void {
     if (ctx.c.employeeId !== user.id || !ctx.roles.includes(R.PARTY)) {
       throw new ForbiddenException('Apenas o colaborador visado pode realizar esta ação.');
@@ -1323,7 +1425,7 @@ export class LrDisciplinaryService {
     this.assertTransition(c, S.DEFENSE);
     const cfg: LrSettings = await this.settings.get(c.tenantId);
     const days = this.requireDays(cfg.chargeResponseDays, 'resposta à nota de culpa');
-    const responseDueAt = addDays(d.at, days, cfg.deadlineMode);
+    const responseDueAt = await this.calendar.addDays(c.tenantId, d.at, days, cfg.deadlineMode);
     const row = await this.prisma.$transaction(async tx => {
       await tx.lrDisciplinaryCharge.update({
         where: { caseId: c.id },

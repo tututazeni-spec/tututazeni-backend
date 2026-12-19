@@ -2,6 +2,7 @@
 // O acesso a campos Prisma reais é coberto pela suite de integração (regra 11).
 import { LrDeadlineMode, LrDisciplinaryStatus as S } from '@prisma/client';
 import {
+  expandHolidays,
   addDays,
   canTransition,
   deadlineRisk,
@@ -147,5 +148,61 @@ describe('responsePeriodElapsed', () => {
     expect(responsePeriodElapsed(null, now)).toBe(false);
     expect(responsePeriodElapsed(d('2027-03-11T00:00:00Z'), now)).toBe(false);
     expect(responsePeriodElapsed(d('2027-03-09T00:00:00Z'), now)).toBe(true);
+  });
+});
+
+describe('addDays com feriados', () => {
+  const hol = new Set(['2027-01-05']); // terça-feira
+
+  it('um feriado a meio não conta como dia útil', () => {
+    // segunda 04 + 2 úteis: sem feriado = quarta 06; com feriado na terça 05 = quinta 07
+    expect(addDays(d('2027-01-04T09:00:00Z'), 2, LrDeadlineMode.BUSINESS_DAYS).toISOString()).toBe(
+      '2027-01-06T09:00:00.000Z',
+    );
+    expect(
+      addDays(d('2027-01-04T09:00:00Z'), 2, LrDeadlineMode.BUSINESS_DAYS, hol).toISOString(),
+    ).toBe('2027-01-07T09:00:00.000Z');
+  });
+
+  it('feriado à sexta junta-se ao fim de semana', () => {
+    const fri = new Set(['2027-01-08']);
+    expect(
+      addDays(d('2027-01-07T09:00:00Z'), 1, LrDeadlineMode.BUSINESS_DAYS, fri).toISOString(),
+    ).toBe('2027-01-11T09:00:00.000Z');
+  });
+
+  it('em dias corridos os feriados não alteram nada', () => {
+    expect(
+      addDays(d('2027-01-04T09:00:00Z'), 3, LrDeadlineMode.CALENDAR_DAYS, hol).toISOString(),
+    ).toBe('2027-01-07T09:00:00.000Z');
+  });
+});
+
+describe('expandHolidays', () => {
+  const from = d('2027-12-20T00:00:00Z');
+  const to = d('2028-01-10T00:00:00Z');
+
+  it('feriados fixos só contam dentro do intervalo', () => {
+    const out = expandHolidays(
+      [
+        { date: d('2027-12-25T00:00:00Z'), recurring: false },
+        { date: d('2027-06-01T00:00:00Z'), recurring: false },
+      ],
+      from,
+      to,
+    );
+    expect([...out]).toEqual(['2027-12-25']);
+  });
+
+  it('feriados recorrentes repetem-se em cada ano do intervalo, mesmo atravessando o ano', () => {
+    const out = expandHolidays(
+      [
+        { date: d('2020-12-25T00:00:00Z'), recurring: true },
+        { date: d('2019-01-01T00:00:00Z'), recurring: true },
+      ],
+      from,
+      to,
+    );
+    expect([...out].sort()).toEqual(['2027-12-25', '2028-01-01']);
   });
 });

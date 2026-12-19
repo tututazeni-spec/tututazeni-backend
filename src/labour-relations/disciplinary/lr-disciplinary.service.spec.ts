@@ -2,7 +2,7 @@
 // Os campos Prisma reais são cobertos pela suite de integração (regra 11); aqui mocka-se o cliente.
 import { BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
 import { LrCaseRole, LrDisciplinaryStatus as S } from '@prisma/client';
-import { LrDisciplinaryService, caseRef } from './lr-disciplinary.service';
+import { LrDisciplinaryService, caseRef, proposalWindow } from './lr-disciplinary.service';
 import { CurrentUserData } from '../../common/types/current-user';
 
 const user = (id: number, name = 'RH'): CurrentUserData =>
@@ -47,6 +47,8 @@ function build(c: CaseRow, roles: LrCaseRole[]) {
     settings as never,
     {} as never,
     audit as never,
+    {} as never,
+    {} as never,
   );
   return { svc, prisma, audit };
 }
@@ -159,5 +161,37 @@ describe('prazos legais configuráveis', () => {
     await expect(
       svc.deliverCharge(user(1), 'c1', { method: 'EMAIL' } as never),
     ).rejects.toBeInstanceOf(ConflictException);
+  });
+});
+
+describe('proposalWindow (vigência da suspensão confirmada por uma pessoa)', () => {
+  const day = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
+
+  it('o início é obrigatório', () => {
+    expect(() => proposalWindow({ durationDays: 3 }, {})).toThrow(BadRequestException);
+    expect(() => proposalWindow({ durationDays: 3 })).toThrow(BadRequestException);
+  });
+
+  it('sem fim indicado, deriva da duração em dias corridos (início inclusive)', () => {
+    const w = proposalWindow({ durationDays: 3 }, { from: day('2027-03-01') });
+    expect(w.to.toISOString()).toBe('2027-03-03T00:00:00.000Z');
+  });
+
+  it('o fim indicado prevalece; sem duração nem fim é recusado', () => {
+    expect(
+      proposalWindow(
+        { durationDays: 3 },
+        { from: day('2027-03-01'), to: day('2027-03-10') },
+      ).to.toISOString(),
+    ).toBe('2027-03-10T00:00:00.000Z');
+    expect(() => proposalWindow({ durationDays: null }, { from: day('2027-03-01') })).toThrow(
+      BadRequestException,
+    );
+  });
+
+  it('o fim não pode ser anterior ao início', () => {
+    expect(() => proposalWindow({}, { from: day('2027-03-05'), to: day('2027-03-01') })).toThrow(
+      BadRequestException,
+    );
   });
 });

@@ -151,6 +151,23 @@ export const EVENT_CATALOG: CatalogModule[] = [
     actions: ['Encaminhar aprovação', 'Notificar colaborador', 'Actualizar calendário'],
   },
   {
+    module: 'LABOUR_RELATIONS',
+    label: 'Relações Laborais',
+    events: [
+      {
+        key: 'labour.deadline_approaching',
+        label: 'Prazo de processo disciplinar a terminar',
+        trigger: T.LABOUR_DEADLINE_APPROACHING,
+      },
+      {
+        key: 'labour.deadline_overdue',
+        label: 'Prazo de processo disciplinar ultrapassado',
+        trigger: T.LABOUR_DEADLINE_OVERDUE,
+      },
+    ],
+    actions: ['Notificar responsáveis do processo', 'Notificar o colaborador visado'],
+  },
+  {
     module: 'PAYROLL',
     label: 'Payroll e Recibos',
     events: [{ key: 'PAYSLIP_DUE', label: 'Recibos por emitir', trigger: T.PAYSLIP_DUE }],

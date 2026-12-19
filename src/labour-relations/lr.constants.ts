@@ -23,4 +23,5 @@ export const LR_AUDIT = {
   OCCURRENCE: 'LrOccurrence',
   OCCURRENCE_TYPE: 'LrOccurrenceType',
   DISCIPLINARY: 'LrDisciplinaryCase',
+  DOCUMENT_TEMPLATE: 'LrDocumentTemplate',
 } as const;

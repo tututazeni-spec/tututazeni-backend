@@ -31,11 +31,19 @@ export function isTerminal(status: S): boolean {
   return TERMINAL_STATUSES.includes(status);
 }
 
+/** Dia civil em UTC no formato AAAA-MM-DD (chave dos feriados). */
+export const ymdUtc = (d: Date): string => d.toISOString().slice(0, 10);
+
 /**
- * Soma `days` a `from` em dias corridos ou úteis (seg–sex, em UTC). Não conhece feriados:
- * se o tenant precisar de feriados, a prorrogação justificada cobre a diferença.
+ * Soma `days` a `from` em dias corridos ou úteis (seg–sex, em UTC). Em dias úteis, os dias
+ * do conjunto `holidays` (AAAA-MM-DD, vindos do cadastro de feriados) também não contam.
  */
-export function addDays(from: Date, days: number, mode: LrDeadlineMode): Date {
+export function addDays(
+  from: Date,
+  days: number,
+  mode: LrDeadlineMode,
+  holidays: ReadonlySet<string> = new Set(),
+): Date {
   if (!Number.isInteger(days) || days < 0) throw new RangeError('Número de dias inválido.');
   if (mode === LrDeadlineMode.CALENDAR_DAYS) return new Date(from.getTime() + days * DAY_MS);
   const out = new Date(from.getTime());
@@ -43,7 +51,33 @@ export function addDays(from: Date, days: number, mode: LrDeadlineMode): Date {
   while (left > 0) {
     out.setUTCDate(out.getUTCDate() + 1);
     const dow = out.getUTCDay();
-    if (dow !== 0 && dow !== 6) left--;
+    if (dow !== 0 && dow !== 6 && !holidays.has(ymdUtc(out))) left--;
+  }
+  return out;
+}
+
+/**
+ * Expande feriados (alguns recorrentes: repetem mês-dia todos os anos) para o conjunto de dias
+ * AAAA-MM-DD do intervalo [from, to].
+ */
+export function expandHolidays(
+  rows: { date: Date; recurring: boolean }[],
+  from: Date,
+  to: Date,
+): Set<string> {
+  const out = new Set<string>();
+  const lo = ymdUtc(from);
+  const hi = ymdUtc(to);
+  for (const h of rows) {
+    const ymd = ymdUtc(h.date);
+    if (!h.recurring) {
+      if (ymd >= lo && ymd <= hi) out.add(ymd);
+      continue;
+    }
+    for (let y = from.getUTCFullYear(); y <= to.getUTCFullYear(); y++) {
+      const day = `${y}-${ymd.slice(5)}`;
+      if (day >= lo && day <= hi) out.add(day);
+    }
   }
   return out;
 }

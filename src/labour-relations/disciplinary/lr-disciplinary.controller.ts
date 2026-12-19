@@ -1,7 +1,19 @@
 // src/labour-relations/disciplinary/lr-disciplinary.controller.ts
 // Rotas fixas (kpis, queue) declaradas ANTES de `:id` (regra de route shadowing). O controlo fino
 // (papel DENTRO do caso) é feito por método no serviço; aqui só se filtra o perfil do sistema.
-import { Body, Controller, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  Post,
+  Query,
+  Res,
+  StreamableFile,
+  UseGuards,
+} from '@nestjs/common';
+import type { Response } from 'express';
+import { safeDownloadHeaders } from '../../common/files/safe-download';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
@@ -11,6 +23,7 @@ import { CurrentUserData } from '../../common/types/current-user';
 import { AUTHENTICATED_ROLES } from '../../auth/enums/role.enum';
 import { LR_MANAGE_ROLES, LR_READ_ROLES } from '../lr.constants';
 import { LrDisciplinaryService } from './lr-disciplinary.service';
+import { LrDeadlineRemindersService } from './lr-deadline-reminders.service';
 import {
   AssignUserDto,
   CreateDiligenceDto,
@@ -41,13 +54,23 @@ import {
 @Roles(...AUTHENTICATED_ROLES)
 @Controller('labour-relations/disciplinary')
 export class LrDisciplinaryController {
-  constructor(private readonly svc: LrDisciplinaryService) {}
+  constructor(
+    private readonly svc: LrDisciplinaryService,
+    private readonly reminders: LrDeadlineRemindersService,
+  ) {}
 
   @Get('kpis')
   @Roles(...LR_READ_ROLES)
   @ApiOperation({ summary: 'Indicadores agregados (grupos pequenos fundidos)' })
   kpis(@CurrentUser() user: CurrentUserData) {
     return this.svc.kpis(user);
+  }
+
+  @Post('reminders/run')
+  @Roles(...LR_MANAGE_ROLES)
+  @ApiOperation({ summary: 'Corre já os lembretes de prazo (envia eventos para a Automação)' })
+  runReminders(@CurrentUser() user: CurrentUserData) {
+    return this.reminders.run(new Date(), user.id);
   }
 
   @Get('queue')
@@ -153,6 +176,19 @@ export class LrDisciplinaryController {
     @Body() dto: CreateEvidenceDto,
   ) {
     return this.svc.addEvidence(user, id, dto);
+  }
+
+  @Get(':id/evidences/:evidenceId/file')
+  @ApiOperation({ summary: 'Descarregar o ficheiro de uma prova (acesso por caso, auditado)' })
+  async evidenceFile(
+    @CurrentUser() user: CurrentUserData,
+    @Param('id') id: string,
+    @Param('evidenceId') evidenceId: string,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const f = await this.svc.evidenceFile(user, id, evidenceId);
+    res.set(safeDownloadHeaders({ filename: f.meta.fileName, mime: f.meta.mimeType }));
+    return new StreamableFile(f.bytes);
   }
 
   @Post(':id/evidences/:evidenceId/void')
@@ -366,6 +402,9 @@ export class LrDisciplinaryController {
     @Param('proposalId') proposalId: string,
     @Body() dto: ResolveProposalDto,
   ) {
-    return this.svc.resolveProposal(user, id, proposalId, dto.confirm, dto.note);
+    return this.svc.resolveProposal(user, id, proposalId, dto.confirm, dto.note, {
+      from: dto.effectiveFrom,
+      to: dto.effectiveTo,
+    });
   }
 }
