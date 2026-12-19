@@ -25,7 +25,14 @@ import { Evaluation360Service } from './evaluation360.service';
 import { NineBoxMatrixService } from './nine-box-matrix.service';
 import { NineBoxConfigService } from './nine-box-config.service';
 import { PerformanceReviewService } from './performance-review.service';
-import { SubmitManagerReviewDto } from './performance-review.dto';
+import { PerformanceEntryService } from './performance-entry.service';
+import {
+  CreatePerformanceCycleDto,
+  CreatePerformanceGoalDto,
+  PerformanceGoalQueryDto,
+  SubmitManagerReviewDto,
+  UpdatePerformanceGoalProgressDto,
+} from './performance-review.dto';
 import { ALL_BOXES, BoxKey } from './nine-box-engine';
 import {
   Evaluation360CreateCompetencyDto,
@@ -95,11 +102,81 @@ export class Evaluation360Controller {
     private readonly nineBox: NineBoxMatrixService,
     private readonly nineBoxConfig: NineBoxConfigService,
     private readonly reviews: PerformanceReviewService,
+    private readonly entry: PerformanceEntryService,
   ) {}
 
   // ============================================================
   // AVALIAÇÃO DE DESEMPENHO DO GESTOR (alimenta a matriz 9 box)
   // ============================================================
+
+  @Get('performance-cycles')
+  @Roles(Role.ADMIN, Role.RH, Role.GESTOR, Role.DIRECTOR)
+  @ApiOperation({ summary: 'Ciclos de desempenho (activos e fechados)' })
+  async listPerformanceCycles() {
+    return this.entry.listCycles();
+  }
+
+  @Post('performance-cycles')
+  @Roles(Role.ADMIN, Role.RH)
+  @ApiOperation({ summary: 'Criar ciclo de desempenho (nasce activo)' })
+  async createPerformanceCycle(
+    @Body() dto: CreatePerformanceCycleDto,
+    @CurrentUser() user: CurrentUserData,
+  ) {
+    return this.entry.createCycle(dto, user);
+  }
+
+  @Post('performance-cycles/:id/open-reviews')
+  @HttpCode(HttpStatus.OK)
+  @Roles(Role.ADMIN, Role.RH)
+  @ApiOperation({ summary: 'Gerar as avaliações de gestor pendentes do ciclo (idempotente)' })
+  async openPerformanceReviews(
+    @Param('id', ParseIntPipe) id: number,
+    @CurrentUser() user: CurrentUserData,
+  ) {
+    return this.entry.openReviews(id, user);
+  }
+
+  @Get('reviews/pending-manager')
+  @Roles(Role.ADMIN, Role.RH, Role.GESTOR, Role.DIRECTOR)
+  @ApiOperation({ summary: 'Avaliações à espera do gestor autenticado (sem notas)' })
+  async pendingManagerReviews(@CurrentUser() user: CurrentUserData) {
+    return this.entry.listPendingManager(user);
+  }
+
+  @Get('goals')
+  @AnyAuthenticated()
+  @ApiOperation({
+    summary: 'Metas de desempenho de um colaborador (próprio, gestor directo ou RH)',
+  })
+  async listGoals(@Query() q: PerformanceGoalQueryDto, @CurrentUser() user: CurrentUserData) {
+    return this.entry.listGoals(q.userId, q.cycleId, user);
+  }
+
+  @Post('goals')
+  @Roles(Role.ADMIN, Role.RH, Role.GESTOR, Role.DIRECTOR)
+  @ApiOperation({ summary: 'Criar meta de desempenho (gestor directo ou RH)' })
+  async createGoal(@Body() dto: CreatePerformanceGoalDto, @CurrentUser() user: CurrentUserData) {
+    return this.entry.createGoal(dto, user);
+  }
+
+  @Patch('goals/:id/progress')
+  @Roles(Role.ADMIN, Role.RH, Role.GESTOR, Role.DIRECTOR)
+  @ApiOperation({ summary: 'Registar resultado de uma meta (recalcula a matriz 9 box)' })
+  async updateGoalProgress(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: UpdatePerformanceGoalProgressDto,
+    @CurrentUser() user: CurrentUserData,
+  ) {
+    return this.entry.updateProgress(id, dto, user);
+  }
+
+  @Delete('goals/:id')
+  @Roles(Role.ADMIN, Role.RH, Role.GESTOR, Role.DIRECTOR)
+  @ApiOperation({ summary: 'Apagar meta de desempenho' })
+  async deleteGoal(@Param('id', ParseIntPipe) id: number, @CurrentUser() user: CurrentUserData) {
+    return this.entry.deleteGoal(id, user);
+  }
 
   @Post('reviews/:id/submit-manager')
   @HttpCode(HttpStatus.OK)
