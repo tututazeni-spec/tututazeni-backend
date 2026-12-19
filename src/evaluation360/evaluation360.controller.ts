@@ -24,6 +24,8 @@ import { ApiTags, ApiBearerAuth, ApiOperation, ApiQuery } from '@nestjs/swagger'
 import { Evaluation360Service } from './evaluation360.service';
 import { NineBoxMatrixService } from './nine-box-matrix.service';
 import { NineBoxConfigService } from './nine-box-config.service';
+import { PerformanceReviewService } from './performance-review.service';
+import { SubmitManagerReviewDto } from './performance-review.dto';
 import { ALL_BOXES, BoxKey } from './nine-box-engine';
 import {
   Evaluation360CreateCompetencyDto,
@@ -92,7 +94,35 @@ export class Evaluation360Controller {
     private readonly service: Evaluation360Service,
     private readonly nineBox: NineBoxMatrixService,
     private readonly nineBoxConfig: NineBoxConfigService,
+    private readonly reviews: PerformanceReviewService,
   ) {}
+
+  // ============================================================
+  // AVALIAÇÃO DE DESEMPENHO DO GESTOR (alimenta a matriz 9 box)
+  // ============================================================
+
+  @Post('reviews/:id/submit-manager')
+  @HttpCode(HttpStatus.OK)
+  @Roles(Role.ADMIN, Role.RH, Role.GESTOR, Role.DIRECTOR)
+  @ApiOperation({ summary: 'Gestor submete e publica a avaliação (PENDING_MANAGER → PUBLISHED)' })
+  async submitManagerReview(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: SubmitManagerReviewDto,
+    @CurrentUser() user: CurrentUserData,
+  ) {
+    return this.reviews.submitManagerReview(id, dto, user);
+  }
+
+  @Post('reviews/:id/finalize')
+  @HttpCode(HttpStatus.OK)
+  @Roles(Role.ADMIN, Role.RH)
+  @ApiOperation({ summary: 'RH/ADMIN finalizam a avaliação (PUBLISHED → FINALIZED)' })
+  async finalizeReview(
+    @Param('id', ParseIntPipe) id: number,
+    @CurrentUser() user: CurrentUserData,
+  ) {
+    return this.reviews.finalize(id, user);
+  }
 
   // ============================================================
   // COMPETÊNCIAS

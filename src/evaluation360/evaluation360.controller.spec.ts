@@ -43,6 +43,7 @@ const mockSvc = {
 const mockUser = { id: 1, role: { name: 'ADMIN' } };
 
 import { NineBoxMatrixService } from './nine-box-matrix.service';
+import { PerformanceReviewService } from './performance-review.service';
 import { NineBoxConfigService } from './nine-box-config.service';
 
 describe('Evaluation360Controller', () => {
@@ -56,6 +57,7 @@ describe('Evaluation360Controller', () => {
         { provide: Evaluation360Service, useValue: mockSvc },
         { provide: NineBoxMatrixService, useValue: {} },
         { provide: NineBoxConfigService, useValue: {} },
+        { provide: PerformanceReviewService, useValue: {} },
       ],
     })
       .overrideGuard(JwtAuthGuard)
