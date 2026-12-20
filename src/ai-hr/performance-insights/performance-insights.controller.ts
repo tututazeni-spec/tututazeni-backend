@@ -11,6 +11,7 @@ import {
   AnalyzePerformanceDto,
   PerformanceFeedbackDto,
   PerformanceHistoryQueryDto,
+  PerformancePeopleQueryDto,
   PersonCycleDto,
 } from './performance-insights.dto';
 import { PerformanceInsightsService } from './performance-insights.service';
@@ -33,6 +34,12 @@ export class PerformanceInsightsController {
   @ApiOperation({ summary: 'Ciclos de avaliação que se podem analisar' })
   cycles(@CurrentUser() user: CurrentUserData) {
     return this.insights.cycles(user);
+  }
+
+  @Get('people')
+  @ApiOperation({ summary: 'Pessoas da hierarquia a quem aplicar o resumo e o guia' })
+  people(@CurrentUser() user: CurrentUserData, @Query() q: PerformancePeopleQueryDto) {
+    return this.insights.people(user, q.q);
   }
 
   @Post('analyze')

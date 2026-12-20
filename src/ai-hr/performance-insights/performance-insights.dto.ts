@@ -63,3 +63,11 @@ export class PerformanceFeedbackDto {
   @MaxLength(500)
   comment?: string;
 }
+
+export class PerformancePeopleQueryDto {
+  @ApiPropertyOptional({ description: 'Parte do nome a pesquisar.' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  q?: string;
+}

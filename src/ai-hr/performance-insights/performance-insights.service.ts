@@ -303,6 +303,36 @@ export class PerformanceInsightsService {
     };
   }
 
+  /** Pessoas a quem se pode aplicar o resumo/guia: RH/Admin pesquisam; chefias vêem a sua equipa. */
+  async people(user: CurrentUserData, q?: string) {
+    this.assertCanGenerate(user);
+    const term = q?.trim();
+    const where: Prisma.UserWhereInput = {
+      id: { not: user.id },
+      ...(PERSON_GLOBAL_ROLES.includes(this.role(user))
+        ? term
+          ? { fullName: { contains: term, mode: 'insensitive' } }
+          : { id: -1 }
+        : {
+            managerId: user.id,
+            ...(term ? { fullName: { contains: term, mode: 'insensitive' } } : {}),
+          }),
+    };
+    const rows = await this.prisma.user.findMany({
+      where,
+      orderBy: { fullName: 'asc' },
+      take: 20,
+      select: { id: true, fullName: true, department: { select: { name: true } } },
+    });
+    return {
+      items: rows.map(r => ({
+        id: r.id,
+        fullName: r.fullName,
+        department: r.department?.name ?? null,
+      })),
+    };
+  }
+
   async cycles(user: CurrentUserData) {
     this.assertCanGenerate(user);
     const rows = await this.prisma.performanceCycle.findMany({

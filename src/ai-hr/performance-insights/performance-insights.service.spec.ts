@@ -299,3 +299,23 @@ describe('visibilidade do enviesamento de avaliadores', () => {
     await expect(build().svc.latest(colab)).rejects.toBeInstanceOf(ForbiddenException);
   });
 });
+
+describe('people', () => {
+  it('colaborador não pesquisa pessoas', async () => {
+    await expect(build().svc.people(colab, 'ana')).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('chefia vê só a equipa directa; RH precisa de um termo de pesquisa', async () => {
+    const a = build();
+    await a.svc.people(chefe, 'an');
+    expect(a.prisma.user.findMany.mock.calls[0][0].where).toMatchObject({ managerId: 4 });
+    const b = build();
+    await b.svc.people(rh);
+    expect(b.prisma.user.findMany.mock.calls[0][0].where).toMatchObject({ id: -1 });
+    const c = build();
+    await c.svc.people(rh, 'ana');
+    expect(c.prisma.user.findMany.mock.calls[0][0].where).toMatchObject({
+      fullName: { contains: 'ana' },
+    });
+  });
+});
