@@ -16,10 +16,13 @@ import { AiSuggestionsService } from './core/ai-suggestions.service';
 import { AiConsentService } from './core/ai-consent.service';
 import { AiEvaluationService } from './core/ai-evaluation.service';
 import { AiMaintenanceService } from './core/ai-maintenance.service';
+import { HrAssistantController } from './hr-assistant/hr-assistant.controller';
+import { HrAssistantService } from './hr-assistant/hr-assistant.service';
+import { HrAssistantToolsService } from './hr-assistant/hr-assistant.tools';
 
 @Module({
   imports: [PrismaModule, CommonAuditModule, AiTutorModule],
-  controllers: [AiCoreController],
+  controllers: [AiCoreController, HrAssistantController],
   providers: [
     { provide: AiProviderPort, useClass: ExistingProviderAdapter },
     AiSettingsService,
@@ -30,6 +33,8 @@ import { AiMaintenanceService } from './core/ai-maintenance.service';
     AiConsentService,
     AiEvaluationService,
     AiMaintenanceService,
+    HrAssistantToolsService,
+    HrAssistantService,
   ],
   // As abas (módulos próprios) importam o AiHrModule e usam o gateway/sugestões.
   exports: [
