@@ -27,6 +27,7 @@ function build(opts: { aiFails?: boolean; users?: unknown[] } = {}) {
       findUnique: jest.fn().mockResolvedValue({ name: 'A' }),
     },
     payrollRun: { findMany: jest.fn().mockResolvedValue([]) },
+    position: { aggregate: jest.fn().mockResolvedValue({ _sum: { headcountPlanned: 60 } }) },
     aiSuggestion: {
       findFirst: jest.fn().mockResolvedValue(null),
       count: jest.fn().mockResolvedValue(0),
@@ -142,5 +143,35 @@ describe('16.7 WorkforceAnalyticsService', () => {
     const r = await svc.analyze(rh, {});
     expect(r).toMatchObject({ reused: true, suggestionId: 'old' });
     expect(gateway.run).not.toHaveBeenCalled();
+  });
+
+  it('compara o efectivo previsto com os lugares planeados', async () => {
+    const { svc } = build();
+    const r = (await svc.analyze(rh, { horizon: 3 })) as {
+      payload: { planning: { plannedHeadcount: number; gap: number; months: unknown[] } | null };
+    };
+    expect(r.payload.planning?.plannedHeadcount).toBe(60);
+    expect(r.payload.planning?.months).toHaveLength(3);
+    expect(typeof r.payload.planning?.gap).toBe('number');
+  });
+
+  it('sem lugares planeados não há comparação', async () => {
+    const { svc, prisma } = build();
+    prisma.position.aggregate.mockResolvedValue({ _sum: { headcountPlanned: null } });
+    const r = (await svc.analyze(rh, {})) as { payload: { planning: unknown } };
+    expect(r.payload.planning).toBeNull();
+  });
+
+  it('lista só departamentos com pessoas suficientes, e só para quem gera', async () => {
+    const { svc, prisma } = build();
+    prisma.user.groupBy = jest.fn().mockResolvedValue([
+      { departmentId: 1, _count: { _all: 12 } },
+      { departmentId: 2, _count: { _all: 3 } },
+    ]);
+    prisma.department.findMany.mockResolvedValue([{ id: 1, name: 'A' }]);
+    const r = await svc.departments(rh);
+    expect(prisma.department.findMany.mock.calls.at(-1)?.[0].where.id.in).toEqual([1]);
+    expect(r.items).toEqual([{ id: 1, name: 'A' }]);
+    await expect(svc.departments(director)).rejects.toBeInstanceOf(ForbiddenException);
   });
 });

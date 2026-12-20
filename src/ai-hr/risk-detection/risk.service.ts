@@ -15,6 +15,8 @@ import { CurrentUserData } from '../../common/types/current-user';
 import { AuditService } from '../../common/services/audit.service';
 import { Role } from '../../auth/enums/role.enum';
 import { AiSettingsService } from '../core/ai-settings.service';
+import { NotificationsService } from '../../notifications/notifications.service';
+import { detectPayroll, detectSla, detectUnusualAccess } from './risk-ops-detectors';
 import { UpdateFeatureDto } from '../core/ai-hr.dto';
 import { AI_ADMIN_ROLES, AI_AUDIT_ROLES } from '../core/ai-hr.constants';
 import {
@@ -68,6 +70,7 @@ export class RiskDetectionService {
     private readonly prisma: PrismaService,
     private readonly settings: AiSettingsService,
     private readonly audit: AuditService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   private role(user: CurrentUserData): string {
@@ -394,6 +397,36 @@ export class RiskDetectionService {
       }));
   }
 
+  /** Utilizadores de RH/Administração activos (quem revê sinais). */
+  private async reviewers(): Promise<number[]> {
+    const rows = await this.prisma.user.findMany({
+      where: { active: true, role: { name: { in: [...MANAGE_ROLES] } } },
+      select: { id: true },
+      take: 50,
+    });
+    return rows.map(r => r.id);
+  }
+
+  /** Notificação genérica (sem dados sensíveis); uma falha aqui nunca bloqueia a detecção. */
+  private async notify(userIds: number[], title: string, message: string): Promise<void> {
+    for (const userId of userIds) {
+      try {
+        await this.notifications.send({
+          userId,
+          type: 'AI_RISK_SIGNAL',
+          title,
+          message,
+          priority: 'HIGH',
+          category: 'SYSTEM',
+          actionUrl: '/ai-hr',
+          actionLabel: 'Abrir riscos',
+        });
+      } catch {
+        // sem notificação: o sinal continua visível no painel
+      }
+    }
+  }
+
   // ── Execução ───────────────────────────────────────────────────────────────
   async scan(user: CurrentUserData) {
     this.assertCanManage(user);
@@ -411,21 +444,25 @@ export class RiskDetectionService {
       );
     const on = (t: RiskType) => !cfg.disabled.includes(t);
 
-    const [docs, absent, overtime, longDays, exits, critical, data] = await Promise.all([
-      on('DOC_EXPIRY') ? this.detectDocuments(cfg, factor('DOC_EXPIRY')) : [],
-      on('ABSENTEEISM_SPIKE')
-        ? this.detectAbsenteeism(cfg, factor('ABSENTEEISM_SPIKE'), s.minGroupSize)
-        : [],
-      on('OVERTIME_EXCESS')
-        ? this.detectOvertime(cfg, factor('OVERTIME_EXCESS'), s.minGroupSize)
-        : [],
-      on('REST_VIOLATION')
-        ? this.detectLongDays(cfg, factor('REST_VIOLATION'), s.minGroupSize)
-        : [],
-      on('ABNORMAL_EXITS') ? this.detectExits(cfg, factor('ABNORMAL_EXITS')) : [],
-      on('CRITICAL_WITHOUT_SUCCESSOR') ? this.detectCriticalPositions() : [],
-      on('DATA_INCONSISTENCY') ? this.detectDataInconsistencies() : [],
-    ]);
+    const [docs, absent, overtime, longDays, exits, critical, data, sla, payroll, access] =
+      await Promise.all([
+        on('DOC_EXPIRY') ? this.detectDocuments(cfg, factor('DOC_EXPIRY')) : [],
+        on('ABSENTEEISM_SPIKE')
+          ? this.detectAbsenteeism(cfg, factor('ABSENTEEISM_SPIKE'), s.minGroupSize)
+          : [],
+        on('OVERTIME_EXCESS')
+          ? this.detectOvertime(cfg, factor('OVERTIME_EXCESS'), s.minGroupSize)
+          : [],
+        on('REST_VIOLATION')
+          ? this.detectLongDays(cfg, factor('REST_VIOLATION'), s.minGroupSize)
+          : [],
+        on('ABNORMAL_EXITS') ? this.detectExits(cfg, factor('ABNORMAL_EXITS')) : [],
+        on('CRITICAL_WITHOUT_SUCCESSOR') ? this.detectCriticalPositions() : [],
+        on('DATA_INCONSISTENCY') ? this.detectDataInconsistencies() : [],
+        on('SLA_AT_RISK') ? detectSla(this.prisma, cfg, factor('SLA_AT_RISK')) : [],
+        on('PAYROLL_ANOMALY') ? detectPayroll(this.prisma, cfg, factor('PAYROLL_ANOMALY')) : [],
+        on('UNUSUAL_ACCESS') ? detectUnusualAccess(this.prisma, cfg, factor('UNUSUAL_ACCESS')) : [],
+      ]);
     const candidates = [
       ...docs,
       ...absent,
@@ -434,11 +471,15 @@ export class RiskDetectionService {
       ...exits,
       ...critical,
       ...data,
+      ...sla,
+      ...payroll,
+      ...access,
     ].slice(0, RISK_LIMITS.maxSignalsPerScan);
 
     let created = 0;
     let updated = 0;
     let skipped = 0;
+    let newCritical = 0;
     for (const c of candidates) {
       const key = dedupeKey(c.type, c.anchor);
       const existing = await this.prisma.aiRiskSignal.findUnique({
@@ -464,14 +505,30 @@ export class RiskDetectionService {
       } else {
         await this.prisma.aiRiskSignal.create({ data: { ...base, tenantId, dedupeKey: key } });
         created++;
+        if (c.severity === 'HIGH' || c.severity === 'CRITICAL') newCritical++;
       }
+    }
+    if (newCritical > 0) {
+      const managers = await this.reviewers();
+      await this.notify(
+        managers,
+        'Novos sinais de risco para rever',
+        `Há ${newCritical} novo(s) sinal(is) de severidade alta ou crítica à espera de revisão.`,
+      );
     }
     await this.audit.logEntity(user.id, 'SCAN', AUDIT_ENTITY, 'scan', {
       created,
       updated,
       skipped,
     });
-    return { ok: true as const, created, updated, skipped, disclaimer: RISK_DISCLAIMER };
+    return {
+      ok: true as const,
+      created,
+      updated,
+      skipped,
+      notified: newCritical > 0,
+      disclaimer: RISK_DISCLAIMER,
+    };
   }
 
   // ── Leitura ────────────────────────────────────────────────────────────────
@@ -666,6 +723,14 @@ export class RiskDetectionService {
       from: signal.status,
       to: dto.toStatus,
     });
+    // Só depois da validação humana há acção: avisa o responsável (texto genérico, sem dados).
+    if (dto.toStatus === 'CONFIRMED' && signal.assigneeId && signal.assigneeId !== user.id) {
+      await this.notify(
+        [signal.assigneeId],
+        'Sinal de risco confirmado',
+        'Um sinal de risco que lhe está atribuído foi confirmado e precisa de acção.',
+      );
+    }
     return { signal: row };
   }
 

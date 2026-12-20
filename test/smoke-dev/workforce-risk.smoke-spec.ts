@@ -11,12 +11,15 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import { Pool } from 'pg';
 import { AppModule } from '../../src/app.module';
 import { AiProvidersService } from '../../src/ai-tutor/ai-providers.service';
+import { NotificationsService } from '../../src/notifications/notifications.service';
 
 const TAG = 'SMOKE1712';
 const PASSWORD = 'Smoke@1712-x';
 const pool = new Pool({ connectionString: process.env.DATABASE_URL });
 const prisma = new PrismaClient({ adapter: new PrismaPg(pool) } as never);
 const stubChat = jest.fn();
+// Nunca envia email/SMS aos RH/Admin reais da BD de desenvolvimento: só regista a chamada.
+const stubNotify = jest.fn().mockResolvedValue({});
 type Who = 'admin' | 'rh' | 'auditor' | 'colab';
 const email = (w: string) => `${TAG.toLowerCase()}.${w}@innova-smoke.local`;
 
@@ -39,6 +42,8 @@ describe('16.7 + 16.12 — smoke na BD de desenvolvimento', () => {
         chat: stubChat,
         getProviderInfo: () => ({ provider: 'Stub', model: 'stub-model', free: true, docs: '' }),
       })
+      .overrideProvider(NotificationsService)
+      .useValue({ send: stubNotify })
       .compile();
     app = mod.createNestApplication();
     app.useGlobalPipes(
@@ -118,6 +123,7 @@ describe('16.7 + 16.12 — smoke na BD de desenvolvimento', () => {
   });
 
   beforeEach(() => {
+    stubNotify.mockClear();
     stubChat.mockReset();
     stubChat.mockResolvedValue(
       JSON.stringify({ summary: 'A equipa mantém a tendência.', drivers: ['Sazonalidade'], assumptionsToReview: ['Contratações planeadas'], confidence: 0.7 }),
@@ -134,6 +140,9 @@ describe('16.7 + 16.12 — smoke na BD de desenvolvimento', () => {
     const hc = metrics.find(m => m.key === 'HEADCOUNT');
     expect(hc?.available).toBe(true);
     expect(res.body.payload.explanation.summary.length).toBeGreaterThan(0);
+    expect(res.body.payload).toHaveProperty('planning');
+    const planning = res.body.payload.planning as { plannedHeadcount: number; months: unknown[] } | null;
+    if (planning) expect(planning.months).toHaveLength(4);
     expect(res.body.disclaimer).toBeTruthy();
     // Nenhum dado individual na resposta.
     expect(JSON.stringify(res.body)).not.toMatch(/fullName|@innova-smoke/);
@@ -148,7 +157,17 @@ describe('16.7 + 16.12 — smoke na BD de desenvolvimento', () => {
     expect(latest.body.suggestion).toBeTruthy();
     const bi = await api('get', '/ai-hr/workforce-analytics/metrics', 'auditor').expect(200);
     expect(bi.body.items.length).toBeGreaterThan(0);
-    await api('get', '/ai-hr/workforce-analytics/overview', 'rh').expect(200);
+    const ov = await api('get', '/ai-hr/workforce-analytics/overview', 'rh').expect(200);
+    expect(ov.body.kpis).toHaveProperty('planGap');
+    const depts = await api('get', '/ai-hr/workforce-analytics/departments', 'rh').expect(200);
+    const names = (depts.body.items as { name: string }[]).map(d => d.name);
+    expect(names).toContain(`${TAG} Equipa`);
+    expect(names).not.toContain(`${TAG} Pequena`);
+    await api('get', '/ai-hr/workforce-analytics/departments', 'auditor').expect(403);
+    const one = await api('post', '/ai-hr/workforce-analytics/analyze', 'rh')
+      .send({ departmentId: (depts.body.items as { id: number; name: string }[]).find(d => d.name === `${TAG} Equipa`)?.id, horizon: 3, refresh: true })
+      .expect(201);
+    expect(one.body.payload.scopeLabel).toBe(`${TAG} Equipa`);
   });
 
   it('16.12: scan detecta absentismo e horas extra da equipa de 6 pessoas', async () => {
@@ -160,6 +179,11 @@ describe('16.7 + 16.12 — smoke na BD de desenvolvimento', () => {
     const types = mine.map(s => s.type);
     expect(types).toContain('ABSENTEEISM_SPIKE');
     expect(types).toContain('OVERTIME_EXCESS');
+    // Os detectores de SLA, folha e acessos correm com SQL real sem rebentar; notifica RH/Admin só se houver sinais altos.
+    expect(typeof scan.body.notified).toBe('boolean');
+    if (scan.body.notified) expect(stubNotify).toHaveBeenCalledWith(expect.objectContaining({ type: 'AI_RISK_SIGNAL', actionUrl: '/ai-hr' }));
+    const all = (list.body.items as { type: string }[]).map(i => i.type);
+    expect(all.every(t => ['DOC_EXPIRY','ABSENTEEISM_SPIKE','OVERTIME_EXCESS','REST_VIOLATION','ABNORMAL_EXITS','CRITICAL_WITHOUT_SUCCESSOR','DATA_INCONSISTENCY','SLA_AT_RISK','PAYROLL_ANOMALY','UNUSUAL_ACCESS'].includes(t))).toBe(true);
     signalId = mine.find(s => s.type === 'ABSENTEEISM_SPIKE')?.id as string;
     // Sem dados individuais nos sinais.
     expect(JSON.stringify(mine)).not.toMatch(/@innova-smoke/);
@@ -190,6 +214,7 @@ describe('16.7 + 16.12 — smoke na BD de desenvolvimento', () => {
     const cfg = await api('get', '/ai-hr/risk-detection/config', 'rh').expect(200);
     expect(cfg.body.types.length).toBeGreaterThan(0);
     await api('patch', '/ai-hr/risk-detection/config', 'auditor').send({ sensitivity: {} }).expect(403);
+    expect(cfg.body.types.map((t: { type: string }) => t.type)).toEqual(expect.arrayContaining(['SLA_AT_RISK', 'PAYROLL_ANOMALY', 'UNUSUAL_ACCESS']));
     await api('patch', '/ai-hr/risk-detection/config', 'rh').send({ sensitivity: { DOC_EXPIRY: 'HIGH' } }).expect(200);
     await api('patch', '/ai-hr/risk-detection/config', 'rh').send({ sensitivity: {} }).expect(200);
     const list = await api('get', '/ai-hr/risk-detection/signals?status=NEW&pageSize=100', 'rh').expect(200);

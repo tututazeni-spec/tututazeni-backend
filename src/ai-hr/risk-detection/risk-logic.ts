@@ -14,6 +14,9 @@ export const RISK_TYPES = [
   'ABNORMAL_EXITS',
   'CRITICAL_WITHOUT_SUCCESSOR',
   'DATA_INCONSISTENCY',
+  'SLA_AT_RISK',
+  'PAYROLL_ANOMALY',
+  'UNUSUAL_ACCESS',
 ] as const;
 export type RiskType = (typeof RISK_TYPES)[number];
 
@@ -25,6 +28,9 @@ export const RISK_CATEGORY: Record<RiskType, RiskCategory> = {
   ABNORMAL_EXITS: 'PESSOAS',
   CRITICAL_WITHOUT_SUCCESSOR: 'PESSOAS',
   DATA_INCONSISTENCY: 'DADOS',
+  SLA_AT_RISK: 'PROCESSOS',
+  PAYROLL_ANOMALY: 'PROCESSOS',
+  UNUSUAL_ACCESS: 'DADOS',
 };
 
 export const RISK_TYPE_LABEL: Record<RiskType, string> = {
@@ -35,6 +41,9 @@ export const RISK_TYPE_LABEL: Record<RiskType, string> = {
   ABNORMAL_EXITS: 'Saídas acima do habitual',
   CRITICAL_WITHOUT_SUCCESSOR: 'Posição crítica sem sucessor suficiente',
   DATA_INCONSISTENCY: 'Inconsistências de cadastro',
+  SLA_AT_RISK: 'Pedidos de suporte fora do prazo de resposta',
+  PAYROLL_ANOMALY: 'Anomalias na folha de pagamento',
+  UNUSUAL_ACCESS: 'Acessos incomuns a dados sensíveis',
 };
 
 /** Limiares por omissão (afináveis por tenant em AiFeatureConfig.options.thresholds). */
@@ -51,6 +60,12 @@ export const DEFAULT_THRESHOLDS: Record<string, number> = {
   longDaysPerGroup: 5,
   /** Desvios-padrão acima da média mensal de saídas. */
   exitsSd: 2,
+  /** Variação (%) do total bruto de uma folha face à anterior. */
+  payrollVariationPct: 25,
+  /** Recibos de terceiros consultados por um mesmo utilizador num dia. */
+  accessPayslipsPerDay: 30,
+  /** Horas até ao fim do prazo de 1.ª resposta para contar como «em risco». */
+  slaWarningHours: 2,
 };
 
 export type Sensitivity = 'LOW' | 'NORMAL' | 'HIGH';

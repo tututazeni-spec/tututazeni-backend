@@ -93,6 +93,14 @@ export interface MetricResult {
   explanation: string;
 }
 
+export interface PlanningComparison {
+  plannedHeadcount: number;
+  currentHeadcount: number;
+  /** Planeado − efectivo actual: positivo = lugares por preencher. */
+  gap: number;
+  months: { month: string; forecast: number; gap: number }[];
+}
+
 export interface WorkforcePayload {
   scopeKey: string;
   scopeLabel: string;
@@ -102,6 +110,8 @@ export interface WorkforcePayload {
   metrics: MetricResult[];
   influences: { code: string; text: string }[];
   checks: ForecastCheck[];
+  /** Previsão de efectivo × lugares planeados nos cargos (Position.headcountPlanned). */
+  planning: PlanningComparison | null;
   accuracy: number | null;
   explanation: {
     source: 'AI' | 'RULES';
@@ -364,7 +374,7 @@ export class WorkforceAnalyticsService {
         analyses,
         accuracy: p?.accuracy ?? null,
         anomalies: p ? p.metrics.reduce((n, m) => n + m.anomalies.length, 0) : 0,
-        plansUsed: 0,
+        planGap: p?.planning?.gap ?? null,
         lastGeneratedAt: p?.generatedAt ?? null,
       },
     };
@@ -480,6 +490,7 @@ export class WorkforceAnalyticsService {
     }
 
     const checks = await this.previousChecks(tenantId, series);
+    const planning = await this.planning(metrics, dto.departmentId);
     const influences = this.influences(metrics);
     const explanation = await this.explain(user, metrics, influences, scopeLabel);
     const payload: WorkforcePayload = {
@@ -491,6 +502,7 @@ export class WorkforceAnalyticsService {
       metrics,
       influences,
       checks,
+      planning,
       accuracy: accuracyFrom(checks),
       explanation,
       generatedAt: new Date().toISOString(),
@@ -556,6 +568,7 @@ export class WorkforceAnalyticsService {
       metrics: [],
       influences: [],
       checks: [],
+      planning: null,
       accuracy: null,
       explanation: {
         source: 'RULES',
@@ -589,6 +602,52 @@ export class WorkforceAnalyticsService {
       out.push(...compareForecast(key, f.baseline as unknown as Forecast['baseline'], actual));
     }
     return out;
+  }
+
+  /** Compara o efectivo previsto com os lugares planeados (cargos activos). */
+  private async planning(
+    metrics: MetricResult[],
+    departmentId?: number,
+  ): Promise<PlanningComparison | null> {
+    const hc = metrics.find(m => m.key === 'HEADCOUNT');
+    if (!hc?.forecast || hc.forecast.insufficient) return null;
+    const agg = await this.prisma.position.aggregate({
+      _sum: { headcountPlanned: true },
+      where: { active: true, ...(departmentId ? { departmentId } : {}) },
+    });
+    const planned = agg._sum.headcountPlanned ?? 0;
+    if (planned <= 0) return null;
+    const current = hc.forecast.history[hc.forecast.history.length - 1].value;
+    return {
+      plannedHeadcount: planned,
+      currentHeadcount: current,
+      gap: round(planned - current, 0),
+      months: hc.forecast.baseline.map(p => ({
+        month: p.month,
+        forecast: p.value,
+        gap: round(planned - p.value, 0),
+      })),
+    };
+  }
+
+  /** Departamentos com pessoas suficientes para análise própria (os pequenos nunca aparecem). */
+  async departments(user: CurrentUserData) {
+    this.assertCanGenerate(user);
+    const tenantId = await this.settings.resolveTenantId();
+    const s = await this.settings.get(tenantId);
+    const rows = await this.prisma.user.groupBy({
+      by: ['departmentId'],
+      where: { active: true, departmentId: { not: null } },
+      _count: { _all: true },
+    });
+    const eligible = rows.filter(r => r._count._all >= s.minGroupSize);
+    const depts = await this.prisma.department.findMany({
+      where: { id: { in: eligible.map(r => r.departmentId as number) } },
+      select: { id: true, name: true },
+      orderBy: { name: 'asc' },
+      take: 500,
+    });
+    return { items: depts, minGroupSize: s.minGroupSize };
   }
 
   private influences(metrics: MetricResult[]): { code: string; text: string }[] {

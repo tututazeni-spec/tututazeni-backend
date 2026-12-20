@@ -30,6 +30,12 @@ export class WorkforceAnalyticsController {
     return this.workforce.analyze(user, dto);
   }
 
+  @Get('departments')
+  @ApiOperation({ summary: 'Departamentos com pessoas suficientes para análise própria' })
+  departments(@CurrentUser() user: CurrentUserData) {
+    return this.workforce.departments(user);
+  }
+
   @Get('latest')
   latest(@CurrentUser() user: CurrentUserData) {
     return this.workforce.latest(user);

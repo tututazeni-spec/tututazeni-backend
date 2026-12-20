@@ -7,6 +7,7 @@ import { PrismaModule } from '../prisma/prisma.module';
 import { AuditModule as CommonAuditModule } from '../common/modules/audit.module';
 import { AiTutorModule } from '../ai-tutor/ai-tutor.module';
 import { UploadsModule } from '../uploads/uploads.module';
+import { NotificationsModule } from '../notifications/notifications.module';
 import { AiCoreController } from './core/ai-core.controller';
 import { AiProviderPort, ExistingProviderAdapter } from './core/ai-provider.port';
 import { AiSettingsService } from './core/ai-settings.service';
@@ -44,7 +45,7 @@ import { DocumentProcessingController } from './document-processing/document-pro
 import { DocumentProcessingService } from './document-processing/document-processing.service';
 
 @Module({
-  imports: [PrismaModule, CommonAuditModule, AiTutorModule, UploadsModule],
+  imports: [PrismaModule, CommonAuditModule, AiTutorModule, UploadsModule, NotificationsModule],
   controllers: [
     AiCoreController,
     HrAssistantController,
