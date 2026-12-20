@@ -32,6 +32,8 @@ import { SkillsIntelligenceController } from './skills-intelligence/skills-intel
 import { SkillsIntelligenceService } from './skills-intelligence/skills-intelligence.service';
 import { RecruitmentAiController } from './recruitment/recruitment-ai.controller';
 import { RecruitmentAiService } from './recruitment/recruitment-ai.service';
+import { SentimentController } from './sentiment/sentiment.controller';
+import { SentimentService } from './sentiment/sentiment.service';
 import { DocumentProcessingController } from './document-processing/document-processing.controller';
 import { DocumentProcessingService } from './document-processing/document-processing.service';
 
@@ -46,6 +48,7 @@ import { DocumentProcessingService } from './document-processing/document-proces
     SkillsIntelligenceController,
     DocumentProcessingController,
     RecruitmentAiController,
+    SentimentController,
   ],
   providers: [
     { provide: AiProviderPort, useClass: ExistingProviderAdapter },
@@ -67,6 +70,7 @@ import { DocumentProcessingService } from './document-processing/document-proces
     SkillsIntelligenceService,
     DocumentProcessingService,
     RecruitmentAiService,
+    SentimentService,
   ],
   // As abas (módulos próprios) importam o AiHrModule e usam o gateway/sugestões.
   exports: [
