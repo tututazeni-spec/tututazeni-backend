@@ -19,10 +19,14 @@ import { AiMaintenanceService } from './core/ai-maintenance.service';
 import { HrAssistantController } from './hr-assistant/hr-assistant.controller';
 import { HrAssistantService } from './hr-assistant/hr-assistant.service';
 import { HrAssistantToolsService } from './hr-assistant/hr-assistant.tools';
+import { KnowledgeAssistantController } from './knowledge-assistant/knowledge-assistant.controller';
+import { KnowledgeAssistantService } from './knowledge-assistant/knowledge-assistant.service';
+import { KnowledgeIndexService } from './knowledge-assistant/knowledge-index.service';
+import { KnowledgeRetriever, PgFtsRetriever } from './knowledge-assistant/knowledge-retriever';
 
 @Module({
   imports: [PrismaModule, CommonAuditModule, AiTutorModule],
-  controllers: [AiCoreController, HrAssistantController],
+  controllers: [AiCoreController, HrAssistantController, KnowledgeAssistantController],
   providers: [
     { provide: AiProviderPort, useClass: ExistingProviderAdapter },
     AiSettingsService,
@@ -35,6 +39,9 @@ import { HrAssistantToolsService } from './hr-assistant/hr-assistant.tools';
     AiMaintenanceService,
     HrAssistantToolsService,
     HrAssistantService,
+    { provide: KnowledgeRetriever, useClass: PgFtsRetriever },
+    KnowledgeIndexService,
+    KnowledgeAssistantService,
   ],
   // As abas (módulos próprios) importam o AiHrModule e usam o gateway/sugestões.
   exports: [
