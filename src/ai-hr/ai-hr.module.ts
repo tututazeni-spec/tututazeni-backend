@@ -36,6 +36,10 @@ import { SentimentController } from './sentiment/sentiment.controller';
 import { SentimentService } from './sentiment/sentiment.service';
 import { PerformanceInsightsController } from './performance-insights/performance-insights.controller';
 import { PerformanceInsightsService } from './performance-insights/performance-insights.service';
+import { WorkforceAnalyticsController } from './workforce-analytics/workforce.controller';
+import { WorkforceAnalyticsService } from './workforce-analytics/workforce.service';
+import { RiskDetectionController } from './risk-detection/risk.controller';
+import { RiskDetectionService } from './risk-detection/risk.service';
 import { DocumentProcessingController } from './document-processing/document-processing.controller';
 import { DocumentProcessingService } from './document-processing/document-processing.service';
 
@@ -52,6 +56,8 @@ import { DocumentProcessingService } from './document-processing/document-proces
     RecruitmentAiController,
     SentimentController,
     PerformanceInsightsController,
+    WorkforceAnalyticsController,
+    RiskDetectionController,
   ],
   providers: [
     { provide: AiProviderPort, useClass: ExistingProviderAdapter },
@@ -75,6 +81,8 @@ import { DocumentProcessingService } from './document-processing/document-proces
     RecruitmentAiService,
     SentimentService,
     PerformanceInsightsService,
+    WorkforceAnalyticsService,
+    RiskDetectionService,
   ],
   // As abas (módulos próprios) importam o AiHrModule e usam o gateway/sugestões.
   exports: [
