@@ -35,6 +35,14 @@ export class CareersPortalController {
     return this.portal.withdraw(token);
   }
 
+  @Post('applications/:token/human-review')
+  @HttpCode(HttpStatus.OK)
+  @Throttle(PUBLIC_VERIFY_THROTTLE)
+  @ApiOperation({ summary: 'Candidato pede revisão humana (apoio por IA na triagem)' })
+  humanReview(@Param('token') token: string) {
+    return this.portal.requestHumanReview(token);
+  }
+
   @Post('applications/:token/erasure-request')
   @HttpCode(HttpStatus.OK)
   @Throttle(PUBLIC_VERIFY_THROTTLE)

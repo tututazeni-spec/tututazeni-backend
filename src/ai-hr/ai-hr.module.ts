@@ -26,6 +26,8 @@ import { KnowledgeIndexService } from './knowledge-assistant/knowledge-index.ser
 import { KnowledgeRetriever, PgFtsRetriever } from './knowledge-assistant/knowledge-retriever';
 import { CareerRecommendationsController } from './career-recommendations/career-recommendations.controller';
 import { CareerRecommendationsService } from './career-recommendations/career-recommendations.service';
+import { RecruitmentAiController } from './recruitment/recruitment-ai.controller';
+import { RecruitmentAiService } from './recruitment/recruitment-ai.service';
 import { DocumentProcessingController } from './document-processing/document-processing.controller';
 import { DocumentProcessingService } from './document-processing/document-processing.service';
 
@@ -37,6 +39,7 @@ import { DocumentProcessingService } from './document-processing/document-proces
     KnowledgeAssistantController,
     CareerRecommendationsController,
     DocumentProcessingController,
+    RecruitmentAiController,
   ],
   providers: [
     { provide: AiProviderPort, useClass: ExistingProviderAdapter },
@@ -55,6 +58,7 @@ import { DocumentProcessingService } from './document-processing/document-proces
     KnowledgeAssistantService,
     CareerRecommendationsService,
     DocumentProcessingService,
+    RecruitmentAiService,
   ],
   // As abas (módulos próprios) importam o AiHrModule e usam o gateway/sugestões.
   exports: [

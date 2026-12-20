@@ -4,9 +4,9 @@
 // pode ser corrigida/anulada por um humano (com motivo, auditado). Género, idade, estado civil,
 // foto, etnia e nacionalidade nunca entram no pedido (nem o nome/contactos): só o texto do CV
 // sem contactos e os requisitos da vaga. Cada análise regista fornecedor, modelo e resultado.
-// Privacidade: o texto do CV sai para o fornecedor de IA configurado (AI_PROVIDER) — por isso
-// a funcionalidade só corre com RECRUITMENT_AI_SCREENING=true (decisão consciente do cliente,
-// que deve cobrir a transferência internacional na sua política de privacidade).
+// Corre pelo núcleo de IA (16.2): interruptor de emergência, funcionalidade RECRUITMENT activa
+// por tenant, quotas, prompt versionado e registo de cada pedido. O texto do CV sai sem contactos
+// e sem linhas sobre atributos protegidos, e o gateway pseudonimiza o resto antes de enviar.
 import {
   BadRequestException,
   ConflictException,
@@ -17,7 +17,17 @@ import {
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
-import { AiProvidersService } from '../../ai-tutor/ai-providers.service';
+import { AiDataClass } from '@prisma/client';
+import { AiGatewayService, aiOk } from '../../ai-hr/core/ai-gateway.service';
+import { AiSettingsService } from '../../ai-hr/core/ai-settings.service';
+import { AiPromptsService } from '../../ai-hr/core/ai-prompts.service';
+import { JsonSchema } from '../../ai-hr/core/ai-output';
+import {
+  RECRUITMENT_FEATURE,
+  SCREENING_PROMPT_KEY,
+  SCREENING_PROMPT_SEED,
+} from '../../ai-hr/recruitment/recruitment-ai.constants';
+import { stripProtectedLines } from '../../ai-hr/recruitment/recruitment-ai.logic';
 import { CurrentUserData } from '../../common/types/current-user';
 import { RecruitmentAuditService } from '../recruitment-audit.service';
 import { RecruitmentSettingsService } from '../settings/recruitment-settings.service';
@@ -42,12 +52,24 @@ interface ModelOutput {
   };
 }
 
-const SYSTEM_PROMPT = `És um assistente de apoio à triagem de currículos em Angola. Respondes SEMPRE em português.
-Avalias apenas a adequação do currículo aos requisitos da vaga, com base em competências, experiência, formação e idiomas.
-É PROIBIDO usar ou inferir género, idade, estado civil, etnia, nacionalidade, religião, saúde, foto ou morada como critério.
-Não decides contratações: apenas sugeres uma pontuação e explicas. Sê factual e não inventes informação que não está no currículo.
-Responde APENAS com um objeto JSON válido, sem texto adicional, neste formato:
-{"score":0-100,"strengths":["..."],"gaps":["..."],"summary":"2 a 4 frases","extracted":{"skills":["..."],"languages":["..."],"experience":["cargo — empresa (período)"],"education":["curso — instituição"]}}`;
+const SCREENING_SCHEMA: JsonSchema = {
+  type: 'object',
+  props: {
+    score: { type: 'number', min: 0, max: 100 },
+    strengths: { type: 'array', maxItems: 8, items: { type: 'string', maxLength: 300 } },
+    gaps: { type: 'array', maxItems: 8, items: { type: 'string', maxLength: 300 } },
+    summary: { type: 'string', maxLength: 1500 },
+    extracted: {
+      type: 'object',
+      props: {
+        skills: { type: 'array', maxItems: 40, items: { type: 'string', maxLength: 300 } },
+        languages: { type: 'array', maxItems: 10, items: { type: 'string', maxLength: 300 } },
+        experience: { type: 'array', maxItems: 15, items: { type: 'string', maxLength: 300 } },
+        education: { type: 'array', maxItems: 10, items: { type: 'string', maxLength: 300 } },
+      },
+    },
+  },
+};
 
 @Injectable()
 export class CvScreeningService {
@@ -57,7 +79,9 @@ export class CvScreeningService {
     private readonly prisma: PrismaService,
     private readonly settings: RecruitmentSettingsService,
     private readonly audit: RecruitmentAuditService,
-    private readonly ai: AiProvidersService,
+    private readonly gateway: AiGatewayService,
+    private readonly aiSettings: AiSettingsService,
+    private readonly prompts: AiPromptsService,
   ) {}
 
   // ─── Pedidos ─────────────────────────────────────────────────────────────
@@ -65,7 +89,7 @@ export class CvScreeningService {
   /** Cria a análise (PENDING) e processa em segundo plano; a resposta não espera pela IA. */
   async start(user: CurrentUserData, applicationId: string) {
     this.assertAdmin(user);
-    this.assertEnabled();
+    await this.assertEnabled();
     const tenantId = await this.settings.resolveTenantId();
     const app = await this.prisma.jobApplication.findFirst({
       where: { id: applicationId, tenantId },
@@ -89,7 +113,7 @@ export class CvScreeningService {
     await this.audit.log(user.id, 'START', RECRUITMENT_AUDIT.cvScreening, screening.id, {
       applicationId,
     });
-    void this.process(screening.id).catch(e =>
+    void this.process(screening.id, user).catch(e =>
       this.logger.error(`Triagem ${screening.id}: ${(e as Error).message}`),
     );
     return screening;
@@ -98,7 +122,7 @@ export class CvScreeningService {
   /** Analisa em lote as candidaturas activas da vaga que ainda não têm análise. */
   async startForVacancy(user: CurrentUserData, vacancyId: string) {
     this.assertAdmin(user);
-    this.assertEnabled();
+    await this.assertEnabled();
     const tenantId = await this.settings.resolveTenantId();
     const apps = await this.prisma.jobApplication.findMany({
       where: { tenantId, vacancyId, status: 'ACTIVE', screenings: { none: {} } },
@@ -108,7 +132,7 @@ export class CvScreeningService {
     let started = 0;
     for (const a of apps) {
       const s = await this.prisma.cvScreening.create({ data: { tenantId, applicationId: a.id } });
-      void this.process(s.id).catch(e =>
+      void this.process(s.id, user).catch(e =>
         this.logger.error(`Triagem ${s.id}: ${(e as Error).message}`),
       );
       started++;
@@ -121,7 +145,7 @@ export class CvScreeningService {
 
   async retry(user: CurrentUserData, id: string) {
     this.assertAdmin(user);
-    this.assertEnabled();
+    await this.assertEnabled();
     const s = await this.findOrThrow(id);
     if (s.status !== 'FAILED')
       throw new ConflictException('Só análises falhadas podem ser repetidas.');
@@ -129,7 +153,9 @@ export class CvScreeningService {
       where: { id },
       data: { status: 'PENDING', error: null },
     });
-    void this.process(id).catch(e => this.logger.error(`Triagem ${id}: ${(e as Error).message}`));
+    void this.process(id, user).catch(e =>
+      this.logger.error(`Triagem ${id}: ${(e as Error).message}`),
+    );
     await this.audit.log(user.id, 'RETRY', RECRUITMENT_AUDIT.cvScreening, id, {});
     return { retrying: true };
   }
@@ -265,7 +291,7 @@ export class CvScreeningService {
 
   // ─── Processamento ───────────────────────────────────────────────────────
 
-  private async process(id: string): Promise<void> {
+  private async process(id: string, user: CurrentUserData): Promise<void> {
     const s = await this.prisma.cvScreening.findUnique({
       where: { id },
       include: {
@@ -297,14 +323,13 @@ export class CvScreeningService {
         select: { fileUrl: true },
       });
       if (!doc) throw new Error('O candidato não tem CV anexado.');
-      const text = redactContacts(await extractCvText(doc.fileUrl));
+      const text = stripProtectedLines(redactContacts(await extractCvText(doc.fileUrl)));
       if (text.length < MIN_CV_CHARS) {
         throw new Error(
           'Não foi possível extrair texto suficiente do CV (PDF digitalizado ou com codificação especial). Avalie-o manualmente.',
         );
       }
-      const out = await this.askModel(text, s.application.vacancy);
-      const info = this.ai.getProviderInfo();
+      const out = await this.askModel(text, s.application.vacancy, user);
       await this.prisma.cvScreening.update({
         where: { id },
         data: {
@@ -314,8 +339,8 @@ export class CvScreeningService {
           gaps: out.gaps,
           summary: out.summary,
           extractedData: out.extracted as unknown as Prisma.InputJsonValue,
-          modelProvider: info.provider,
-          modelName: info.model,
+          modelProvider: out.provider,
+          modelName: out.model,
           error: null,
         },
       });
@@ -341,68 +366,62 @@ export class CvScreeningService {
       education: string | null;
       experience: string | null;
     },
-  ): Promise<ModelOutput> {
+    user: CurrentUserData,
+  ): Promise<ModelOutput & { provider: string; model: string }> {
     const list = (x: Prisma.JsonValue) =>
       Array.isArray(x) ? (x as unknown[]).map(String).join('; ') : '—';
-    const prompt =
-      `VAGA: ${v.title}\n` +
+    const vaga =
+      `${v.title}\n` +
       `Descrição: ${(v.description ?? '—').slice(0, 1500)}\n` +
       `Requisitos obrigatórios: ${list(v.mandatoryRequirements)}\n` +
       `Requisitos desejáveis: ${list(v.desirableRequirements)}\n` +
       `Competências técnicas: ${list(v.technicalSkills)}\n` +
       `Competências comportamentais: ${list(v.behavioralSkills)}\n` +
       `Idiomas: ${list(v.languages)}\n` +
-      `Formação: ${v.education ?? '—'} | Experiência: ${v.experience ?? '—'}\n\n` +
-      `CURRÍCULO (sem contactos):\n${cvText}`;
-
-    let lastError = '';
-    for (let attempt = 0; attempt < 2; attempt++) {
-      try {
-        const res = await this.ai.chat(
-          SYSTEM_PROMPT,
-          [{ role: 'user', content: prompt }],
-          1200,
-          0.2,
-        );
-        return this.parse(res.text);
-      } catch (e) {
-        lastError = (e as Error).message;
-        await new Promise(r => setTimeout(r, 1500 * (attempt + 1)));
-      }
-    }
-    throw new Error(`A IA não respondeu de forma válida: ${lastError}`);
-  }
-
-  private parse(text: string): ModelOutput {
-    const start = text.indexOf('{');
-    const end = text.lastIndexOf('}');
-    if (start < 0 || end <= start) throw new Error('resposta sem JSON');
-    const raw = JSON.parse(text.slice(start, end + 1)) as Partial<ModelOutput>;
-    const strs = (x: unknown, max: number) =>
-      (Array.isArray(x) ? x : [])
-        .map(i => String(i).trim().slice(0, 300))
-        .filter(Boolean)
-        .slice(0, max);
-    const score = Math.round(Number(raw.score));
-    if (!Number.isFinite(score) || score < 0 || score > 100) throw new Error('pontuação inválida');
+      `Formação: ${v.education ?? '—'} | Experiência: ${v.experience ?? '—'}`;
+    const tenantId = await this.aiSettings.resolveTenantId();
+    await this.prompts.ensureDefault(tenantId, SCREENING_PROMPT_SEED);
+    const out = await this.gateway.run<ModelOutput>({
+      user,
+      feature: RECRUITMENT_FEATURE,
+      purpose: 'Triagem de currículo (apoio ao recrutador)',
+      promptKey: SCREENING_PROMPT_KEY,
+      vars: { vaga, cv: cvText },
+      dataClass: AiDataClass.PSEUDONYMIZED,
+      dataCategories: ['cv_text', 'vacancy_requirements'],
+      schema: SCREENING_SCHEMA,
+      maxTokens: 1200,
+      temperature: 0.2,
+    });
+    if (!aiOk(out)) throw new Error(out.message);
+    const o = out.data;
     return {
-      score,
-      strengths: strs(raw.strengths, 8),
-      gaps: strs(raw.gaps, 8),
-      summary: String(raw.summary ?? '').slice(0, 1500),
+      ...o,
+      score: Math.round(o.score),
       extracted: {
-        skills: strs(raw.extracted?.skills, 40),
-        languages: strs(raw.extracted?.languages, 10),
-        experience: strs(raw.extracted?.experience, 15),
-        education: strs(raw.extracted?.education, 10),
+        skills: o.extracted?.skills ?? [],
+        languages: o.extracted?.languages ?? [],
+        experience: o.extracted?.experience ?? [],
+        education: o.extracted?.education ?? [],
       },
+      provider: out.provider,
+      model: out.model,
     };
   }
 
-  private assertEnabled() {
-    if (process.env.RECRUITMENT_AI_SCREENING !== 'true') {
+  /** A triagem só corre com a funcionalidade RECRUITMENT activa no núcleo de IA e sem interruptor. */
+  private async assertEnabled() {
+    const tenantId = await this.aiSettings.resolveTenantId();
+    const [s, feat] = await Promise.all([
+      this.aiSettings.get(tenantId),
+      this.aiSettings.getFeature(RECRUITMENT_FEATURE, tenantId),
+    ]);
+    if (s.killSwitch) {
+      throw new ConflictException('A IA está desactivada pelo administrador.');
+    }
+    if (!feat.enabled) {
       throw new ConflictException(
-        'A triagem por IA não está ativada neste ambiente (RECRUITMENT_AI_SCREENING).',
+        'A triagem por IA não está activa. O administrador ou o RH pode activá-la em IA aplicada ao RH › Recrutamento.',
       );
     }
   }

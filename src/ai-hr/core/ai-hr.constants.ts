@@ -34,6 +34,7 @@ export const AI_AUDIT = {
   KILL_SWITCH: 'AiKillSwitch',
   CAREER: 'AiCareerRecommendation',
   DOCUMENTS: 'AiDocumentExtraction',
+  RECRUITMENT: 'AiRecruitment',
 } as const;
 
 /** Ordem crescente de sensibilidade; um fornecedor/funcionalidade aceita até ao seu máximo. */

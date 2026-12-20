@@ -22,7 +22,7 @@ import { InterviewsService } from './interviews/interviews.service';
 import { AssessmentsController } from './assessments/assessments.controller';
 import { AssessmentsPublicController } from './assessments/assessments-public.controller';
 import { AssessmentsService } from './assessments/assessments.service';
-import { AiTutorModule } from '../ai-tutor/ai-tutor.module';
+import { AiHrModule } from '../ai-hr/ai-hr.module';
 import { CvScreeningController } from './cv-screening/cv-screening.controller';
 import { CvScreeningService } from './cv-screening/cv-screening.service';
 import { PdfModule } from '../pdf/pdf.module';
@@ -46,7 +46,7 @@ import { CareersPortalService } from './careers-portal/careers-portal.service';
     AuditModule,
     NotificationsModule,
     MailModule,
-    AiTutorModule,
+    AiHrModule,
     PdfModule,
     UsersModule,
   ],
