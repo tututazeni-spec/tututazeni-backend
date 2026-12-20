@@ -14,7 +14,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { resolveDefaultTenantId } from '../../common/helpers/tenant.helper';
 import { CurrentUserData } from '../../common/types/current-user';
 import { AuditService } from '../../common/services/audit.service';
-import { AI_AUDIT } from './ai-hr.constants';
+import { AI_AUDIT, DEFAULT_ENABLED_FEATURES } from './ai-hr.constants';
 import { rankOf } from './ai-privacy';
 import { UpdateAiSettingsDto, UpdateFeatureDto, UpdateProviderDto } from './ai-hr.dto';
 
@@ -74,7 +74,7 @@ export class AiSettingsService {
     return after;
   }
 
-  /** Todas as funcionalidades, mesmo as nunca configuradas (desactivadas por defeito). */
+  /** Todas as funcionalidades, mesmo as nunca configuradas (desactivadas por defeito, salvo DEFAULT_ENABLED_FEATURES). */
   async listFeatures(tenantId?: string): Promise<AiFeatureConfig[]> {
     const id = tenantId ?? (await this.resolveTenantId());
     const rows = await this.prisma.aiFeatureConfig.findMany({ where: { tenantId: id } });
@@ -86,7 +86,7 @@ export class AiSettingsService {
           id: '',
           tenantId: id,
           feature,
-          enabled: false,
+          enabled: DEFAULT_ENABLED_FEATURES.has(feature),
           maxDataClass: AiDataClass.PSEUDONYMIZED,
           modelOverride: null,
           options: null,
@@ -125,7 +125,7 @@ export class AiSettingsService {
       create: {
         tenantId,
         feature,
-        enabled: dto.enabled ?? false,
+        enabled: dto.enabled ?? DEFAULT_ENABLED_FEATURES.has(feature),
         maxDataClass: dto.maxDataClass ?? AiDataClass.PSEUDONYMIZED,
         modelOverride: dto.modelOverride ?? null,
         options: (dto.options as Prisma.InputJsonValue | undefined) ?? undefined,

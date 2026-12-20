@@ -5,7 +5,7 @@
 // do documento mapeiam-se para conjuntos de papéis, como no módulo 17.
 //   Admin / RH (gestor de IA) → ADMIN, RH      Auditor → AUDITOR (só leitura)
 //   Chefias → GESTOR, LIDER, DIRECTOR          Colaborador → qualquer autenticado
-import { AiDataClass } from '@prisma/client';
+import { AiDataClass, AiFeature } from '@prisma/client';
 import { Role, AUTHENTICATED_ROLES } from '../../auth/enums/role.enum';
 
 /** Governação: activar funcionalidades, fornecedores, prompts, quotas, interruptor. */
@@ -84,6 +84,13 @@ export const PROTECTED_ATTRIBUTES: readonly string[] = [
 ];
 
 /** Fornecedores e limites por omissão. */
+/**
+ * Funcionalidades activas por defeito num tenant sem configuração. Excepção deliberada ao opt-in
+ * geral (1.4), decidida pelo cliente: 16.9 Documentos já arranca activa — continua sob o
+ * interruptor de emergência e o administrador pode desligá-la. As restantes começam desactivadas.
+ */
+export const DEFAULT_ENABLED_FEATURES: ReadonlySet<AiFeature> = new Set([AiFeature.DOCUMENTS]);
+
 export const AI_DEFAULTS = {
   providerTimeoutMs: 30_000,
   maxRetries: 2,
