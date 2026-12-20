@@ -85,7 +85,10 @@ export class AiSuggestionsService {
     // 16.11: recomendações de carreira são do próprio colaborador (autosserviço, opt-in); a chefia
     // vê só o que ele partilha, pelo módulo próprio — nunca por esta listagem genérica.
     const notOthersCareer: Prisma.AiSuggestionWhereInput = {
-      NOT: { feature: AiFeature.CAREER, createdById: { not: user.id } },
+      NOT: {
+        feature: { in: [AiFeature.CAREER, AiFeature.LEARNING] },
+        createdById: { not: user.id },
+      },
     };
     if (GLOBAL_ROLES.includes(role)) return { tenantId, ...notOthersCareer };
     const or: Prisma.AiSuggestionWhereInput[] = [

@@ -53,7 +53,7 @@ describe('AiSuggestionsService', () => {
       const { svc, prisma } = build(proposed);
       await svc.getVisible(u(2, role), 's1');
       const where = JSON.stringify((prisma.aiSuggestion.findFirst.mock.calls[0] as unknown[])[0]);
-      expect(where).toContain('"feature":"CAREER"');
+      expect(where).toContain('"feature":{"in":["CAREER","LEARNING"]}');
       expect(where).toContain('"createdById":{"not":2}');
     }
   });

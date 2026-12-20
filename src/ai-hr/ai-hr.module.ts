@@ -26,6 +26,8 @@ import { KnowledgeIndexService } from './knowledge-assistant/knowledge-index.ser
 import { KnowledgeRetriever, PgFtsRetriever } from './knowledge-assistant/knowledge-retriever';
 import { CareerRecommendationsController } from './career-recommendations/career-recommendations.controller';
 import { CareerRecommendationsService } from './career-recommendations/career-recommendations.service';
+import { LearningRecommendationsController } from './learning-recommendations/learning-recommendations.controller';
+import { LearningRecommendationsService } from './learning-recommendations/learning-recommendations.service';
 import { RecruitmentAiController } from './recruitment/recruitment-ai.controller';
 import { RecruitmentAiService } from './recruitment/recruitment-ai.service';
 import { DocumentProcessingController } from './document-processing/document-processing.controller';
@@ -38,6 +40,7 @@ import { DocumentProcessingService } from './document-processing/document-proces
     HrAssistantController,
     KnowledgeAssistantController,
     CareerRecommendationsController,
+    LearningRecommendationsController,
     DocumentProcessingController,
     RecruitmentAiController,
   ],
@@ -57,6 +60,7 @@ import { DocumentProcessingService } from './document-processing/document-proces
     KnowledgeIndexService,
     KnowledgeAssistantService,
     CareerRecommendationsService,
+    LearningRecommendationsService,
     DocumentProcessingService,
     RecruitmentAiService,
   ],
