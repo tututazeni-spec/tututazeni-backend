@@ -8,7 +8,11 @@ export const UPLOAD_POLICIES = ['DOCUMENT', 'EVIDENCE', 'ATTACHMENT', 'OFFICE', 
 export type UploadPolicyName = (typeof UPLOAD_POLICIES)[number];
 
 /** Finalidades conhecidas: cada módulo consumidor só reclama ficheiros da sua finalidade. */
-export const UPLOAD_PURPOSES = ['LR_DISCIPLINARY_EVIDENCE', 'LR_GENERATED_DOCUMENT'] as const;
+export const UPLOAD_PURPOSES = [
+  'LR_DISCIPLINARY_EVIDENCE',
+  'LR_GENERATED_DOCUMENT',
+  'AI_DOCUMENT_EXTRACTION',
+] as const;
 
 export class UploadFileDto {
   @ApiProperty({ example: 'ata-reuniao.pdf' })

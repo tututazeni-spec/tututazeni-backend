@@ -6,6 +6,7 @@ import { Module } from '@nestjs/common';
 import { PrismaModule } from '../prisma/prisma.module';
 import { AuditModule as CommonAuditModule } from '../common/modules/audit.module';
 import { AiTutorModule } from '../ai-tutor/ai-tutor.module';
+import { UploadsModule } from '../uploads/uploads.module';
 import { AiCoreController } from './core/ai-core.controller';
 import { AiProviderPort, ExistingProviderAdapter } from './core/ai-provider.port';
 import { AiSettingsService } from './core/ai-settings.service';
@@ -25,14 +26,17 @@ import { KnowledgeIndexService } from './knowledge-assistant/knowledge-index.ser
 import { KnowledgeRetriever, PgFtsRetriever } from './knowledge-assistant/knowledge-retriever';
 import { CareerRecommendationsController } from './career-recommendations/career-recommendations.controller';
 import { CareerRecommendationsService } from './career-recommendations/career-recommendations.service';
+import { DocumentProcessingController } from './document-processing/document-processing.controller';
+import { DocumentProcessingService } from './document-processing/document-processing.service';
 
 @Module({
-  imports: [PrismaModule, CommonAuditModule, AiTutorModule],
+  imports: [PrismaModule, CommonAuditModule, AiTutorModule, UploadsModule],
   controllers: [
     AiCoreController,
     HrAssistantController,
     KnowledgeAssistantController,
     CareerRecommendationsController,
+    DocumentProcessingController,
   ],
   providers: [
     { provide: AiProviderPort, useClass: ExistingProviderAdapter },
@@ -50,6 +54,7 @@ import { CareerRecommendationsService } from './career-recommendations/career-re
     KnowledgeIndexService,
     KnowledgeAssistantService,
     CareerRecommendationsService,
+    DocumentProcessingService,
   ],
   // As abas (módulos próprios) importam o AiHrModule e usam o gateway/sugestões.
   exports: [

@@ -33,6 +33,7 @@ export const AI_AUDIT = {
   CONSENT: 'AiConsentNotice',
   KILL_SWITCH: 'AiKillSwitch',
   CAREER: 'AiCareerRecommendation',
+  DOCUMENTS: 'AiDocumentExtraction',
 } as const;
 
 /** Ordem crescente de sensibilidade; um fornecedor/funcionalidade aceita até ao seu máximo. */
