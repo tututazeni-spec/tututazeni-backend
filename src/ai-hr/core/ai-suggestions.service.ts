@@ -82,7 +82,12 @@ export class AiSuggestionsService {
     tenantId: string,
   ): Promise<Prisma.AiSuggestionWhereInput> {
     const role = user.role?.name ?? '';
-    if (GLOBAL_ROLES.includes(role)) return { tenantId };
+    // 16.11: recomendações de carreira são do próprio colaborador (autosserviço, opt-in); a chefia
+    // vê só o que ele partilha, pelo módulo próprio — nunca por esta listagem genérica.
+    const notOthersCareer: Prisma.AiSuggestionWhereInput = {
+      NOT: { feature: AiFeature.CAREER, createdById: { not: user.id } },
+    };
+    if (GLOBAL_ROLES.includes(role)) return { tenantId, ...notOthersCareer };
     const or: Prisma.AiSuggestionWhereInput[] = [
       { createdById: user.id },
       { subjectUserId: user.id },
@@ -94,7 +99,7 @@ export class AiSuggestionsService {
       });
       if (team.length) or.push({ subjectUserId: { in: team.map(t => t.id) } });
     }
-    return { tenantId, OR: or };
+    return { tenantId, OR: or, ...notOthersCareer };
   }
 
   async list(user: CurrentUserData, q: SuggestionQueryDto) {

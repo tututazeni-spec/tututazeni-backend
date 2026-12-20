@@ -23,10 +23,17 @@ import { KnowledgeAssistantController } from './knowledge-assistant/knowledge-as
 import { KnowledgeAssistantService } from './knowledge-assistant/knowledge-assistant.service';
 import { KnowledgeIndexService } from './knowledge-assistant/knowledge-index.service';
 import { KnowledgeRetriever, PgFtsRetriever } from './knowledge-assistant/knowledge-retriever';
+import { CareerRecommendationsController } from './career-recommendations/career-recommendations.controller';
+import { CareerRecommendationsService } from './career-recommendations/career-recommendations.service';
 
 @Module({
   imports: [PrismaModule, CommonAuditModule, AiTutorModule],
-  controllers: [AiCoreController, HrAssistantController, KnowledgeAssistantController],
+  controllers: [
+    AiCoreController,
+    HrAssistantController,
+    KnowledgeAssistantController,
+    CareerRecommendationsController,
+  ],
   providers: [
     { provide: AiProviderPort, useClass: ExistingProviderAdapter },
     AiSettingsService,
@@ -42,6 +49,7 @@ import { KnowledgeRetriever, PgFtsRetriever } from './knowledge-assistant/knowle
     { provide: KnowledgeRetriever, useClass: PgFtsRetriever },
     KnowledgeIndexService,
     KnowledgeAssistantService,
+    CareerRecommendationsService,
   ],
   // As abas (módulos próprios) importam o AiHrModule e usam o gateway/sugestões.
   exports: [

@@ -48,6 +48,16 @@ describe('AiSuggestionsService', () => {
     expect(where).toContain('"in":[50]');
   });
 
+  it('recomendações de carreira de outros ficam fora do âmbito de RH/Admin/chefia (16.11)', async () => {
+    for (const role of ['RH', 'ADMIN', 'AUDITOR', 'GESTOR']) {
+      const { svc, prisma } = build(proposed);
+      await svc.getVisible(u(2, role), 's1');
+      const where = JSON.stringify((prisma.aiSuggestion.findFirst.mock.calls[0] as unknown[])[0]);
+      expect(where).toContain('"feature":"CAREER"');
+      expect(where).toContain('"createdById":{"not":2}');
+    }
+  });
+
   it('aceitar regista a decisão e audita; nunca aplica nada', async () => {
     const { svc, prisma, audit } = build(proposed);
     await svc.accept(u(1, 'RH'), 's1', 'ok');

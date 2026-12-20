@@ -18484,3 +18484,21 @@ model AiRiskReview {
   @@index([signalId])
   @@map("ai_risk_reviews")
 }
+
+/// 16.11 AI Career Recommendations — opt-in do colaborador e partilha com a chefia directa.
+/// Sem linha (ou optedIn=false) não há recomendações; a chefia só vê o que shareWithManager permitir.
+model AiCareerPreference {
+  id               String    @id @default(cuid())
+  tenantId         String
+  userId           Int
+  optedIn          Boolean   @default(false)
+  optedInAt        DateTime?
+  shareWithManager Boolean   @default(false)
+  sharedAt         DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@unique([tenantId, userId])
+  @@index([tenantId, optedIn])
+  @@map("ai_career_preferences")
+}
