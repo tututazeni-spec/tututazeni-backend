@@ -9,6 +9,7 @@ export type DocTypeCode =
   | 'MEDICAL_CERTIFICATE'
   | 'CERTIFICATE'
   | 'DIPLOMA'
+  | 'CV'
   | 'PROOF_OF_ADDRESS'
   | 'LETTER'
   | 'DECLARATION'
@@ -147,6 +148,44 @@ export const DOC_TYPES: Readonly<Record<DocTypeCode, DocTypeSpec>> = {
       F('issueDate', 'Data de emissão', 'date', ['data de emissao', 'emitido em', 'data']),
     ],
   },
+  CV: {
+    code: 'CV',
+    label: 'Currículo (CV)',
+    sensitive: false,
+    aiAllowed: true,
+    required: ['holderName'],
+    fields: [
+      F('holderName', 'Nome', 'text', ['nome completo', 'nome']),
+      F('headline', 'Função / área', 'text', [
+        'cargo atual',
+        'cargo actual',
+        'profissao',
+        'funcao',
+        'objetivo profissional',
+        'objectivo profissional',
+        'perfil profissional',
+      ]),
+      F('skills', 'Competências', 'text', [
+        'competencias',
+        'aptidoes',
+        'conhecimentos',
+        'skills',
+        'ferramentas',
+      ]),
+      F('education', 'Habilitações', 'text', [
+        'habilitacoes literarias',
+        'habilitacoes',
+        'formacao academica',
+        'educacao',
+        'escolaridade',
+      ]),
+      F('experience', 'Experiência profissional', 'text', [
+        'experiencia profissional',
+        'experiencia',
+      ]),
+      F('languages', 'Idiomas', 'text', ['idiomas', 'linguas', 'linguagens']),
+    ],
+  },
   PROOF_OF_ADDRESS: {
     code: 'PROOF_OF_ADDRESS',
     label: 'Comprovativo de morada',
@@ -251,6 +290,18 @@ const KEYWORDS: Readonly<Record<Exclude<DocTypeCode, 'OTHER'>, readonly string[]
     'universidade',
     'conferido o grau',
   ],
+  CV: [
+    'curriculum vitae',
+    'curriculo',
+    'experiencia profissional',
+    'formacao academica',
+    'habilitacoes literarias',
+    'competencias',
+    'idiomas',
+    'objetivo profissional',
+    'objectivo profissional',
+    'dados pessoais',
+  ],
   PROOF_OF_ADDRESS: [
     'comprovativo de morada',
     'comprovativo de residencia',
@@ -278,6 +329,7 @@ export function classify(text: string): Classification {
     let score = 0;
     for (const kw of KEYWORDS[code]) if (n.includes(kw)) score += 1;
     if (code === 'ID_DOCUMENT' && BI_RE.test(text)) score += 3;
+    if (code === 'CV' && /curriculum vitae|curriculo/.test(n)) score += 2;
     return [code, score];
   });
   scores.sort((a, b) => b[1] - a[1]);

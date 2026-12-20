@@ -148,3 +148,24 @@ describe('groundedInText', () => {
     expect(groundedInText('40', 'number', text)).toBe(true);
   });
 });
+
+describe('CV (16.5)', () => {
+  const CV = `CURRICULUM VITAE
+Dados pessoais
+Nome: Ana Pereira
+Objectivo profissional: Analista financeira
+Habilitações literárias: Licenciatura em Economia
+Experiência profissional: 5 anos em contabilidade
+Competências: Excel avançado, Power BI, gestão de projectos
+Idiomas: Português, Inglês`;
+
+  it('classifica um CV (mesmo com palavras de diploma) e extrai competências e habilitações', () => {
+    expect(classify(CV).type).toBe('CV');
+    const fields = extractFields('CV', CV);
+    const val = (k: string) => fields.find(f => f.key === k)?.value;
+    expect(val('holderName')).toBe('Ana Pereira');
+    expect(val('skills')).toContain('Excel avançado');
+    expect(val('education')).toContain('Economia');
+    expect(val('languages')).toContain('Inglês');
+  });
+});

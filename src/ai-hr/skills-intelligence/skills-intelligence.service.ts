@@ -393,7 +393,7 @@ export class SkillsIntelligenceService {
           targetUserId: userId,
           status: 'CONFIRMED',
           sensitive: false,
-          docType: { in: ['CERTIFICATE', 'DIPLOMA'] },
+          docType: { in: ['CERTIFICATE', 'DIPLOMA', 'CV'] },
         },
         orderBy: { createdAt: 'desc' },
         take: 20,
@@ -402,7 +402,20 @@ export class SkillsIntelligenceService {
           fields: {
             where: {
               masked: false,
-              key: { in: ['title', 'degree', 'issuer', 'institution', 'hours'] },
+              key: {
+                in: [
+                  'title',
+                  'degree',
+                  'issuer',
+                  'institution',
+                  'hours',
+                  'headline',
+                  'skills',
+                  'education',
+                  'experience',
+                  'languages',
+                ],
+              },
             },
             select: { key: true, value: true, correctedValue: true },
           },
@@ -413,6 +426,15 @@ export class SkillsIntelligenceService {
           const f = d.fields.find(x => x.key === k);
           return (f?.correctedValue ?? f?.value) || null;
         };
+        if (d.docType === 'CV') {
+          // O CV confirmado alimenta a análise: competências, habilitações, experiência e idiomas.
+          const cv = ['headline', 'skills', 'education', 'experience', 'languages']
+            .map(val)
+            .filter(Boolean)
+            .join('. ');
+          if (cv) texts.push({ source: 'DOCUMENT', label: 'Currículo (CV)', text: cv });
+          continue;
+        }
         const title = val('title') ?? val('degree');
         if (!title) continue;
         const hours = Number(val('hours'));
