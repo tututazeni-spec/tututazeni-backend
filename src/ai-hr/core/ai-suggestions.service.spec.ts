@@ -96,3 +96,23 @@ describe('AiSuggestionsService', () => {
     await expect(svc.reject(u(1, 'RH'), 's1')).rejects.toBeInstanceOf(BadRequestException);
   });
 });
+
+describe('rascunhos individuais de desempenho (16.4)', () => {
+  const whereOf = (prisma: ReturnType<typeof build>['prisma']) =>
+    JSON.stringify((prisma.aiSuggestion.findFirst.mock.calls[0] as unknown[])[0]);
+
+  it('o auditor não acede a resumos de feedback nem a guias de conversa', async () => {
+    const { svc, prisma } = build(proposed);
+    await svc.getVisible(u(5, 'AUDITOR'), 's1');
+    const w = whereOf(prisma);
+    expect(w).toContain('performance_feedback_summary');
+    expect(w).toContain('performance_conversation_guide');
+    expect(w).toContain('"NOT"');
+  });
+
+  it('RH continua a ver tudo do tenant (sem exclusão)', async () => {
+    const { svc, prisma } = build(proposed);
+    await svc.getVisible(u(7, 'RH'), 's1');
+    expect(whereOf(prisma)).not.toContain('performance_feedback_summary');
+  });
+});

@@ -35,6 +35,11 @@ export interface CreateSuggestionInput {
   ttlDays?: number;
 }
 
+/** Tipos de sugestão da 16.4 que dizem respeito a uma pessoa concreta (ver performance-insights). */
+const INDIVIDUAL_PERFORMANCE_KINDS = [
+  'performance_feedback_summary',
+  'performance_conversation_guide',
+] as const;
 const GLOBAL_ROLES: readonly string[] = [Role.ADMIN, Role.RH, Role.AUDITOR];
 const LEADER_ROLES: readonly string[] = [Role.DIRECTOR, Role.GESTOR, Role.LIDER];
 
@@ -90,6 +95,22 @@ export class AiSuggestionsService {
         createdById: { not: user.id },
       },
     };
+    // 16.4: resumos de feedback e guias de conversa são rascunhos individuais para quem avalia;
+    // a auditoria lê configuração e relatórios agregados, nunca o conteúdo sobre pessoas concretas.
+    if (role === Role.AUDITOR) {
+      return {
+        AND: [
+          { tenantId },
+          notOthersCareer,
+          {
+            NOT: {
+              feature: AiFeature.PERFORMANCE,
+              kind: { in: [...INDIVIDUAL_PERFORMANCE_KINDS] },
+            },
+          },
+        ],
+      };
+    }
     if (GLOBAL_ROLES.includes(role)) return { tenantId, ...notOthersCareer };
     const or: Prisma.AiSuggestionWhereInput[] = [
       { createdById: user.id },

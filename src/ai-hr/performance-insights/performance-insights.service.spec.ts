@@ -319,3 +319,95 @@ describe('people', () => {
     });
   });
 });
+
+describe('exportação da calibração', () => {
+  const biasPayload = {
+    generatedAt: new Date().toISOString(),
+    scopeLabel: 'Toda a organização',
+    cycle: { id: 1, name: 'Anual 2026' },
+    biasComputed: true,
+    bias: {
+      orgMean: 70,
+      orgSd: 10,
+      analysedReviewers: 2,
+      suppressedReviewers: 1,
+      flagged: 1,
+      note: null,
+      findings: [
+        {
+          reviewerId: 4,
+          reviewerName: '=HYPERLINK("http://x","Ana")',
+          reviews: 8,
+          mean: 90,
+          sd: 4,
+          deviation: 20,
+          calibrationShift: 5,
+          flagged: true,
+          signals: [{ code: 'LENIENT', label: 'Tendência para notas altas', detail: 'x' }],
+        },
+        {
+          reviewerId: 5,
+          reviewerName: 'Rui',
+          reviews: 6,
+          mean: 68,
+          sd: 12,
+          deviation: -2,
+          calibrationShift: null,
+          flagged: false,
+          signals: [],
+        },
+      ],
+    },
+  };
+
+  const withRow = () => {
+    const b = build();
+    b.prisma.aiSuggestion.findFirst.mockResolvedValue({ id: 'a1', payload: biasPayload });
+    (b.prisma as unknown as Record<string, unknown>).tenantConfig = {
+      findUnique: jest.fn().mockResolvedValue(null),
+    };
+    return b;
+  };
+
+  it('só RH, Admin e Auditoria exportam', async () => {
+    const { svc } = withRow();
+    await expect(svc.exportCalibration(director, 'xlsx')).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+    await expect(svc.exportCalibration(chefe, 'pdf')).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('sem análise de calibração dá 404', async () => {
+    await expect(build().svc.exportCalibration(rh, 'xlsx')).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+  });
+
+  it('gera um .xlsx válido, neutraliza fórmulas e regista a exportação', async () => {
+    const { svc, audit } = withRow();
+    const buf = await svc.exportCalibration(rh, 'xlsx');
+    expect(buf.subarray(0, 2).toString()).toBe('PK');
+    const ExcelJS = (await import('exceljs')).default;
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(buf as never);
+    const first = String(wb.getWorksheet('Avaliadores')?.getRow(2).getCell(1).value);
+    expect(first.startsWith('=')).toBe(false);
+    expect(wb.getWorksheet('Resumo')).toBeDefined();
+    expect(audit.logEntity).toHaveBeenCalledWith(
+      7,
+      'EXPORT_CALIBRATION',
+      expect.any(String),
+      'a1',
+      {
+        format: 'xlsx',
+        reviewers: 2,
+      },
+    );
+  });
+
+  it('gera um PDF e o auditor também pode exportar', async () => {
+    const { svc } = withRow();
+    const buf = await svc.exportCalibration(auditor, 'pdf');
+    expect(buf.subarray(0, 4).toString()).toBe('%PDF');
+  });
+});

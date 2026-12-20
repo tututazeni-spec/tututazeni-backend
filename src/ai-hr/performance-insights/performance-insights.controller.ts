@@ -1,5 +1,15 @@
 // src/ai-hr/performance-insights/performance-insights.controller.ts
-import { Body, Controller, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Header,
+  Param,
+  Post,
+  Query,
+  StreamableFile,
+  UseGuards,
+} from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
@@ -63,6 +73,22 @@ export class PerformanceInsightsController {
   @ApiOperation({ summary: 'Relatórios de enviesamento de avaliadores (RH, Admin, Auditoria)' })
   biasReports(@CurrentUser() user: CurrentUserData) {
     return this.insights.biasReports(user);
+  }
+
+  @Get('bias-reports/export/xlsx')
+  @Header('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+  @Header('Content-Disposition', 'attachment; filename="calibracao-avaliadores.xlsx"')
+  @ApiOperation({ summary: 'Exportar o relatório de calibração em Excel (RH, Admin, Auditoria)' })
+  async exportXlsx(@CurrentUser() user: CurrentUserData) {
+    return new StreamableFile(await this.insights.exportCalibration(user, 'xlsx'));
+  }
+
+  @Get('bias-reports/export/pdf')
+  @Header('Content-Type', 'application/pdf')
+  @Header('Content-Disposition', 'attachment; filename="calibracao-avaliadores.pdf"')
+  @ApiOperation({ summary: 'Exportar o relatório de calibração em PDF (RH, Admin, Auditoria)' })
+  async exportPdf(@CurrentUser() user: CurrentUserData) {
+    return new StreamableFile(await this.insights.exportCalibration(user, 'pdf'));
   }
 
   @Post('feedback-summary')

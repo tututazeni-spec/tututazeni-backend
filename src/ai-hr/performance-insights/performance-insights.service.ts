@@ -25,6 +25,8 @@ import { JsonSchema } from '../core/ai-output';
 import { wrapUntrusted } from '../core/ai-privacy';
 import { AI_ADMIN_ROLES, AI_AUDIT_ROLES, AI_LEADER_ROLES } from '../core/ai-hr.constants';
 import { isSensitive, maskIdentifiers } from '../sentiment/sentiment-logic';
+import { resolveExportBranding } from '../../common/helpers/export-branding';
+import { buildCalibrationPdf, buildCalibrationXlsx } from './performance-calibration-export';
 import {
   AnalyzePerformanceDto,
   PerformanceHistoryQueryDto,
@@ -947,6 +949,54 @@ export class PerformanceInsightsService {
         findings: r.findings,
       })),
     };
+  }
+
+  /** Relatório de calibração exportável (RH/Admin/Auditoria), a partir da última análise com enviesamento. */
+  async exportCalibration(user: CurrentUserData, format: 'xlsx' | 'pdf') {
+    if (!BIAS_ROLES.includes(this.role(user))) {
+      throw new ForbiddenException('Só o RH, a administração e a auditoria exportam a calibração.');
+    }
+    const tenantId = await this.settings.resolveTenantId();
+    const row = await this.prisma.aiSuggestion.findFirst({
+      where: {
+        AND: [
+          {
+            tenantId,
+            feature: PERFORMANCE_FEATURE,
+            kind: PERFORMANCE_KIND_INSIGHTS,
+            payload: { path: ['biasComputed'], equals: true },
+          },
+          this.scopeFilter(user),
+        ],
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+    const payload = row?.payload as unknown as PerformancePayload | undefined;
+    if (!row || !payload?.bias) {
+      throw new NotFoundException(
+        'Ainda não há análise de calibração: gere-a no separador Padrões.',
+      );
+    }
+    const [brand, me] = await Promise.all([
+      resolveExportBranding(this.prisma),
+      this.prisma.user.findUnique({ where: { id: user.id }, select: { fullName: true } }),
+    ]);
+    const meta = {
+      organization: brand.name,
+      scopeLabel: payload.scopeLabel,
+      cycleName: payload.cycle?.name ?? '—',
+      generatedAt: new Date(payload.generatedAt),
+      exportedBy: me?.fullName ?? 'Utilizador',
+    };
+    const buffer =
+      format === 'xlsx'
+        ? await buildCalibrationXlsx(payload.bias, meta)
+        : await buildCalibrationPdf(payload.bias, meta, brand.logo);
+    await this.audit.logEntity(user.id, 'EXPORT_CALIBRATION', AUDIT_ENTITY, row.id, {
+      format,
+      reviewers: payload.bias.analysedReviewers,
+    });
+    return buffer;
   }
 
   async feedback(user: CurrentUserData, id: string, helpful: boolean, comment?: string) {
