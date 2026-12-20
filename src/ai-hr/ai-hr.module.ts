@@ -28,6 +28,8 @@ import { CareerRecommendationsController } from './career-recommendations/career
 import { CareerRecommendationsService } from './career-recommendations/career-recommendations.service';
 import { LearningRecommendationsController } from './learning-recommendations/learning-recommendations.controller';
 import { LearningRecommendationsService } from './learning-recommendations/learning-recommendations.service';
+import { SkillsIntelligenceController } from './skills-intelligence/skills-intelligence.controller';
+import { SkillsIntelligenceService } from './skills-intelligence/skills-intelligence.service';
 import { RecruitmentAiController } from './recruitment/recruitment-ai.controller';
 import { RecruitmentAiService } from './recruitment/recruitment-ai.service';
 import { DocumentProcessingController } from './document-processing/document-processing.controller';
@@ -41,6 +43,7 @@ import { DocumentProcessingService } from './document-processing/document-proces
     KnowledgeAssistantController,
     CareerRecommendationsController,
     LearningRecommendationsController,
+    SkillsIntelligenceController,
     DocumentProcessingController,
     RecruitmentAiController,
   ],
@@ -61,6 +64,7 @@ import { DocumentProcessingService } from './document-processing/document-proces
     KnowledgeAssistantService,
     CareerRecommendationsService,
     LearningRecommendationsService,
+    SkillsIntelligenceService,
     DocumentProcessingService,
     RecruitmentAiService,
   ],

@@ -86,7 +86,7 @@ export class AiSuggestionsService {
     // vê só o que ele partilha, pelo módulo próprio — nunca por esta listagem genérica.
     const notOthersCareer: Prisma.AiSuggestionWhereInput = {
       NOT: {
-        feature: { in: [AiFeature.CAREER, AiFeature.LEARNING] },
+        feature: { in: [AiFeature.CAREER, AiFeature.LEARNING, AiFeature.SKILLS] },
         createdById: { not: user.id },
       },
     };

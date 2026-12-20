@@ -34,6 +34,7 @@ export const AI_AUDIT = {
   KILL_SWITCH: 'AiKillSwitch',
   CAREER: 'AiCareerRecommendation',
   LEARNING: 'AiLearningRecommendation',
+  SKILLS: 'AiSkillsIntelligence',
   DOCUMENTS: 'AiDocumentExtraction',
   RECRUITMENT: 'AiRecruitment',
 } as const;
