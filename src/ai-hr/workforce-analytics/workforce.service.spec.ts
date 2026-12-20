@@ -36,22 +36,20 @@ function build(opts: { aiFails?: boolean; users?: unknown[] } = {}) {
     $queryRaw: jest.fn().mockResolvedValue([]),
   };
   const gateway = {
-    run: jest
-      .fn()
-      .mockResolvedValue(
-        opts.aiFails
-          ? { ok: false, status: 'ERROR', message: 'x', requestLogId: 'r' }
-          : {
-              ok: true,
-              requestLogId: 'r',
-              data: {
-                summary: 'Resumo da IA',
-                drivers: ['d'],
-                assumptionsToReview: ['p'],
-                confidence: 0.7,
-              },
+    run: jest.fn().mockResolvedValue(
+      opts.aiFails
+        ? { ok: false, status: 'ERROR', message: 'x', requestLogId: 'r' }
+        : {
+            ok: true,
+            requestLogId: 'r',
+            data: {
+              summary: 'Resumo da IA',
+              drivers: ['d'],
+              assumptionsToReview: ['p'],
+              confidence: 0.7,
             },
-      ),
+          },
+    ),
   };
   const settings = {
     resolveTenantId: jest.fn().mockResolvedValue('t1'),
