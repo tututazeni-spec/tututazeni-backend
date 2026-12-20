@@ -239,7 +239,7 @@ export class PerformanceInsightsService {
     if (ORG_WIDE.includes(role)) {
       return { NOT: { payload: { path: ['scopeKey'], string_starts_with: 'team:' } } };
     }
-    return { payload: { path: ['scopeKey'], equals: `team:${user.id}` } };
+    return { payload: { path: ['scopeKey'], string_starts_with: `team:${user.id}|` } };
   }
 
   /** Remove o que o perfil não pode ver (enviesamento de avaliadores é só RH/Admin/Auditor). */

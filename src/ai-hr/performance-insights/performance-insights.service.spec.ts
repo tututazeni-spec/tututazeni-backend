@@ -298,6 +298,13 @@ describe('visibilidade do enviesamento de avaliadores', () => {
   it('colaborador não consulta insights', async () => {
     await expect(build().svc.latest(colab)).rejects.toBeInstanceOf(ForbiddenException);
   });
+
+  it('chefia procura a análise da equipa por prefixo (scopeKey tem sufixo |c<ciclo>)', async () => {
+    const { svc, prisma } = build();
+    await svc.latest(chefe);
+    const where = prisma.aiSuggestion.findFirst.mock.calls.at(-1)[0].where;
+    expect(where.payload).toEqual({ path: ['scopeKey'], string_starts_with: `team:${chefe.id}|` });
+  });
 });
 
 describe('people', () => {
