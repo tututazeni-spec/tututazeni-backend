@@ -7,6 +7,9 @@ import { PrismaModule } from '../prisma/prisma.module';
 import { AuditModule as CommonAuditModule } from '../common/modules/audit.module';
 import { AutomationModule } from '../automation/automation.module';
 import { RecruitmentModule } from '../recruitment/recruitment.module';
+import { AiHrModule } from '../ai-hr/ai-hr.module';
+import { WfpReportController } from './reports/wfp-report.controller';
+import { WfpReportService } from './reports/wfp-report.service';
 import { WfpAccessService } from './wfp-access.service';
 import { WfpApprovalService } from './wfp-approval.service';
 import { WfpAuditService } from './wfp-audit.service';
@@ -37,7 +40,7 @@ import { WfpProductivityController } from './productivity/wfp-productivity.contr
 import { WfpProductivityService } from './productivity/wfp-productivity.service';
 
 @Module({
-  imports: [PrismaModule, CommonAuditModule, AutomationModule, RecruitmentModule],
+  imports: [PrismaModule, CommonAuditModule, AutomationModule, RecruitmentModule, AiHrModule],
   controllers: [
     WfpOverviewController,
     WfpSettingsController,
@@ -49,6 +52,7 @@ import { WfpProductivityService } from './productivity/wfp-productivity.service'
     WfpBudgetController,
     WfpSuccessionController,
     WfpScenariosController,
+    WfpReportController,
     WfpProductivityController,
   ],
   providers: [
@@ -66,6 +70,7 @@ import { WfpProductivityService } from './productivity/wfp-productivity.service'
     WfpBudgetService,
     WfpSuccessionService,
     WfpScenariosService,
+    WfpReportService,
     WfpProductivityService,
     WfpOverviewService,
     WfpRemindersService,

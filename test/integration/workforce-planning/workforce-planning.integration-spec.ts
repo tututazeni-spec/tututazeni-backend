@@ -992,6 +992,101 @@ describe('Planeamento da Força de Trabalho (módulo 12) Integration', () => {
     });
   });
 
+  // ─── Exportação PDF/Excel e resumos com IA ──────────────────────────────
+
+  describe('exportação e resumos com IA', () => {
+    const binary = (res: request.Response, cb: (b: Buffer) => void) => cb(res.body as Buffer);
+    const get = (q: string, token: string): request.Test =>
+      call('get', `/export?${q}`, token)
+        .buffer(true)
+        .parse((res, done) => {
+          const chunks: Buffer[] = [];
+          res.on('data', (c: Buffer) => chunks.push(c));
+          res.on('end', () => done(null, Buffer.concat(chunks)));
+        });
+
+    it('headcount em PDF e Excel válidos', async () => {
+      const pdf = await get('kind=headcount&format=pdf', adminToken).expect(200);
+      expect(pdf.headers['content-type']).toContain('application/pdf');
+      binary(pdf, b => expect(b.subarray(0, 4).toString()).toBe('%PDF'));
+      const xlsx = await get('kind=headcount&format=xlsx', rhToken).expect(200);
+      expect(xlsx.headers['content-disposition']).toContain('.xlsx');
+      binary(xlsx, b => expect(b.subarray(0, 2).toString()).toBe('PK')); // zip/OOXML
+    });
+
+    it('plano, orçamento, cenário e lacunas exportam-se com o seu identificador', async () => {
+      const version = await prisma.wfpPlanVersion.findFirstOrThrow({
+        where: { planId: created.plans[0] },
+        orderBy: { version: 'desc' },
+      });
+      for (const q of [
+        `kind=plan&id=${version.id}`,
+        `kind=budget&id=${created.budgets[0]}`,
+        `kind=scenario&id=${created.scenarios[0]}`,
+        `kind=gaps&id=${created.analyses[0]}`,
+      ]) {
+        const r = await get(`${q}&format=xlsx`, adminToken).expect(200);
+        binary(r, b => expect(b.length).toBeGreaterThan(1000));
+        const p = await get(`${q}&format=pdf`, adminToken).expect(200);
+        binary(p, b => expect(b.subarray(0, 4).toString()).toBe('%PDF'));
+      }
+    });
+
+    it('respeita o perfil: colaborador e chefia não exportam o que não veem', async () => {
+      await get('kind=headcount&format=pdf', employeeToken).expect(403);
+      await get(`kind=budget&id=${created.budgets[0]}&format=pdf`, managerToken).expect(403);
+      await get(`kind=scenario&id=${created.scenarios[0]}&format=xlsx`, auditorToken).expect(403);
+      await get(`kind=budget&id=${created.budgets[0]}&format=xlsx`, auditorToken).expect(200); // auditor lê orçamentos
+      await get('kind=plan&format=pdf', adminToken).expect(400); // falta o id
+      await get('kind=inventado&format=pdf', adminToken).expect(400);
+      await get('kind=headcount&format=docx', adminToken).expect(400);
+    });
+
+    it('cenário restrito não se exporta a quem não está na lista', async () => {
+      const restricted = created.scenarios[1];
+      await get(`kind=scenario&id=${restricted}&format=pdf`, rhToken).expect(403);
+    });
+
+    it('resumo com IA: desativado por defeito; ativo degrada sem rebentar', async () => {
+      await prisma.wfpSettings.updateMany({
+        where: { tenantId },
+        data: { aiSummariesEnabled: false },
+      });
+      const off = await call('post', '/ai/summary', adminToken)
+        .send({ kind: 'headcount' })
+        .expect(201);
+      expect(off.body).toMatchObject({ available: false });
+      expect(off.body.message).toMatch(/desativados/);
+
+      await prisma.wfpSettings.updateMany({
+        where: { tenantId },
+        data: { aiSummariesEnabled: true },
+      });
+      const on = await call('post', '/ai/summary', adminToken)
+        .send({ kind: 'headcount' })
+        .expect(201);
+      // Sem fornecedor/consentimento no ambiente de teste a IA indisponível não pode dar erro 5xx.
+      expect(typeof on.body.available).toBe('boolean');
+      if (!on.body.available) expect(on.body.message).toBeTruthy();
+      else expect(on.body.summary).toBeTruthy();
+
+      // exportar com ai=true nunca falha por causa da IA
+      const pdf = await get('kind=headcount&format=pdf&ai=true', adminToken).expect(200);
+      binary(pdf, b => expect(b.subarray(0, 4).toString()).toBe('%PDF'));
+      await prisma.wfpSettings.updateMany({
+        where: { tenantId },
+        data: { aiSummariesEnabled: false },
+      });
+    });
+
+    it('colaborador não pede resumos e o pedido fica auditado', async () => {
+      await call('post', '/ai/summary', employeeToken).send({ kind: 'headcount' }).expect(403);
+      await new Promise(r => setTimeout(r, 500));
+      const logs = await prisma.auditLog.count({ where: { entity: 'WfpExport' } });
+      expect(logs).toBeGreaterThan(0);
+    });
+  });
+
   // ─── Auditoria ──────────────────────────────────────────────────────────
 
   describe('auditoria', () => {

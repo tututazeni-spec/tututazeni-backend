@@ -726,3 +726,28 @@ export class ApprovalQueryDto {
   @IsEnum(WfpApprovalDecision)
   decision?: WfpApprovalDecision;
 }
+
+// ─── Exportação e resumos com IA ─────────────────────────────────────────
+
+export const WFP_REPORT_KINDS = ['headcount', 'plan', 'budget', 'scenario', 'gaps'] as const;
+export type WfpReportKind = (typeof WFP_REPORT_KINDS)[number];
+
+export class ExportQueryDto {
+  @ApiProperty({ enum: WFP_REPORT_KINDS }) @IsEnum(WFP_REPORT_KINDS) kind!: WfpReportKind;
+  @ApiPropertyOptional({
+    description: 'Versão do plano, orçamento, cenário ou análise (não usa em headcount).',
+  })
+  @IsOptional()
+  @IsString()
+  id?: string;
+  @ApiProperty({ enum: ['pdf', 'xlsx'] }) @IsEnum(['pdf', 'xlsx']) format!: 'pdf' | 'xlsx';
+  @ApiPropertyOptional({ description: 'Inclui o resumo com IA no ficheiro (se ativo).' })
+  @IsOptional()
+  @IsString()
+  ai?: string;
+}
+
+export class AiSummaryDto {
+  @ApiProperty({ enum: WFP_REPORT_KINDS }) @IsEnum(WFP_REPORT_KINDS) kind!: WfpReportKind;
+  @ApiPropertyOptional() @IsOptional() @IsString() id?: string;
+}
