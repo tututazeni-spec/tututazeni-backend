@@ -71,6 +71,16 @@ export enum TriggerType {
   // Relações Laborais (processos disciplinares): lembretes de prazo.
   LABOUR_DEADLINE_APPROACHING = 'labour.deadline_approaching',
   LABOUR_DEADLINE_OVERDUE = 'labour.deadline_overdue',
+  // Saúde, Segurança e Bem-estar: validades, prazos e campanhas (sem dados clínicos).
+  HS_EXAM_EXPIRING = 'hs.exam_expiring',
+  HS_EXAM_REMINDER = 'hs.exam_reminder',
+  HS_PPE_EXPIRING = 'hs.ppe_expiring',
+  HS_PPE_LOW_STOCK = 'hs.ppe_low_stock',
+  HS_TRAINING_EXPIRING = 'hs.training_expiring',
+  HS_ACTION_OVERDUE = 'hs.action_overdue',
+  HS_INCIDENT_DEADLINE = 'hs.incident_deadline',
+  HS_KPI_BREACH = 'hs.kpi_breach',
+  HS_WELLBEING_CAMPAIGN = 'hs.wellbeing_campaign',
   ENROLLMENT_EXPIRING = 'ENROLLMENT_EXPIRING',
   PAYSLIP_DUE = 'PAYSLIP_DUE',
   // Manual / catch-all

@@ -1,0 +1,446 @@
+// Módulo 10 — Saúde, Segurança e Bem-estar contra Postgres real: separação clínica/administrativa
+// (Admin/RH nunca leem dados clínicos; o médico designado sim, cifrados em repouso), riscos com
+// níveis calculados, exames → aptidão, fluxo de acidentes com pré-condições, políticas com aceitação,
+// inquéritos anónimos e acesso por perfil. Só o que precisa de BD real (regra 11).
+import { Test, TestingModule } from '@nestjs/testing';
+import { INestApplication, ValidationPipe } from '@nestjs/common';
+import request from 'supertest';
+import { PrismaClient } from '@prisma/client';
+import { PrismaPg } from '@prisma/adapter-pg';
+import { Pool } from 'pg';
+import * as bcrypt from 'bcrypt';
+import { AppModule } from '../../../src/app.module';
+import { getToken } from '../helpers/auth.helper';
+import { resolveDefaultTenantId } from '../../../src/common/helpers/tenant.helper';
+
+const TEST_DB_URL = 'postgresql://postgres:postgres@127.0.0.1:5432/innova_test';
+const TAG = 'INT-HS-10';
+
+describe('Saúde, Segurança e Bem-estar (módulo 10) Integration', () => {
+  let app: INestApplication;
+  let adminToken: string;
+  let employeeToken: string;
+  let managerToken: string;
+  let auditorToken: string;
+  let doctorToken = '';
+  const pool = new Pool({ connectionString: TEST_DB_URL });
+  const prisma = new PrismaClient({ adapter: new PrismaPg(pool) } as any);
+  let tenantId = '';
+  let employeeId = 0;
+  let doctorId = 0;
+  const created = {
+    risks: [] as string[],
+    exams: [] as string[],
+    examTypeCodes: [] as string[],
+    incidents: [] as string[],
+    policies: [] as string[],
+    surveys: [] as string[],
+  };
+
+  const call = (
+    method: 'get' | 'post' | 'patch' | 'put',
+    path: string,
+    token: string,
+  ): request.Test =>
+    request(app.getHttpServer())
+      [method](`/health-safety${path}`)
+      .set('Authorization', `Bearer ${token}`);
+
+  beforeAll(async () => {
+    const module: TestingModule = await Test.createTestingModule({
+      imports: [AppModule],
+    }).compile();
+    app = module.createNestApplication();
+    app.useGlobalPipes(
+      new ValidationPipe({
+        whitelist: true,
+        forbidNonWhitelisted: true,
+        transform: true,
+        transformOptions: { enableImplicitConversion: true },
+      }),
+    );
+    await app.init();
+    adminToken = await getToken(app.getHttpServer(), 'admin');
+    employeeToken = await getToken(app.getHttpServer(), 'employee');
+    managerToken = await getToken(app.getHttpServer(), 'manager');
+    auditorToken = await getToken(app.getHttpServer(), 'auditor');
+
+    tenantId = await resolveDefaultTenantId(prisma as never);
+    employeeId = (
+      await prisma.user.findFirstOrThrow({ where: { email: 'int.employee@innova-test.com' } })
+    ).id;
+
+    // Médico do trabalho: colaborador comum a quem o módulo atribui a função clínica.
+    const colab = await prisma.role.findFirstOrThrow({ where: { name: 'COLABORADOR' } });
+    const email = `${TAG.toLowerCase()}.doctor@innova-test.com`;
+    const doctor = await prisma.user.create({
+      data: {
+        email,
+        fullName: `${TAG} Médico`,
+        password: await bcrypt.hash('Test@1234', 10),
+        roleId: colab.id,
+        active: true,
+        hireDate: new Date('2020-01-01'),
+      },
+    });
+    doctorId = doctor.id;
+    await prisma.hsStaff.create({
+      data: { tenantId, userId: doctorId, role: 'OCCUPATIONAL_DOCTOR', createdById: doctorId },
+    });
+    const login = await request(app.getHttpServer())
+      .post('/auth/login')
+      .send({ email, password: 'Test@1234' })
+      .expect(201);
+    doctorToken = login.body.accessToken as string;
+  });
+
+  afterAll(async () => {
+    // filhos antes de pais (regra 13); cada passo engole o erro (convenção do teardown)
+    const quiet = (p: Promise<unknown>): Promise<unknown> => p.catch((): undefined => undefined);
+    await quiet(prisma.hsIncident.deleteMany({ where: { id: { in: created.incidents } } }));
+    await quiet(prisma.hsExamSchedule.deleteMany({ where: { id: { in: created.exams } } }));
+    await quiet(
+      prisma.hsFitnessCertificate.deleteMany({ where: { userId: { in: [employeeId, doctorId] } } }),
+    );
+    await quiet(
+      prisma.hsOccupationalRecord.deleteMany({ where: { userId: { in: [employeeId, doctorId] } } }),
+    );
+    await quiet(
+      prisma.hsClinicalConsultation.deleteMany({
+        where: { userId: { in: [employeeId, doctorId] } },
+      }),
+    );
+    await quiet(prisma.hsExamType.deleteMany({ where: { code: { in: created.examTypeCodes } } }));
+    await quiet(prisma.hsRiskAssessment.deleteMany({ where: { id: { in: created.risks } } }));
+    await quiet(prisma.hsSafetyPolicy.deleteMany({ where: { id: { in: created.policies } } }));
+    await quiet(prisma.hsWellbeingSurvey.deleteMany({ where: { id: { in: created.surveys } } }));
+    await quiet(prisma.hsStaff.deleteMany({ where: { userId: doctorId } }));
+    await prisma.user.delete({ where: { id: doctorId } }).catch(() =>
+      prisma.user
+        .update({
+          where: { id: doctorId },
+          data: { active: false, email: `old.${TAG.toLowerCase()}.${doctorId}@innova-test.com` },
+        })
+        .catch((): undefined => undefined),
+    );
+    await prisma.$disconnect();
+    await pool.end();
+    await app.close();
+  });
+
+  // ─── Perfis e definições ───────────────────────────────────────────────────
+
+  it('devolve as funções efetivas de cada utilizador no módulo', async () => {
+    const admin = await call('get', '/settings/me', adminToken).expect(200);
+    expect(admin.body).toMatchObject({ isAdmin: true, isDoctor: false });
+    const doc = await call('get', '/settings/me', doctorToken).expect(200);
+    expect(doc.body).toMatchObject({ isDoctor: true, isAdmin: false });
+    const emp = await call('get', '/settings/me', employeeToken).expect(200);
+    expect(emp.body).toMatchObject({ isAdmin: false, isDoctor: false, isManager: false });
+  });
+
+  it('só Admin/RH alteram as definições; o auditor e o colaborador não', async () => {
+    await call('patch', '/settings', adminToken)
+      .send({ expiryAlertDays: [30, 15, 7] })
+      .expect(200);
+    await call('patch', '/settings', employeeToken)
+      .send({ expiryAlertDays: [1] })
+      .expect(403);
+    await call('patch', '/settings', auditorToken)
+      .send({ expiryAlertDays: [1] })
+      .expect(403);
+  });
+
+  // ─── 10.5 Riscos ───────────────────────────────────────────────────────────
+
+  it('calcula os níveis inerente e residual a partir da escala configurada', async () => {
+    const res = await call('post', '/risks', adminToken)
+      .send({
+        title: `Risco ${TAG}`,
+        hazards: [
+          {
+            description: 'Trabalho em altura',
+            category: 'PHYSICAL',
+            inherentProb: 5,
+            inherentSev: 5,
+            residualProb: 2,
+            residualSev: 2,
+          },
+        ],
+      })
+      .expect(201);
+    created.risks.push(res.body.id as string);
+    const hz = res.body.hazards[0] as {
+      inherentLevel: string;
+      residualLevel: string;
+      inherentScore: number;
+    };
+    expect(hz.inherentScore).toBe(25);
+    expect(hz.inherentLevel).toBe('CRITICAL');
+    expect(hz.residualLevel).toBe('LOW');
+  });
+
+  it('rejeita valores fora da escala e bloqueia o auditor e o colaborador', async () => {
+    const body = {
+      title: `Fora ${TAG}`,
+      hazards: [{ description: 'x', category: 'PHYSICAL', inherentProb: 9, inherentSev: 3 }],
+    };
+    await call('post', '/risks', adminToken).send(body).expect(400);
+    await call('post', '/risks', auditorToken).send(body).expect(403);
+    await call('post', '/risks', employeeToken).send(body).expect(403);
+  });
+
+  it('o colaborador comum não vê a gestão de riscos', async () => {
+    await call('get', '/risks', employeeToken).expect(403);
+    await call('get', '/risks', adminToken).expect(200);
+  });
+
+  // ─── 10.1 / 10.2 Exames e saúde ocupacional ────────────────────────────────
+
+  it('exame agendado → só o médico regista o resultado → aptidão visível na ficha administrativa', async () => {
+    const code = `AUD_${Date.now().toString(36).toUpperCase()}`;
+    created.examTypeCodes.push(code);
+    const type = await call('post', '/exams/types', adminToken)
+      .send({ code, name: `Audiometria ${TAG}`, kind: 'PERIODIC', periodicityMonths: 12 })
+      .expect(201);
+    const sched = await call('post', '/exams', adminToken)
+      .send({
+        userId: employeeId,
+        examTypeId: type.body.id,
+        scheduledAt: new Date(Date.now() + 86_400_000).toISOString(),
+        location: 'Clínica',
+      })
+      .expect(201);
+    created.exams.push(sched.body.id as string);
+
+    // duplicado do mesmo tipo em aberto
+    await call('post', '/exams', adminToken)
+      .send({
+        userId: employeeId,
+        examTypeId: type.body.id,
+        scheduledAt: new Date(Date.now() + 2 * 86_400_000).toISOString(),
+      })
+      .expect(409);
+
+    // Admin/RH não registam resultados clínicos
+    await call('post', `/exams/${sched.body.id}/complete`, adminToken)
+      .send({ fitness: 'FIT_WITH_RESTRICTIONS', clinicalSummary: 'diagnóstico secreto' })
+      .expect(403);
+
+    await call('post', `/exams/${sched.body.id}/complete`, doctorToken)
+      .send({
+        fitness: 'FIT_WITH_RESTRICTIONS',
+        genericRestrictions: 'Evitar ruído elevado',
+        clinicalSummary: 'diagnóstico secreto',
+      })
+      .expect(201);
+
+    const detail = await call('get', `/occupational/${employeeId}`, adminToken).expect(200);
+    expect(detail.body.record.fitness).toBe('FIT_WITH_RESTRICTIONS');
+    expect(detail.body.record.genericRestrictions).toBe('Evitar ruído elevado');
+    expect(detail.body.certificates).toHaveLength(1);
+    expect(JSON.stringify(detail.body)).not.toContain('diagnóstico secreto');
+
+    // o resumo clínico está cifrado em repouso
+    const stored = await prisma.hsExamResult.findFirstOrThrow({
+      where: { scheduleId: sched.body.id },
+    });
+    expect(stored.summaryEnc).toMatch(/^pii:v1:/);
+    expect(stored.summaryEnc).not.toContain('diagnóstico secreto');
+  });
+
+  it('consultas clínicas: cifradas, só o médico lê e Admin/RH são bloqueados', async () => {
+    await call('post', '/occupational/consultations', adminToken)
+      .send({ userId: employeeId, consultedAt: new Date().toISOString(), notes: 'nota clínica' })
+      .expect(403);
+    await call('post', '/occupational/consultations', doctorToken)
+      .send({
+        userId: employeeId,
+        consultedAt: new Date().toISOString(),
+        notes: 'nota clínica confidencial',
+      })
+      .expect(201);
+    const stored = await prisma.hsClinicalConsultation.findFirstOrThrow({
+      where: { userId: employeeId },
+    });
+    expect(stored.notesEnc).toMatch(/^pii:v1:/);
+    expect(stored.notesEnc).not.toContain('confidencial');
+
+    await call('get', `/occupational/consultations/${employeeId}`, adminToken).expect(403);
+    await call('get', `/occupational/consultations/${employeeId}`, employeeToken).expect(403);
+    const read = await call('get', `/occupational/consultations/${employeeId}`, doctorToken).expect(
+      200,
+    );
+    expect(read.body[0].notes).toBe('nota clínica confidencial');
+  });
+
+  it('o colaborador vê a sua aptidão mas não a de outra pessoa', async () => {
+    await call('get', '/occupational/mine', employeeToken).expect(200);
+    await call('get', `/occupational/${doctorId}`, employeeToken).expect(403);
+  });
+
+  // ─── 10.4 Acidentes ────────────────────────────────────────────────────────
+
+  it('qualquer colaborador reporta; o fluxo respeita as pré-condições de encerramento', async () => {
+    const rep = await call('post', '/incidents', employeeToken)
+      .send({
+        kind: 'LOST_TIME_ACCIDENT',
+        occurredAt: new Date(Date.now() - 3_600_000).toISOString(),
+        location: 'Armazém',
+        description: 'Queda de uma escada durante a arrumação.',
+        severity: 'HIGH',
+        people: [{ role: 'INJURED', userId: employeeId }],
+      })
+      .expect(201);
+    const id = rep.body.id as string;
+    created.incidents.push(id);
+
+    // o colaborador vê o seu caso, sem lesão nem custo
+    const mine = await call('get', `/incidents/${id}`, employeeToken).expect(200);
+    expect(mine.body.canManage).toBe(false);
+    expect(mine.body).not.toHaveProperty('cost');
+    expect(mine.body).not.toHaveProperty('injuryNature');
+
+    // só a gestão avança, e um passo de cada vez
+    await call('post', `/incidents/${id}/advance`, employeeToken)
+      .send({ status: 'UNDER_ANALYSIS' })
+      .expect(403);
+    await call('post', `/incidents/${id}/advance`, adminToken)
+      .send({ status: 'INVESTIGATING' })
+      .expect(400);
+    await call('post', `/incidents/${id}/advance`, adminToken)
+      .send({ status: 'UNDER_ANALYSIS' })
+      .expect(201);
+
+    // acidente com baixa não encerra sem investigação concluída
+    await call('post', `/incidents/${id}/advance`, adminToken)
+      .send({ status: 'CLOSED' })
+      .expect(400);
+
+    // ação por concluir também impede o encerramento
+    await call('post', '/incidents/actions', adminToken)
+      .send({
+        incidentId: id,
+        title: 'Instalar guarda-corpos',
+        responsibleId: employeeId,
+        dueAt: new Date(Date.now() + 7 * 86_400_000).toISOString(),
+      })
+      .expect(201);
+  });
+
+  it('quase-acidente encerra sem investigação formal e a comunicação é registada', async () => {
+    const rep = await call('post', '/incidents', employeeToken)
+      .send({
+        kind: 'NEAR_MISS',
+        occurredAt: new Date().toISOString(),
+        description: 'Pallet caiu perto de uma pessoa, sem feridos.',
+      })
+      .expect(201);
+    const id = rep.body.id as string;
+    created.incidents.push(id);
+    await call('post', `/incidents/${id}/advance`, adminToken)
+      .send({ status: 'CLOSED' })
+      .expect(201);
+    const row = await prisma.hsIncident.findUniqueOrThrow({ where: { id } });
+    expect(row.status).toBe('CLOSED');
+    expect(row.closedAt).not.toBeNull();
+  });
+
+  // ─── 10.3 Políticas ────────────────────────────────────────────────────────
+
+  it('política: rascunho → revisão → publicada (só Admin/RH) → o colaborador aceita a versão', async () => {
+    const code = `POL-${Date.now().toString(36).toUpperCase()}`;
+    const pol = await call('post', '/safety/policies', adminToken)
+      .send({ code, title: `Política ${TAG}`, kind: 'POLICY', content: 'Usar sempre o capacete.' })
+      .expect(201);
+    const id = pol.body.id as string;
+    created.policies.push(id);
+
+    // o colaborador não vê rascunhos
+    await call('get', `/safety/policies/${id}`, employeeToken).expect(404);
+    await call('post', `/safety/policies/${id}/publish`, adminToken).expect(400); // DRAFT não salta a revisão
+    await call('post', `/safety/policies/${id}/review`, adminToken).expect(201);
+    await call('post', `/safety/policies/${id}/publish`, adminToken).expect(201);
+
+    const pending = await call('get', '/safety/policies/pending', employeeToken).expect(200);
+    expect((pending.body as { id: string }[]).some(p => p.id === id)).toBe(true);
+    await call('post', `/safety/policies/${id}/acknowledge`, employeeToken).expect(201);
+    await call('post', `/safety/policies/${id}/acknowledge`, employeeToken).expect(201); // idempotente
+
+    const report = await call('get', `/safety/policies/${id}/acknowledgements`, adminToken).expect(
+      200,
+    );
+    expect(report.body.acknowledged).toBeGreaterThanOrEqual(1);
+    const pendingAfter = await call('get', '/safety/policies/pending', employeeToken).expect(200);
+    expect((pendingAfter.body as { id: string }[]).some(p => p.id === id)).toBe(false);
+  });
+
+  // ─── 10.8 Bem-estar ────────────────────────────────────────────────────────
+
+  it('inquérito anónimo: resposta sem utilizador, uma por pessoa e resultados só acima do mínimo', async () => {
+    const survey = await call('post', '/wellbeing/surveys', adminToken)
+      .send({
+        title: `Inquérito ${TAG}`,
+        questions: [{ id: 'q1', text: 'Sinto-me bem no trabalho', scaleMax: 5 }],
+      })
+      .expect(201);
+    const id = survey.body.id as string;
+    created.surveys.push(id);
+    await call('post', `/wellbeing/surveys/${id}/open`, adminToken).expect(201);
+
+    await call('post', `/wellbeing/surveys/${id}/respond`, employeeToken)
+      .send({ answers: { q1: 4 } })
+      .expect(201);
+    await call('post', `/wellbeing/surveys/${id}/respond`, employeeToken)
+      .send({ answers: { q1: 5 } })
+      .expect(409);
+    await call('post', `/wellbeing/surveys/${id}/respond`, managerToken)
+      .send({ answers: { q1: 9 } })
+      .expect(400);
+
+    // a resposta guardada não tem qualquer ligação ao utilizador
+    const stored = await prisma.hsSurveyResponse.findFirstOrThrow({ where: { surveyId: id } });
+    expect(Object.keys(stored)).not.toContain('userId');
+
+    // só 1 resposta: abaixo do mínimo para anonimato
+    const res = await call('get', `/wellbeing/surveys/${id}/results`, adminToken).expect(200);
+    expect(res.body.sufficient).toBe(false);
+  });
+
+  it('pedidos de apoio são confidenciais: RH só vê contagens, só o médico lê o conteúdo', async () => {
+    await call('post', '/wellbeing/support', employeeToken)
+      .send({ message: 'preciso de falar com alguém' })
+      .expect(201);
+    await call('get', '/wellbeing/support', adminToken).expect(403);
+    const counts = await call('get', '/wellbeing/support/counts', adminToken).expect(200);
+    expect(counts.body.open).toBeGreaterThanOrEqual(1);
+    const list = await call('get', '/wellbeing/support', doctorToken).expect(200);
+    expect(
+      (list.body as { message: string }[]).some(r => r.message === 'preciso de falar com alguém'),
+    ).toBe(true);
+    const stored = await prisma.hsSupportRequest.findFirstOrThrow({
+      where: { userId: employeeId },
+    });
+    expect(stored.messageEnc).toMatch(/^pii:v1:/);
+    await prisma.hsSupportRequest.deleteMany({ where: { userId: employeeId } });
+  });
+
+  // ─── 10.9 Indicadores ──────────────────────────────────────────────────────
+
+  it('indicadores: painel para Admin/RH e auditor; fechado ao colaborador', async () => {
+    const q = { from: '2020-01-01', to: new Date().toISOString().slice(0, 10) };
+    const dash = await call('get', '/indicators/dashboard', adminToken).query(q).expect(200);
+    expect(dash.body).toHaveProperty('reactive.lostTimeAccidents');
+    expect(dash.body).toHaveProperty('semaphore');
+    expect(dash.body.reactive.lostTimeAccidents).toBeGreaterThanOrEqual(1);
+    await call('get', '/indicators/dashboard', auditorToken).query(q).expect(200);
+    await call('get', '/indicators/dashboard', employeeToken).query(q).expect(403);
+    const pyramid = await call('get', '/indicators/pyramid', adminToken).query(q).expect(200);
+    expect(pyramid.body).toHaveLength(4);
+  });
+
+  it('auditoria: as escritas de saúde ficam na cadeia partilhada', async () => {
+    const rows = await prisma.auditLog.count({ where: { entity: { startsWith: 'Hs' } } });
+    expect(rows).toBeGreaterThan(0);
+  });
+});

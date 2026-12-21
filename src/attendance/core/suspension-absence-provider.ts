@@ -5,10 +5,11 @@
 // Confidencialidade: o rótulo é genérico (nunca «disciplinar»/«suspensão») e a ausência é marcada
 // `sensitive`, por isso o calendário só mostra o motivo a RH e à chefia direta.
 // Composição: `CompositeAbsenceProvider` soma esta fonte à de Licenças sob o mesmo token.
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import { LrProposalStatus, LrProposalTarget } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AbsenceProvider, LeaveAbsenceProvider, ProvidedAbsence } from './absence-provider';
+import { HealthSafetyAbsenceProvider } from './health-safety-absence-provider';
 import { Ymd, dateToYmd, eachDay } from './ta-time.util';
 
 export const SUSPENSION_CODE = 'SUSPENSION';
@@ -103,13 +104,16 @@ export class CompositeAbsenceProvider implements AbsenceProvider {
   constructor(
     private readonly leave: LeaveAbsenceProvider,
     private readonly suspensions: DisciplinarySuspensionAbsenceProvider,
+    // Módulo 10 (baixas e exames): opcional para não obrigar os testes antigos a fornecê-lo.
+    @Optional() private readonly health?: HealthSafetyAbsenceProvider,
   ) {}
 
   async absencesFor(userIds: number[], from: Ymd, to: Ymd): Promise<ProvidedAbsence[]> {
-    const [leave, suspensions] = await Promise.all([
+    const [leave, suspensions, health] = await Promise.all([
       this.leave.absencesFor(userIds, from, to),
       this.suspensions.absencesFor(userIds, from, to),
+      this.health ? this.health.absencesFor(userIds, from, to) : Promise.resolve([]),
     ]);
-    return [...leave, ...suspensions];
+    return [...leave, ...suspensions, ...health];
   }
 }

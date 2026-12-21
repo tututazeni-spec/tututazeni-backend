@@ -6,6 +6,7 @@ import { AuditModule } from '../common/modules/audit.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { LeaveManagementModule } from '../leave-management/leave-management.module';
 import { ABSENCE_PROVIDER, LeaveAbsenceProvider } from './core/absence-provider';
+import { HealthSafetyAbsenceProvider } from './core/health-safety-absence-provider';
 import {
   CompositeAbsenceProvider,
   DisciplinarySuspensionAbsenceProvider,
@@ -62,6 +63,8 @@ import { ReportsService } from './attendance-control/reports.service';
     LeaveAbsenceProvider,
     // Suspensões do módulo 11 (só leitura) somadas às licenças/faltas validadas.
     DisciplinarySuspensionAbsenceProvider,
+    // Módulo 10: baixas por acidente e exames ocupacionais como ausência justificada (só leitura).
+    HealthSafetyAbsenceProvider,
     { provide: ABSENCE_PROVIDER, useClass: CompositeAbsenceProvider },
   ],
   controllers: [
