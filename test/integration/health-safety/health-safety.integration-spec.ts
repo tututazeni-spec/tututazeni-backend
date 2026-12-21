@@ -36,6 +36,8 @@ describe('Saúde, Segurança e Bem-estar (módulo 10) Integration', () => {
     policies: [] as string[],
     surveys: [] as string[],
     lrOccurrences: [] as string[],
+    events: [] as number[],
+    positions: [] as number[],
   };
 
   const call = (
@@ -115,6 +117,9 @@ describe('Saúde, Segurança e Bem-estar (módulo 10) Integration', () => {
     await quiet(prisma.hsExamType.deleteMany({ where: { code: { in: created.examTypeCodes } } }));
     await quiet(prisma.hsRiskAssessment.deleteMany({ where: { id: { in: created.risks } } }));
     await quiet(prisma.hsSafetyPolicy.deleteMany({ where: { id: { in: created.policies } } }));
+    await quiet(prisma.eventParticipant.deleteMany({ where: { eventId: { in: created.events } } }));
+    await quiet(prisma.event.deleteMany({ where: { id: { in: created.events } } }));
+    await quiet(prisma.position.deleteMany({ where: { id: { in: created.positions } } }));
     await quiet(prisma.hsWellbeingSurvey.deleteMany({ where: { id: { in: created.surveys } } }));
     await quiet(prisma.hsStaff.deleteMany({ where: { userId: doctorId } }));
     await prisma.user.delete({ where: { id: doctorId } }).catch(() =>
@@ -523,6 +528,137 @@ describe('Saúde, Segurança e Bem-estar (módulo 10) Integration', () => {
     await call('get', '/indicators/dashboard', employeeToken).query(q).expect(403);
     const pyramid = await call('get', '/indicators/pyramid', adminToken).query(q).expect(200);
     expect(pyramid.body).toHaveLength(4);
+  });
+
+  it('regras por cargo: o tipo de exame, o EPI e a formação definidos com cargo/risco aparecem no perfil do cargo', async () => {
+    const position = await prisma.position.create({ data: { name: `${TAG} Soldador` } });
+    created.positions.push(position.id);
+    const code = `RULE_${Date.now().toString(36).toUpperCase()}`;
+    created.examTypeCodes.push(code);
+    await call('post', '/exams/types', adminToken)
+      .send({
+        code,
+        name: `Exame ${TAG}`,
+        kind: 'PERIODIC',
+        periodicityMonths: 12,
+        positionIds: [position.id],
+        riskCategories: ['CHEMICAL'],
+      })
+      .expect(201);
+    const ppeCode = `PPE_${Date.now().toString(36).toUpperCase()}`;
+    const ppe = await call('post', '/ppe/types', adminToken)
+      .send({
+        code: ppeCode,
+        name: `Máscara ${TAG}`,
+        category: 'RESPIRATORY',
+        positionIds: [position.id],
+      })
+      .expect(201);
+    const req = await call('post', '/training/requirements', adminToken)
+      .send({ name: `Formação ${TAG}`, positionIds: [position.id], blocksAssignment: true })
+      .expect(201);
+
+    const profile = await call(
+      'get',
+      `/occupational/position-profile/${position.id}`,
+      adminToken,
+    ).expect(200);
+    const body = profile.body as {
+      examTypes: { name: string }[];
+      ppeTypes: { id: string }[];
+      trainingRequirements: { id: string }[];
+    };
+    expect(body.examTypes.some(e => e.name === `Exame ${TAG}`)).toBe(true);
+    expect(body.ppeTypes.some(e => e.id === ppe.body.id)).toBe(true);
+    expect(body.trainingRequirements.some(e => e.id === req.body.id)).toBe(true);
+
+    await prisma.hsTrainingRequirement
+      .delete({ where: { id: req.body.id as string } })
+      .catch((): undefined => undefined);
+    await prisma.hsPpeType
+      .delete({ where: { id: ppe.body.id as string } })
+      .catch((): undefined => undefined);
+  });
+
+  it('plano de emergência: brigada, ponto de encontro, contacto e simulacro ligado a um Evento', async () => {
+    const code = `EMG-${Date.now().toString(36).toUpperCase()}`;
+    const plan = await call('post', '/safety/policies', adminToken)
+      .send({
+        code,
+        title: `Plano ${TAG}`,
+        kind: 'EMERGENCY_PLAN',
+        content: 'Evacuar pelas saídas assinaladas.',
+      })
+      .expect(201);
+    const planId = plan.body.id as string;
+    created.policies.push(planId);
+
+    // o colaborador não vê o plano em rascunho nem escreve
+    await call('get', `/safety/emergency/plans/${planId}`, employeeToken).expect(403);
+    await call('post', `/safety/emergency/plans/${planId}/brigade`, employeeToken)
+      .send({ userId: employeeId, role: 'EVACUATION' })
+      .expect(403);
+
+    // não há simulacro de um plano por publicar
+    await call('post', `/safety/emergency/plans/${planId}/drills`, adminToken)
+      .send({ title: 'Cedo demais', plannedAt: new Date(Date.now() + 86_400_000).toISOString() })
+      .expect(400);
+
+    await call('post', `/safety/policies/${planId}/review`, adminToken).expect(201);
+    await call('post', `/safety/policies/${planId}/publish`, adminToken).expect(201);
+
+    await call('post', `/safety/emergency/plans/${planId}/brigade`, adminToken)
+      .send({ userId: employeeId, role: 'EVACUATION' })
+      .expect(201);
+    await call('post', `/safety/emergency/plans/${planId}/brigade`, adminToken)
+      .send({ userId: employeeId, role: 'EVACUATION' })
+      .expect(400); // função repetida
+    await call('post', `/safety/emergency/plans/${planId}/points`, adminToken)
+      .send({ name: 'Ponto A', location: 'Parque norte', capacity: 200 })
+      .expect(201);
+    await call('post', `/safety/emergency/plans/${planId}/contacts`, adminToken)
+      .send({ name: 'Bombeiros', phone: '115' })
+      .expect(201);
+
+    const drill = await call('post', `/safety/emergency/plans/${planId}/drills`, adminToken)
+      .send({
+        title: `Evacuação ${TAG}`,
+        plannedAt: new Date(Date.now() + 86_400_000).toISOString(),
+        durationMin: 30,
+      })
+      .expect(201);
+    const eventId = drill.body.eventId as number;
+    created.events.push(eventId);
+    expect(typeof eventId).toBe('number');
+    const part = await prisma.eventParticipant.findUnique({
+      where: { eventId_userId: { eventId, userId: employeeId } },
+    });
+    expect(part?.status).toBe('CONFIRMED');
+
+    // agora, publicado, o colaborador lê o plano (brigada, ponto e contacto) mas não o gere
+    const view = await call('get', `/safety/emergency/plans/${planId}`, employeeToken).expect(200);
+    expect(view.body.canManage).toBe(false);
+    expect(view.body.brigade).toHaveLength(1);
+    expect(view.body.points).toHaveLength(1);
+    expect(view.body.contacts).toHaveLength(1);
+    expect(view.body.missingRoles).toEqual(
+      expect.arrayContaining(['COORDINATOR', 'FIRE', 'FIRST_AID']),
+    );
+    await call('get', '/safety/emergency/drills', employeeToken).expect(403);
+
+    const done = await call(
+      'post',
+      `/safety/emergency/drills/${drill.body.id as string}/complete`,
+      adminToken,
+    )
+      .send({ evacuationSeconds: 240, observations: 'Sem incidentes.' })
+      .expect(201);
+    expect(done.body).toMatchObject({ status: 'DONE', evacuationSeconds: 240, expectedCount: 1 });
+    await call(
+      'post',
+      `/safety/emergency/drills/${drill.body.id as string}/cancel`,
+      adminToken,
+    ).expect(400);
   });
 
   it('auditoria: as escritas de saúde ficam na cadeia partilhada', async () => {

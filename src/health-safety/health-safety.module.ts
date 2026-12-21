@@ -8,6 +8,8 @@ import { UploadsModule } from '../uploads/uploads.module';
 import { AutomationModule } from '../automation/automation.module';
 import { PdfModule } from '../pdf/pdf.module';
 import { EnrollmentsModule } from '../enrollments/enrollments.module';
+import { EventsModule } from '../events/events.module';
+import { ProcessStandardModule } from '../process-standard/process-standard.module';
 import { ComplianceModule } from '../compliance/compliance.module';
 import { AuditModule as CommonAuditModule } from '../common/modules/audit.module';
 import { HsAccessService } from './hs-access.service';
@@ -38,6 +40,8 @@ import {
   HsPoliciesController,
 } from './safety-policies/hs-policies.controller';
 import { HsPoliciesService } from './safety-policies/hs-policies.service';
+import { HsEmergencyController } from './safety-policies/hs-emergency.controller';
+import { HsEmergencyService } from './safety-policies/hs-emergency.service';
 import { HsInspectionsService } from './safety-policies/hs-inspections.service';
 import { HsWellbeingController } from './wellbeing/hs-wellbeing.controller';
 import { HsWellbeingService } from './wellbeing/hs-wellbeing.service';
@@ -53,6 +57,8 @@ import { HsIndicatorsService } from './safety-indicators/hs-indicators.service';
     PdfModule,
     EnrollmentsModule,
     ComplianceModule,
+    EventsModule,
+    ProcessStandardModule,
   ],
   controllers: [
     HsSettingsController,
@@ -64,6 +70,7 @@ import { HsIndicatorsService } from './safety-indicators/hs-indicators.service';
     HsIncidentsController,
     HsPoliciesController,
     HsInspectionsController,
+    HsEmergencyController,
     HsWellbeingController,
     HsIndicatorsController,
     HsOnboardingController,
@@ -83,6 +90,7 @@ import { HsIndicatorsService } from './safety-indicators/hs-indicators.service';
     HsIncidentsService,
     HsPoliciesService,
     HsInspectionsService,
+    HsEmergencyService,
     HsWellbeingService,
     HsIndicatorsService,
     HsRemindersService,

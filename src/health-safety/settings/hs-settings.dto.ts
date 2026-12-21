@@ -82,6 +82,16 @@ export class UpdateHsSettingsDto {
   @IsBoolean()
   blockUntrainedAssignment?: boolean;
 
+  @ApiPropertyOptional({
+    description:
+      'Modelo do motor de Processos que aprova as políticas. Vazio/null = aprovação direta por Admin/RH.',
+    nullable: true,
+  })
+  @IsOptional()
+  @IsInt()
+  @Type(() => Number)
+  policyApprovalProcessId?: number | null;
+
   @ApiPropertyOptional()
   @IsOptional()
   @IsBoolean()

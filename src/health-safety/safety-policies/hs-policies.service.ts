@@ -8,9 +8,10 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { HrStatus, HsPolicyStatus, HsSafetyPolicy, Prisma } from '@prisma/client';
+import { HrStatus, HsPolicyStatus, HsSafetyPolicy, InstanceStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { UploadsService } from '../../uploads/uploads.service';
+import { ProcessStandardService } from '../../process-standard/process-standard.service';
 import { buildPaginatedResponse } from '../../common/helpers/pagination.helper';
 import { CurrentUserData } from '../../common/types/current-user';
 import { HsAccessService, HsProfile, pageParams } from '../hs-access.service';
@@ -52,6 +53,7 @@ export class HsPoliciesService {
     private readonly access: HsAccessService,
     private readonly audit: HsAuditService,
     private readonly uploads: UploadsService,
+    private readonly processes: ProcessStandardService,
   ) {}
 
   private canManage(p: HsProfile): boolean {
@@ -136,7 +138,23 @@ export class HsPoliciesService {
         : null;
       return { ...row, versions: v ? [v] : [], acknowledged: Boolean(ack) };
     }
-    return { ...row, acknowledged: undefined };
+    return {
+      ...row,
+      acknowledged: undefined as boolean | undefined,
+      approval: await this.approvalOf(row),
+    };
+  }
+
+  /** Estado da aprovação no motor de Processos (só quando a política passou por lá). */
+  private async approvalOf(
+    row: Pick<HsSafetyPolicy, 'approvalInstanceId'>,
+  ): Promise<{ instanceId: number; code: string | null; status: InstanceStatus } | null> {
+    if (row.approvalInstanceId === null) return null;
+    const inst = await this.prisma.processInstance.findUnique({
+      where: { id: row.approvalInstanceId },
+      select: { id: true, code: true, status: true },
+    });
+    return inst ? { instanceId: inst.id, code: inst.code, status: inst.status } : null;
   }
 
   async create(user: CurrentUserData, dto: CreatePolicyDto) {
@@ -227,15 +245,96 @@ export class HsPoliciesService {
     if (to === HsPolicyStatus.PUBLISHED && !p.isAdmin) {
       throw new ForbiddenException('A publicação exige a aprovação de Admin/RH.');
     }
+    let approvalInstanceId: number | null | undefined;
+    if (to === HsPolicyStatus.IN_REVIEW) {
+      approvalInstanceId = await this.startApproval(user, cur);
+    }
+    if (to === HsPolicyStatus.PUBLISHED) {
+      await this.assertApproved(cur);
+    }
+    if (to === HsPolicyStatus.DRAFT || to === HsPolicyStatus.ARCHIVED) {
+      await this.cancelPendingApproval(user, cur);
+    }
     if (to === HsPolicyStatus.PUBLISHED) {
       await this.prisma.hsSafetyPolicyVersion.updateMany({
         where: { policyId: id, version: cur.currentVersion, publishedAt: null },
         data: { publishedAt: new Date() },
       });
     }
-    const row = await this.prisma.hsSafetyPolicy.update({ where: { id }, data: { status: to } });
+    const row = await this.prisma.hsSafetyPolicy.update({
+      where: { id },
+      data: { status: to, ...(approvalInstanceId !== undefined ? { approvalInstanceId } : {}) },
+    });
     await this.audit.log(user.id, 'TRANSITION', HS_AUDIT.POLICY, id, { from: cur.status, to });
     return row;
+  }
+
+  // ─── Aprovação pelo motor de Processos ─────────────────────────────────────
+
+  /**
+   * Ao submeter a revisão, abre a instância do modelo configurado em Configuração. Sem modelo
+   * configurado mantém-se a aprovação direta por Admin/RH. Devolve o id da instância (ou undefined).
+   */
+  private async startApproval(
+    user: CurrentUserData,
+    pol: HsSafetyPolicy,
+  ): Promise<number | undefined> {
+    const tenantId = await this.settings.resolveTenantId();
+    const cfg = await this.settings.get(tenantId);
+    if (cfg.policyApprovalProcessId === null) return undefined;
+    if (pol.approvalInstanceId !== null) {
+      const live = await this.prisma.processInstance.findUnique({
+        where: { id: pol.approvalInstanceId },
+        select: { status: true },
+      });
+      if (live && (live.status === 'IN_PROGRESS' || live.status === 'ON_HOLD')) {
+        return pol.approvalInstanceId;
+      }
+    }
+    const inst = await this.processes.startInstance(
+      cfg.policyApprovalProcessId,
+      user.id,
+      {
+        title: `Aprovação da política ${pol.code} — ${pol.title}`,
+        sourceModule: 'HEALTH_SAFETY',
+        sourceEntityType: 'HsSafetyPolicy',
+        sourceEntityId: `${pol.id}:${pol.currentVersion}`,
+      },
+      user,
+    );
+    return inst.id;
+  }
+
+  /** Com aprovação configurada, só se publica depois de o processo estar concluído. */
+  private async assertApproved(pol: HsSafetyPolicy): Promise<void> {
+    const tenantId = await this.settings.resolveTenantId();
+    const cfg = await this.settings.get(tenantId);
+    if (cfg.policyApprovalProcessId === null) return;
+    const a = await this.approvalOf(pol);
+    if (!a) {
+      throw new BadRequestException(
+        'Submeta primeiro a política a revisão: a aprovação é feita pelo módulo de Processos.',
+      );
+    }
+    if (a.status !== 'COMPLETED') {
+      throw new BadRequestException(
+        `A aprovação ${a.code ?? `#${a.instanceId}`} ainda não está concluída (${a.status}).`,
+      );
+    }
+  }
+
+  /** Se a política sai da revisão sem ser publicada, cancela a aprovação em curso. */
+  private async cancelPendingApproval(user: CurrentUserData, pol: HsSafetyPolicy): Promise<void> {
+    if (pol.approvalInstanceId === null) return;
+    const inst = await this.prisma.processInstance.findUnique({
+      where: { id: pol.approvalInstanceId },
+      select: { status: true },
+    });
+    if (inst && (inst.status === 'IN_PROGRESS' || inst.status === 'ON_HOLD')) {
+      await this.processes
+        .cancelInstance(pol.approvalInstanceId, user.id, 'A política saiu de revisão.')
+        .catch((): undefined => undefined);
+    }
   }
 
   async downloadVersionFile(user: CurrentUserData, id: string, version: number) {

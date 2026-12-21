@@ -18565,6 +18565,19 @@ enum HsPpeInspectionResult {
   FAIL
 }
 
+enum HsBrigadeRole {
+  COORDINATOR
+  FIRE
+  FIRST_AID
+  EVACUATION
+}
+
+enum HsDrillStatus {
+  PLANNED
+  DONE
+  CANCELLED
+}
+
 enum HsWellbeingCategory {
   PHYSICAL_ACTIVITY
   NUTRITION
@@ -18621,6 +18634,8 @@ model HsSettings {
   wellbeingMinGroupSize        Int      @default(5)
   // Bloquear (true) ou apenas alertar (false) a atribuição de posto de risco sem formação válida.
   blockUntrainedAssignment     Boolean  @default(false)
+  // Modelo (ProcessStandard) usado para aprovar políticas. Null = aprovação direta por Admin/RH.
+  policyApprovalProcessId      Int?
   requireHealthConsent         Boolean  @default(true)
   retentionMonths              Int?
   // Metas dos indicadores: { frequencyRate, severityRate, ... } → semáforo.
@@ -18787,25 +18802,31 @@ model HsExamResult {
 }
 
 model HsSafetyPolicy {
-  id             String         @id @default(cuid())
-  tenantId       String
-  code           String
-  title          String
-  kind           HsPolicyKind   @default(POLICY)
-  category       String?
-  status         HsPolicyStatus @default(DRAFT)
+  id                 String         @id @default(cuid())
+  tenantId           String
+  code               String
+  title              String
+  kind               HsPolicyKind   @default(POLICY)
+  category           String?
+  status             HsPolicyStatus @default(DRAFT)
   // Âmbito: vazio = toda a empresa.
-  departmentIds  Int[]
-  positionIds    Int[]
-  location       String?
-  ownerId        Int?
-  reviewDate     DateTime?
-  currentVersion Int            @default(1)
-  createdById    Int
-  createdAt      DateTime       @default(now())
-  updatedAt      DateTime       @updatedAt
+  departmentIds      Int[]
+  positionIds        Int[]
+  location           String?
+  ownerId            Int?
+  reviewDate         DateTime?
+  currentVersion     Int            @default(1)
+  // Instância do motor de Processos que aprova esta política (se o módulo estiver configurado para isso).
+  approvalInstanceId Int?
+  createdById        Int
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
 
   versions HsSafetyPolicyVersion[]
+  brigade  HsBrigadeMember[]
+  points   HsAssemblyPoint[]
+  contacts HsEmergencyContact[]
+  drills   HsEmergencyDrill[]
 
   @@unique([tenantId, code])
   @@index([tenantId, status])
@@ -18876,6 +18897,86 @@ model HsEmergencyEquipment {
 
   @@index([tenantId, nextCheckAt])
   @@map("hs_emergency_equipment")
+}
+
+// Planos de emergência (política do tipo EMERGENCY_PLAN) — brigadas, pontos de encontro, contactos e simulacros.
+model HsBrigadeMember {
+  id          String        @id @default(cuid())
+  tenantId    String
+  planId      String
+  userId      Int
+  role        HsBrigadeRole
+  isDeputy    Boolean       @default(false)
+  createdById Int
+  createdAt   DateTime      @default(now())
+
+  plan HsSafetyPolicy @relation(fields: [planId], references: [id], onDelete: Cascade)
+
+  @@unique([planId, userId, role])
+  @@index([tenantId, userId])
+  @@map("hs_brigade_members")
+}
+
+model HsAssemblyPoint {
+  id        String   @id @default(cuid())
+  tenantId  String
+  planId    String
+  name      String
+  location  String
+  capacity  Int?
+  notes     String?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  plan HsSafetyPolicy @relation(fields: [planId], references: [id], onDelete: Cascade)
+
+  @@index([planId])
+  @@map("hs_assembly_points")
+}
+
+model HsEmergencyContact {
+  id        String   @id @default(cuid())
+  tenantId  String
+  planId    String
+  name      String
+  phone     String
+  kind      String?
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+
+  plan HsSafetyPolicy @relation(fields: [planId], references: [id], onDelete: Cascade)
+
+  @@index([planId])
+  @@map("hs_emergency_contacts")
+}
+
+// Simulacro: ligado a um Evento (inscrições e presenças vivem no módulo de Eventos).
+model HsEmergencyDrill {
+  id                String        @id @default(cuid())
+  tenantId          String
+  planId            String
+  title             String
+  scenario          String?
+  location          String?
+  plannedAt         DateTime
+  durationMin       Int           @default(60)
+  status            HsDrillStatus @default(PLANNED)
+  eventId           Int?
+  performedAt       DateTime?
+  evacuationSeconds Int?
+  expectedCount     Int?
+  presentCount      Int?
+  observations      String?
+  createdById       Int
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  plan HsSafetyPolicy @relation(fields: [planId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, status, plannedAt])
+  @@index([planId])
+  @@map("hs_emergency_drills")
 }
 
 model HsInspection {
