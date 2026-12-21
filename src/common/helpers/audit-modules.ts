@@ -5,6 +5,7 @@
 
 const MODULE_PATTERNS: ReadonlyArray<readonly [RegExp, string]> = [
   [/^Hs[A-Z]/, 'Health & Safety'],
+  [/^Wfp[A-Z]/, 'Workforce Planning'],
   [/^(payslip|payroll|salary|receipt)/i, 'Payroll'],
   [/^(role|permission|rolepermission)/i, 'Roles & Permissions'],
   [/^(department)/i, 'Departments'],

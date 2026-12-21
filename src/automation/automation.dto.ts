@@ -81,6 +81,10 @@ export enum TriggerType {
   HS_INCIDENT_DEADLINE = 'hs.incident_deadline',
   HS_KPI_BREACH = 'hs.kpi_breach',
   HS_WELLBEING_CAMPAIGN = 'hs.wellbeing_campaign',
+  WFP_PLAN_REVIEW_DUE = 'wfp.plan_review_due',
+  WFP_BUDGET_EXCEEDED = 'wfp.budget_exceeded',
+  WFP_CRITICAL_NO_SUCCESSOR = 'wfp.critical_position_no_successor',
+  WFP_HEADCOUNT_EXCEEDED = 'wfp.headcount_exceeded',
   ENROLLMENT_EXPIRING = 'ENROLLMENT_EXPIRING',
   PAYSLIP_DUE = 'PAYSLIP_DUE',
   // Manual / catch-all

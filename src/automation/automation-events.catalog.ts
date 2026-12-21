@@ -168,6 +168,33 @@ export const EVENT_CATALOG: CatalogModule[] = [
     actions: ['Notificar responsáveis do processo', 'Notificar o colaborador visado'],
   },
   {
+    module: 'WORKFORCE_PLANNING',
+    label: 'Planeamento da Força de Trabalho',
+    events: [
+      {
+        key: 'wfp.plan_review_due',
+        label: 'Plano de efetivos a rever',
+        trigger: T.WFP_PLAN_REVIEW_DUE,
+      },
+      {
+        key: 'wfp.budget_exceeded',
+        label: 'Orçamento de RH excedido',
+        trigger: T.WFP_BUDGET_EXCEEDED,
+      },
+      {
+        key: 'wfp.critical_position_no_successor',
+        label: 'Posição crítica sem sucessor pronto',
+        trigger: T.WFP_CRITICAL_NO_SUCCESSOR,
+      },
+      {
+        key: 'wfp.headcount_exceeded',
+        label: 'Headcount acima do aprovado',
+        trigger: T.WFP_HEADCOUNT_EXCEEDED,
+      },
+    ],
+    actions: ['Notificar RH e direção (apenas referências, sem conteúdo sensível)'],
+  },
+  {
     module: 'HEALTH_SAFETY',
     label: 'Saúde e Segurança',
     events: [
