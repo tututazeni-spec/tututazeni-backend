@@ -37,6 +37,7 @@ export const AI_AUDIT = {
   SKILLS: 'AiSkillsIntelligence',
   DOCUMENTS: 'AiDocumentExtraction',
   RECRUITMENT: 'AiRecruitment',
+  TALENT: 'AiTalentIntelligence',
 } as const;
 
 /** Ordem crescente de sensibilidade; um fornecedor/funcionalidade aceita até ao seu máximo. */

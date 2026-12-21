@@ -41,6 +41,8 @@ import { WorkforceAnalyticsController } from './workforce-analytics/workforce.co
 import { WorkforceAnalyticsService } from './workforce-analytics/workforce.service';
 import { RiskDetectionController } from './risk-detection/risk.controller';
 import { RiskDetectionService } from './risk-detection/risk.service';
+import { TalentIntelligenceController } from './talent-intelligence/talent-intelligence.controller';
+import { TalentIntelligenceService } from './talent-intelligence/talent-intelligence.service';
 import { DocumentProcessingController } from './document-processing/document-processing.controller';
 import { DocumentProcessingService } from './document-processing/document-processing.service';
 
@@ -59,6 +61,7 @@ import { DocumentProcessingService } from './document-processing/document-proces
     PerformanceInsightsController,
     WorkforceAnalyticsController,
     RiskDetectionController,
+    TalentIntelligenceController,
   ],
   providers: [
     { provide: AiProviderPort, useClass: ExistingProviderAdapter },
@@ -84,6 +87,7 @@ import { DocumentProcessingService } from './document-processing/document-proces
     PerformanceInsightsService,
     WorkforceAnalyticsService,
     RiskDetectionService,
+    TalentIntelligenceService,
   ],
   // As abas (módulos próprios) importam o AiHrModule e usam o gateway/sugestões.
   exports: [

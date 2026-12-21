@@ -17,7 +17,6 @@ import { Role } from '../../auth/enums/role.enum';
 import { AiSettingsService } from '../core/ai-settings.service';
 import { NotificationsService } from '../../notifications/notifications.service';
 import { detectPayroll, detectSla, detectUnusualAccess } from './risk-ops-detectors';
-import { UpdateFeatureDto } from '../core/ai-hr.dto';
 import { AI_ADMIN_ROLES, AI_AUDIT_ROLES } from '../core/ai-hr.constants';
 import {
   AssignRiskSignalDto,
@@ -141,7 +140,7 @@ export class RiskDetectionService {
     for (const d of docs) {
       if (containsForbidden(d.type)) continue;
       const g = byType.get(d.type) ?? { overdue: 0, soon: 0 };
-      if ((d.expiresAt as Date).getTime() < now) g.overdue++;
+      if (d.expiresAt.getTime() < now) g.overdue++;
       else g.soon++;
       byType.set(d.type, g);
     }
@@ -301,9 +300,9 @@ export class RiskDetectionService {
     const buckets: number[] = Array(13).fill(0);
     for (const u of users) {
       const months =
-        (now.getUTCFullYear() - (u.exitDate as Date).getUTCFullYear()) * 12 +
+        (now.getUTCFullYear() - u.exitDate.getUTCFullYear()) * 12 +
         now.getUTCMonth() -
-        (u.exitDate as Date).getUTCMonth();
+        u.exitDate.getUTCMonth();
       if (months >= 0 && months <= 12) buckets[months]++;
     }
     const current = buckets[0];
@@ -344,11 +343,8 @@ export class RiskDetectionService {
       .filter(p => p._count.successionPlans < p.minSuccessorsRequired)
       .map(p => ({
         type: 'CRITICAL_WITHOUT_SUCCESSOR' as const,
-        severity: (p._count.successionPlans === 0
-          ? p.keyPersonRisk
-            ? 'CRITICAL'
-            : 'HIGH'
-          : 'MEDIUM') as RiskSeverity,
+        severity:
+          p._count.successionPlans === 0 ? (p.keyPersonRisk ? 'CRITICAL' : 'HIGH') : 'MEDIUM',
         title: `Posição crítica «${p.position.name}» sem sucessores suficientes`,
         explanation: `A posição tem ${p._count.successionPlans} sucessor(es) identificado(s) e precisa de pelo menos ${p.minSuccessorsRequired}.`,
         data: {
@@ -388,7 +384,7 @@ export class RiskDetectionService {
       .filter(i => i.n > 0)
       .map(i => ({
         type: 'DATA_INCONSISTENCY' as const,
-        severity: (i.n >= 50 ? 'HIGH' : i.n >= 10 ? 'MEDIUM' : 'LOW') as RiskSeverity,
+        severity: i.n >= 50 ? 'HIGH' : i.n >= 10 ? 'MEDIUM' : 'LOW',
         title: `Cadastro: ${i.n} ${i.text}`,
         explanation: `Foram encontrados ${i.n} ${i.text}. Inconsistências de cadastro afectam relatórios, folha e previsões.`,
         data: { check: i.key, count: i.n },
@@ -491,7 +487,7 @@ export class RiskDetectionService {
         continue;
       }
       const base = {
-        category: RISK_CATEGORY[c.type],
+        category: RISK_CATEGORY[c.type as keyof typeof RISK_CATEGORY],
         type: c.type,
         severity: c.severity,
         title: c.title.slice(0, 250),
@@ -794,7 +790,7 @@ export class RiskDetectionService {
     });
     await this.settings.updateFeature(user, RISK_FEATURE, {
       options: next,
-    } as unknown as UpdateFeatureDto);
+    } as unknown);
     return { config: next };
   }
 }

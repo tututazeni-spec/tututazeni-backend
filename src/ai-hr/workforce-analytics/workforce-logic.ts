@@ -124,7 +124,7 @@ export function seasonalEffects(series: SeriesPoint[]): { effects: number[]; use
   const zeros = Array<number>(12).fill(0);
   if (series.length < 24) return { effects: zeros, used: false };
   const { slope, intercept } = linearFit(series.map(p => p.value));
-  const buckets: number[][] = Array.from({ length: 12 }, () => []);
+  const buckets: number[][] = Array.from({ length: 12 }, (): number[] => []);
   series.forEach((p, i) => {
     const m = Number(p.month.slice(5, 7)) - 1;
     buckets[m].push(p.value - (intercept + slope * i));
@@ -288,7 +288,7 @@ export function compareForecast(
   return baseline
     .filter(p => actualByMonth.has(p.month))
     .map(p => {
-      const actual = actualByMonth.get(p.month) as number;
+      const actual = actualByMonth.get(p.month);
       const deviation = round(actual - p.value);
       return {
         metric,
@@ -305,7 +305,7 @@ export function compareForecast(
 export function accuracyFrom(checks: ForecastCheck[]): number | null {
   const valid = checks.filter(c => c.deviationPct !== null);
   if (!valid.length) return null;
-  const mape = mean(valid.map(c => Math.abs(c.deviationPct as number)));
+  const mape = mean(valid.map(c => Math.abs(c.deviationPct)));
   return round(Math.max(0, 100 - mape), 1);
 }
 
