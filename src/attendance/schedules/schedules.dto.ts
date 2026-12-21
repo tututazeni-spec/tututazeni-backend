@@ -181,4 +181,10 @@ export class WeekPreviewQueryDto {
 export class ConflictQueryDto {
   @ApiPropertyOptional({ example: '2027-01-01' }) @IsOptional() @IsDateString() from?: string;
   @ApiPropertyOptional({ example: '2027-12-31' }) @IsOptional() @IsDateString() to?: string;
+  @ApiPropertyOptional({ description: 'Filtra por departamento' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  departmentId?: number;
 }

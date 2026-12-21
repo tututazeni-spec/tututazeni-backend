@@ -466,18 +466,38 @@ export class SchedulesService {
       }
     }
 
-    const users = await this.ctx.activeUsersInScope(null);
+    const users = await this.ctx.activeUsersInScope(null, { departmentId: q.departmentId });
+    if (q.departmentId) {
+      // Com filtro de departamento, só ficam as sobreposições do departamento ou de colaboradores dele.
+      const inDept = new Set(users.map(u => u.id));
+      for (let i = overlaps.length - 1; i >= 0; i--) {
+        const o = overlaps[i];
+        const keep =
+          (o.scope === 'DEPARTMENT' && o.scopeRefId === q.departmentId) ||
+          (o.scope === 'USER' && o.scopeRefId !== null && inDept.has(o.scopeRefId));
+        if (!keep) overlaps.splice(i, 1);
+      }
+    }
     const book = await this.loadBook(from, to);
     const unassigned: Array<Pick<TaUserLite, 'id' | 'fullName'> & { firstDay: Ymd }> = [];
     for (const u of users) {
       const day = eachDay(from, to).find(d => !book.winner(u, d));
       if (day) unassigned.push({ id: u.id, fullName: u.fullName, firstDay: day });
     }
+    const shown = unassigned.slice(0, 200);
+    const avatars = new Map(
+      (
+        await this.prisma.user.findMany({
+          where: { id: { in: shown.map(u => u.id) } },
+          select: { id: true, avatarUrl: true },
+        })
+      ).map(a => [a.id, a.avatarUrl]),
+    );
     return {
       from,
       to,
       overlaps,
-      unassigned: unassigned.slice(0, 200),
+      unassigned: shown.map(u => ({ ...u, avatarUrl: avatars.get(u.id) ?? null })),
       unassignedTotal: unassigned.length,
     };
   }
