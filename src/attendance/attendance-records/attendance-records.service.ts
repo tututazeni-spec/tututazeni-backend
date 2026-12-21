@@ -494,10 +494,19 @@ export class AttendanceRecordsService {
       where: { tenantId: settings.tenantId },
     });
     const typeBy = new Map(types.map(t => [t.id, t]));
+    const avatars = new Map(
+      (
+        await this.prisma.user.findMany({
+          where: { id: { in: [...new Set(rows.map(r => r.userId))] } },
+          select: { id: true, avatarUrl: true },
+        })
+      ).map(a => [a.id, a.avatarUrl]),
+    );
     const data = rows.map(r => ({
       ...r,
       date: dateToYmd(r.date),
       userName: users.get(r.userId)?.fullName ?? `#${r.userId}`,
+      userAvatarUrl: avatars.get(r.userId) ?? null,
       typeName: r.typeId ? (typeBy.get(r.typeId)?.name ?? null) : null,
       paid: r.typeId ? (typeBy.get(r.typeId)?.paid ?? null) : null,
     }));
