@@ -188,6 +188,20 @@ export class WfpDataService {
     };
   }
 
+  /** Tempo médio real até preencher uma vaga (dias, últimos 12 meses); null com menos de 3 amostras. */
+  async avgTimeToFillDays(): Promise<number | null> {
+    const rows = await this.prisma.vacancy.findMany({
+      where: { status: 'FILLED', closedAt: { gte: new Date(Date.now() - 365 * 86_400_000) } },
+      select: { openingDate: true, publishedAt: true, createdAt: true, closedAt: true },
+      take: 2000,
+    });
+    const days = rows.flatMap(v => {
+      const start = v.openingDate ?? v.publishedAt ?? v.createdAt;
+      return v.closedAt ? [(v.closedAt.getTime() - start.getTime()) / 86_400_000] : [];
+    });
+    return days.length >= 3 ? Math.round(days.reduce((a, b) => a + b, 0) / days.length) : null;
+  }
+
   /** Custo real de partida lido do Payroll (último período emitido). */
   async payrollBaseline(period?: string, departmentIds?: number[]): Promise<PayrollBaseline> {
     const periodRow = period

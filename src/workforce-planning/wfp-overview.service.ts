@@ -65,6 +65,56 @@ export class WfpOverviewService {
     return { departments, positions, competencies };
   }
 
+  /** Aprovações à espera do utilizador (leve, para ecrãs móveis): só o que o seu perfil pode decidir. */
+  async pendingApprovals(scope: WfpScope) {
+    const tenantId = await this.settings.resolveTenantId();
+    const canApprove = scope.isDirector || scope.roleName === 'ADMIN';
+    const canValidate = scope.isAdmin;
+    const [plans, budgets, needs] = await Promise.all([
+      canApprove
+        ? this.prisma.wfpPlanVersion.findMany({
+            where: { tenantId, status: 'IN_REVIEW' },
+            select: {
+              id: true,
+              version: true,
+              submittedAt: true,
+              plan: { select: { code: true, name: true } },
+            },
+            take: 50,
+          })
+        : [],
+      canApprove || canValidate
+        ? this.prisma.wfpHrBudget.findMany({
+            where: {
+              tenantId,
+              status: canApprove ? { in: ['VALIDATED', 'IN_REVIEW'] } : 'IN_REVIEW',
+            },
+            select: { id: true, code: true, version: true, name: true, status: true },
+            take: 50,
+          })
+        : [],
+      canApprove || canValidate
+        ? this.prisma.wfpHiringNeed.findMany({
+            where: { tenantId, status: canApprove ? 'IN_REVIEW' : 'PROPOSED' },
+            select: { id: true, code: true, title: true, quantity: true, status: true },
+            take: 50,
+          })
+        : [],
+    ]);
+    return {
+      plans: plans.map(p => ({
+        id: p.id,
+        code: p.plan.code,
+        name: p.plan.name,
+        version: p.version,
+        submittedAt: p.submittedAt,
+      })),
+      budgets,
+      needs,
+      total: plans.length + budgets.length + needs.length,
+    };
+  }
+
   async get(user: CurrentUserData, scope: WfpScope) {
     const tenantId = await this.settings.resolveTenantId();
     const canSensitive = scope.isAdmin || scope.isDirector || scope.isAuditor;

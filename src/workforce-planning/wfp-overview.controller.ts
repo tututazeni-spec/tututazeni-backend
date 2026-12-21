@@ -20,6 +20,13 @@ export class WfpOverviewController {
     private readonly access: WfpAccessService,
   ) {}
 
+  @Get('pending-approvals')
+  @Roles(...WFP_READ_ROLES)
+  @ApiOperation({ summary: 'Aprovações pendentes do perfil (leve, para mobile)' })
+  async pending(@CurrentUser() user: CurrentUserData) {
+    return this.svc.pendingApprovals(await this.access.scopeOf(user));
+  }
+
   @Get('lookups')
   @Roles(...WFP_READ_ROLES)
   @ApiOperation({ summary: 'Listas para seletores (departamentos, cargos, competências)' })

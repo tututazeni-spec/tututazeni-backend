@@ -116,6 +116,7 @@ export class WfpNeedsService {
       : [];
     const byId = new Map(reqs.map(r => [r.id, r]));
     const s = await this.settings.get(tenantId);
+    const leadDays = (await this.data.avgTimeToFillDays()) ?? s.defaultHiringLeadDays;
     const names = await this.data.departmentNames();
     return {
       page,
@@ -129,7 +130,7 @@ export class WfpNeedsService {
         return {
           ...r,
           department: r.departmentId != null ? (names.get(r.departmentId) ?? null) : null,
-          openBy: openByDate(r.neededBy, s.defaultHiringLeadDays),
+          openBy: openByDate(r.neededBy, leadDays),
           requisition: req ? { id: req.id, code: req.code, status: req.status, filled } : null,
         };
       }),
@@ -416,6 +417,7 @@ export class WfpNeedsService {
   async consolidated(scope: WfpScope) {
     const tenantId = await this.settings.resolveTenantId();
     const s = await this.settings.get(tenantId);
+    const leadDays = (await this.data.avgTimeToFillDays()) ?? s.defaultHiringLeadDays;
     const rows = await this.prisma.wfpHiringNeed.findMany({
       where: {
         tenantId,
@@ -462,9 +464,9 @@ export class WfpNeedsService {
       priority: r.priority,
       departmentId: r.departmentId,
       neededBy: r.neededBy,
-      openBy: openByDate(r.neededBy, s.defaultHiringLeadDays),
+      openBy: openByDate(r.neededBy, leadDays),
     }));
-    return { groups: [...groups.values()], calendar, leadDays: s.defaultHiringLeadDays };
+    return { groups: [...groups.values()], calendar, leadDays };
   }
 
   async kpis(scope: WfpScope) {

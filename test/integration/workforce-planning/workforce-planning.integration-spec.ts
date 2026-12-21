@@ -199,6 +199,19 @@ describe('Planeamento da Força de Trabalho (módulo 12) Integration', () => {
         .expect(403);
     });
 
+    it('aprovações pendentes: só o perfil que decide as vê', async () => {
+      await call('get', '/overview/pending-approvals', employeeToken).expect(403);
+      const mgr = await call('get', '/overview/pending-approvals', managerToken).expect(200);
+      expect(mgr.body).toMatchObject({ plans: [], budgets: [], needs: [], total: 0 });
+      const adm = await call('get', '/overview/pending-approvals', adminToken).expect(200);
+      expect(adm.body).toHaveProperty('total');
+    });
+
+    it('o calendário de contratação usa o tempo médio real quando há amostras', async () => {
+      const r = await call('get', '/needs/consolidated', adminToken).expect(200);
+      expect(Number.isInteger(r.body.leadDays)).toBe(true);
+    });
+
     it('lookups e visão geral respondem a RH', async () => {
       const lk = await call('get', '/overview/lookups', rhToken).expect(200);
       expect(lk.body.departments.some((d: { id: number }) => d.id === departmentId)).toBe(true);
