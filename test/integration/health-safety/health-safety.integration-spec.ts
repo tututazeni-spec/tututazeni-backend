@@ -37,6 +37,7 @@ describe('Saúde, Segurança e Bem-estar (módulo 10) Integration', () => {
     surveys: [] as string[],
     lrOccurrences: [] as string[],
     events: [] as number[],
+    ppeTypes: [] as string[],
     positions: [] as number[],
   };
 
@@ -116,6 +117,10 @@ describe('Saúde, Segurança e Bem-estar (módulo 10) Integration', () => {
     );
     await quiet(prisma.hsExamType.deleteMany({ where: { code: { in: created.examTypeCodes } } }));
     await quiet(prisma.hsRiskAssessment.deleteMany({ where: { id: { in: created.risks } } }));
+    await quiet(prisma.hsPpeAssignment.deleteMany({ where: { typeId: { in: created.ppeTypes } } }));
+    await quiet(prisma.hsPpeStock.deleteMany({ where: { typeId: { in: created.ppeTypes } } }));
+    await quiet(prisma.hsPpeType.deleteMany({ where: { id: { in: created.ppeTypes } } }));
+    await quiet(prisma.hsKpiSnapshot.deleteMany({ where: { period: '2020-01' } }));
     await quiet(prisma.hsSafetyPolicy.deleteMany({ where: { id: { in: created.policies } } }));
     await quiet(prisma.eventParticipant.deleteMany({ where: { eventId: { in: created.events } } }));
     await quiet(prisma.event.deleteMany({ where: { id: { in: created.events } } }));
@@ -659,6 +664,86 @@ describe('Saúde, Segurança e Bem-estar (módulo 10) Integration', () => {
       `/safety/emergency/drills/${drill.body.id as string}/cancel`,
       adminToken,
     ).expect(400);
+  });
+
+  it('inspeção periódica de EPI: regista o resultado e só a gestão inspeciona', async () => {
+    const code = `INS_${Date.now().toString(36).toUpperCase()}`;
+    const type = await call('post', '/ppe/types', adminToken)
+      .send({ code, name: `Capacete ${TAG}`, category: 'HEAD', lifeMonths: 24 })
+      .expect(201);
+    const typeId = type.body.id as string;
+    created.ppeTypes.push(typeId);
+    const as = await call('post', '/ppe/assignments', adminToken)
+      .send({ userId: employeeId, typeId })
+      .expect(201);
+    const id = as.body.id as string;
+    await call('post', `/ppe/assignments/${id}/inspect`, employeeToken)
+      .send({ result: 'OK' })
+      .expect(403);
+    await call('post', `/ppe/assignments/${id}/inspect`, adminToken)
+      .send({ result: 'REPLACE', note: 'Fissura na casca.' })
+      .expect(201);
+    const rows = await prisma.hsPpeInspection.findMany({ where: { assignmentId: id } });
+    expect(rows).toHaveLength(1);
+    expect(rows[0].result).toBe('REPLACE');
+  });
+
+  it('ação corretiva: concluir exige evidência e verificar exige a descrição da eficácia', async () => {
+    const rep = await call('post', '/incidents', employeeToken)
+      .send({
+        kind: 'NEAR_MISS',
+        occurredAt: new Date().toISOString(),
+        description: `Cabo solto no corredor ${TAG}.`,
+      })
+      .expect(201);
+    const incidentId = rep.body.id as string;
+    created.incidents.push(incidentId);
+    const act = await call('post', '/incidents/actions', adminToken)
+      .send({
+        incidentId,
+        title: 'Fixar os cabos',
+        responsibleId: employeeId,
+        dueAt: new Date(Date.now() + 7 * 86_400_000).toISOString(),
+      })
+      .expect(201);
+    const id = act.body.id as string;
+    await call('patch', `/incidents/actions/${id}`, adminToken)
+      .send({ status: 'DONE' })
+      .expect(400); // sem evidência
+    await call('patch', `/incidents/actions/${id}`, adminToken)
+      .send({ status: 'DONE', evidenceNote: 'Cabos fixados com calhas.' })
+      .expect(200);
+    await call('patch', `/incidents/actions/${id}`, adminToken)
+      .send({ status: 'VERIFIED' })
+      .expect(400); // sem verificação de eficácia
+    await call('patch', `/incidents/actions/${id}`, adminToken)
+      .send({ status: 'VERIFIED', effectivenessNote: 'Sem recorrência em 30 dias.' })
+      .expect(200);
+  });
+
+  it('fecho mensal: guarda o mês, não se reescreve e aparece na lista; Payroll só para Admin/RH', async () => {
+    await call('post', '/indicators/snapshots', adminToken).send({ period: '2020-01' }).expect(201);
+    await call('post', '/indicators/snapshots', adminToken).send({ period: '2020-01' }).expect(409);
+    const list = await call('get', '/indicators/snapshots', adminToken).expect(200);
+    expect((list.body as { period: string }[]).some(r => r.period === '2020-01')).toBe(true);
+    await call('post', '/indicators/snapshots', employeeToken)
+      .send({ period: '2020-02' })
+      .expect(403);
+
+    const csv = await call('get', '/incidents/payroll-export', adminToken).expect(200);
+    expect(String(csv.headers['content-type'])).toContain('text/csv');
+    await call('get', '/incidents/payroll-export', employeeToken).expect(403);
+  });
+
+  it('bloqueio de posto de risco: o estado de formação do colaborador é consultável pela gestão', async () => {
+    const res = await call('get', `/training/check/${employeeId}`, adminToken).expect(200);
+    expect(res.body).toEqual(
+      expect.objectContaining({
+        ok: expect.any(Boolean),
+        blocking: expect.any(Boolean),
+        missing: expect.any(Array),
+      }),
+    );
   });
 
   it('auditoria: as escritas de saúde ficam na cadeia partilhada', async () => {
