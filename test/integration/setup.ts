@@ -3,6 +3,9 @@ import { PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { Pool } from 'pg';
 import * as bcrypt from 'bcrypt';
+import * as dotenv from 'dotenv';
+import * as fs from 'fs';
+import * as path from 'path';
 
 const TEST_DB_URL = 'postgresql://postgres:postgres@127.0.0.1:5432/innova_test';
 
@@ -13,6 +16,22 @@ process.env.JWT_SECRET = 'test-secret-key-innova-2024';
 process.env.JWT_REFRESH_SECRET = 'test-refresh-secret-innova-2024';
 process.env.JWT_EXPIRES_IN = '1h';
 
+/**
+ * Guarda contra aplicar migrações à BD errada. O prisma.config.ts carrega `.env.test` (com override)
+ * quando NODE_ENV=test e esse ficheiro vence qualquer DATABASE_URL do ambiente: se alguém o apontar
+ * para outra BD, o `migrate deploy` abaixo migraria a de desenvolvimento. Por isso falha-se aqui.
+ */
+function assertTestDatabase(): void {
+  const file = path.resolve(process.cwd(), '.env.test');
+  const url = fs.existsSync(file) ? dotenv.parse(fs.readFileSync(file)).DATABASE_URL : undefined;
+  const target = (url ?? '').match(/\/([^/?]+)(\?|$)/)?.[1];
+  if (target !== 'innova_test' || !TEST_DB_URL.endsWith('/innova_test')) {
+    throw new Error(
+      `Os testes de integração só correm na BD «innova_test»; .env.test aponta para «${target ?? 'desconhecida'}».`,
+    );
+  }
+}
+
 function createPrisma() {
   const pool = new Pool({ connectionString: TEST_DB_URL });
   const adapter = new PrismaPg(pool);
@@ -21,6 +40,7 @@ function createPrisma() {
 
 export default async function globalSetup() {
   console.log('\n🔧 Setup integração — a preparar BD de teste...');
+  assertTestDatabase();
 
   try {
     execSync('npx prisma migrate deploy', {
