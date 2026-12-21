@@ -35,6 +35,7 @@ describe('Saúde, Segurança e Bem-estar (módulo 10) Integration', () => {
     incidents: [] as string[],
     policies: [] as string[],
     surveys: [] as string[],
+    lrOccurrences: [] as string[],
   };
 
   const call = (
@@ -97,6 +98,7 @@ describe('Saúde, Segurança e Bem-estar (módulo 10) Integration', () => {
   afterAll(async () => {
     // filhos antes de pais (regra 13); cada passo engole o erro (convenção do teardown)
     const quiet = (p: Promise<unknown>): Promise<unknown> => p.catch((): undefined => undefined);
+    await quiet(prisma.lrOccurrence.deleteMany({ where: { id: { in: created.lrOccurrences } } }));
     await quiet(prisma.hsIncident.deleteMany({ where: { id: { in: created.incidents } } }));
     await quiet(prisma.hsExamSchedule.deleteMany({ where: { id: { in: created.exams } } }));
     await quiet(
@@ -423,6 +425,90 @@ describe('Saúde, Segurança e Bem-estar (módulo 10) Integration', () => {
     });
     expect(stored.messageEnc).toMatch(/^pii:v1:/);
     await prisma.hsSupportRequest.deleteMany({ where: { userId: employeeId } });
+  });
+
+  // ─── Integrações e anexos ──────────────────────────────────────────────────
+
+  it('fotos: o colaborador envia, reporta com o anexo e só quem pode vê-lo descarrega', async () => {
+    const png =
+      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+    const up = await request(app.getHttpServer())
+      .post('/uploads')
+      .set('Authorization', `Bearer ${employeeToken}`)
+      .send({ fileName: 'foto.png', dataUrl: png, policy: 'ATTACHMENT', purpose: 'HS_EVIDENCE' })
+      .expect(201);
+    const rep = await call('post', '/incidents', employeeToken)
+      .send({
+        kind: 'HAZARD',
+        occurredAt: new Date().toISOString(),
+        description: 'Cabo elétrico solto junto à entrada.',
+        photoFileIds: [up.body.id],
+      })
+      .expect(201);
+    created.incidents.push(rep.body.id as string);
+    await call('get', `/incidents/${rep.body.id}/photos/${up.body.id}`, employeeToken).expect(200);
+    await call('get', `/incidents/${rep.body.id}/photos/${up.body.id}`, adminToken).expect(200);
+    await call('get', `/incidents/${rep.body.id}/photos/${up.body.id}`, managerToken).expect(404);
+    // o mesmo ficheiro não se reutiliza noutro registo
+    await call('post', '/incidents', employeeToken)
+      .send({
+        kind: 'HAZARD',
+        occurredAt: new Date().toISOString(),
+        description: 'Segundo reporte com a mesma foto.',
+        photoFileIds: [up.body.id],
+      })
+      .expect(409);
+  });
+
+  it('triagem «Segurança» das Relações Laborais abre a ocorrência de SST e liga as duas (uma só vez)', async () => {
+    const types = await request(app.getHttpServer())
+      .get('/labour-relations/occurrences/types')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(200);
+    const occ = await request(app.getHttpServer())
+      .post('/labour-relations/occurrences')
+      .set('Authorization', `Bearer ${employeeToken}`)
+      .send({
+        typeId: types.body[0].id,
+        occurredAt: new Date(Date.now() - 3_600_000).toISOString(),
+        location: 'Cais de carga',
+        severity: 'SERIOUS',
+        description: 'Empilhadora a circular sem sinalização no cais.',
+      })
+      .expect(201);
+    created.lrOccurrences.push(occ.body.id as string);
+    const triage = () =>
+      request(app.getHttpServer())
+        .post(`/labour-relations/occurrences/${occ.body.id}/triage`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ decision: 'SAFETY', notes: 'Questão de segurança, não disciplinar.' });
+    await triage().expect(201);
+
+    const links = await prisma.lrOccurrenceLink.findMany({
+      where: { occurrenceId: occ.body.id, targetType: 'HS_INCIDENT' },
+    });
+    expect(links).toHaveLength(1);
+    const incident = await prisma.hsIncident.findUniqueOrThrow({
+      where: { id: links[0].targetId },
+    });
+    created.incidents.push(incident.id);
+    expect(incident.kind).toBe('HAZARD');
+    expect(incident.severity).toBe('MEDIUM');
+    expect(incident.location).toBe('Cais de carga');
+  });
+
+  it('checklist de integração: o próprio e a gestão veem; outro colaborador não', async () => {
+    const mine = await call('get', `/onboarding/${employeeId}`, employeeToken).expect(200);
+    expect(Array.isArray(mine.body)).toBe(true);
+    await call('get', `/onboarding/${employeeId}`, adminToken).expect(200);
+    await call('get', `/onboarding/${doctorId}`, employeeToken).expect(403);
+  });
+
+  it('resumo pessoal para telemóvel: só dados do próprio, sem conteúdo clínico', async () => {
+    const res = await call('get', '/me/summary', employeeToken).expect(200);
+    expect(res.body).toHaveProperty('upcomingExams');
+    expect(res.body).toHaveProperty('policiesToRead');
+    expect(JSON.stringify(res.body)).not.toContain('diagnóstico');
   });
 
   // ─── 10.9 Indicadores ──────────────────────────────────────────────────────

@@ -10,8 +10,11 @@ import {
   Patch,
   Post,
   Query,
+  Res,
+  StreamableFile,
   UseGuards,
 } from '@nestjs/common';
+import type { Response } from 'express';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
@@ -19,6 +22,7 @@ import { Roles } from '../../common/decorators/roles.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { CurrentUserData } from '../../common/types/current-user';
 import { AUTHENTICATED_ROLES } from '../../auth/enums/role.enum';
+import { safeDownloadHeaders } from '../../common/files/safe-download';
 import { HsTrainingService } from './hs-training.service';
 import {
   CreateExternalTrainingDto,
@@ -92,6 +96,17 @@ export class HsTrainingController {
   listExternal(@CurrentUser() user: CurrentUserData, @Query('userId') userId?: string) {
     const n = Number(userId);
     return this.svc.listExternal(user, Number.isInteger(n) && n > 0 ? n : undefined);
+  }
+
+  @Get('external/:id/file')
+  async externalFile(
+    @CurrentUser() user: CurrentUserData,
+    @Param('id') id: string,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const f = await this.svc.downloadExternalFile(user, id);
+    res.set(safeDownloadHeaders({ filename: f.meta.fileName, mime: f.meta.mimeType }));
+    return new StreamableFile(f.bytes);
   }
 
   @Post('external')

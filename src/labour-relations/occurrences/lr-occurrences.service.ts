@@ -2,13 +2,15 @@
 // 11.3 Gestão de ocorrências. Confidencialidade por caso (regra 14: acesso confirmado por método):
 // ninguém vê uma ocorrência só pelo perfil. Exceção deliberada e auditada: a FILA DE TRIAGEM
 // (ocorrências ainda sem triar) é visível, sem descrição, a Admin/RH; ao triar, o RH fica na lista.
-// Anular exige motivo e nunca apaga. Encaminhar NÃO cria nada nas outras abas (decisão humana).
+// Anular exige motivo e nunca apaga. Encaminhar NÃO cria nada nas outras abas (decisão humana),
+// exceto a triagem «Segurança», que abre a ocorrência correspondente em Saúde e Segurança.
 import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import {
   LrCaseRole,
@@ -21,6 +23,7 @@ import {
 } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CurrentUserData } from '../../common/types/current-user';
+import { HsIncidentsService } from '../../health-safety/incidents/hs-incidents.service';
 import { LrSettingsService } from '../settings/lr-settings.service';
 import { LrCaseAccessService } from '../case-access/lr-case-access.service';
 import { LrAuditService } from '../lr-audit.service';
@@ -58,7 +61,7 @@ export function triageOutcome(decision: LrTriageDecision): {
     case LrTriageDecision.COMPLAINT:
       return { status: LrOccurrenceStatus.FORWARDED, forwardedToType: LrCaseType.COMPLAINT };
     case LrTriageDecision.SAFETY:
-      // Saúde e Segurança (10.4) é outro módulo: fica só a decisão registada e a ligação manual.
+      // Saúde e Segurança (10.4): a ocorrência de SST é criada e ligada em forwardToSafety().
       return { status: LrOccurrenceStatus.FORWARDED, forwardedToType: null };
   }
 }
@@ -86,6 +89,8 @@ export class LrOccurrencesService {
     private readonly settings: LrSettingsService,
     private readonly access: LrCaseAccessService,
     private readonly audit: LrAuditService,
+    // Saúde e Segurança (10.4): a triagem «Segurança» cria a ocorrência de SST. Opcional nos testes.
+    @Optional() private readonly safety?: HsIncidentsService,
   ) {}
 
   // ── Tipos configuráveis ──
@@ -285,12 +290,50 @@ export class LrOccurrencesService {
         ...(closing ? { resolvedAt: new Date() } : {}),
       },
     });
+    if (dto.decision === LrTriageDecision.SAFETY) await this.forwardToSafety(user, row);
     await this.audit.log(user.id, 'UPDATE', LR_AUDIT.OCCURRENCE, id, {
       action: 'TRIAGE',
       decision: dto.decision,
       status: out.status,
     });
     return this.present({ occ: row, internal: true });
+  }
+
+  /**
+   * Triagem «Segurança»: cria (uma só vez) a ocorrência de SST e liga as duas. Não copia participantes
+   * nem notas de triagem — só os factos objetivos; o resto fica nas Relações Laborais.
+   */
+  private async forwardToSafety(user: CurrentUserData, occ: LrOccurrence): Promise<void> {
+    if (!this.safety) return;
+    const exists = await this.prisma.lrOccurrenceLink.findFirst({
+      where: { occurrenceId: occ.id, targetType: 'HS_INCIDENT' },
+      select: { id: true },
+    });
+    if (exists) return;
+    const sev = { LIGHT: 'LOW', SERIOUS: 'MEDIUM', VERY_SERIOUS: 'HIGH' } as const;
+    const inc = await this.safety.createFromSource(user.id, {
+      kind: 'HAZARD',
+      occurredAt: occ.occurredAt,
+      location: occ.location,
+      departmentId: occ.departmentId,
+      description: occ.description,
+      severity: sev[occ.severity],
+      reportedById: occ.reportedById,
+      origin: 'LABOUR_RELATIONS_TRIAGE',
+    });
+    await this.prisma.lrOccurrenceLink.create({
+      data: {
+        occurrenceId: occ.id,
+        targetType: 'HS_INCIDENT',
+        targetId: inc.id,
+        note: `SST-${String(inc.seq).padStart(5, '0')}`,
+        createdById: user.id,
+      },
+    });
+    await this.prisma.lrOccurrence.update({
+      where: { id: occ.id },
+      data: { forwardedToId: inc.id },
+    });
   }
 
   async resolveCase(user: CurrentUserData, id: string, notes: string) {

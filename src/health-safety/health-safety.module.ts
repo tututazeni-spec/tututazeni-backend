@@ -16,6 +16,8 @@ import { HsConsentService } from './hs-consent.service';
 import { HsRemindersService } from './hs-reminders.service';
 import { HsOnboardingController } from './hs-onboarding.controller';
 import { HsOnboardingService } from './hs-onboarding.service';
+import { HsMeService } from './hs-me.service';
+import { HsMeController } from './hs-me.controller';
 import { HsSettingsController } from './settings/hs-settings.controller';
 import { HsSettingsService } from './settings/hs-settings.service';
 import { HsRisksController } from './risk-management/hs-risks.controller';
@@ -65,6 +67,7 @@ import { HsIndicatorsService } from './safety-indicators/hs-indicators.service';
     HsWellbeingController,
     HsIndicatorsController,
     HsOnboardingController,
+    HsMeController,
   ],
   providers: [
     HsAuditService,
@@ -84,8 +87,10 @@ import { HsIndicatorsService } from './safety-indicators/hs-indicators.service';
     HsIndicatorsService,
     HsRemindersService,
     HsOnboardingService,
+    HsMeService,
   ],
   exports: [
+    HsIncidentsService,
     HsSettingsService,
     HsAccessService,
     HsAuditService,

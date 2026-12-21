@@ -6,6 +6,7 @@ import { Module } from '@nestjs/common';
 import { PrismaModule } from '../prisma/prisma.module';
 import { UploadsModule } from '../uploads/uploads.module';
 import { AutomationModule } from '../automation/automation.module';
+import { HealthSafetyModule } from '../health-safety/health-safety.module';
 import { AuditModule as CommonAuditModule } from '../common/modules/audit.module';
 import { LrAuditService } from './lr-audit.service';
 import { LrSettingsController } from './settings/lr-settings.controller';
@@ -24,7 +25,7 @@ import { LrDisciplinaryDocumentsService } from './disciplinary/lr-disciplinary-d
 import { LrDeadlineRemindersService } from './disciplinary/lr-deadline-reminders.service';
 
 @Module({
-  imports: [PrismaModule, CommonAuditModule, UploadsModule, AutomationModule],
+  imports: [PrismaModule, CommonAuditModule, UploadsModule, AutomationModule, HealthSafetyModule],
   controllers: [
     LrSettingsController,
     LrCatalogsController,

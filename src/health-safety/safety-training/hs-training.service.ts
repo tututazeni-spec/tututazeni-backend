@@ -535,6 +535,17 @@ export class HsTrainingService {
     return row;
   }
 
+  /** Certificado de uma formação externa (só quem pode ver o colaborador). */
+  async downloadExternalFile(user: CurrentUserData, id: string) {
+    const p = await this.access.profile(user);
+    const tenantId = await this.settings.resolveTenantId();
+    const row = await this.prisma.hsExternalTraining.findFirst({ where: { id, tenantId } });
+    if (!row?.fileId) throw new NotFoundException('Sem certificado.');
+    await this.access.assertCanSeeUser(p, row.userId);
+    await this.audit.log(user.id, 'READ', HS_AUDIT.EXTERNAL_TRAINING, id, { file: true });
+    return this.uploads.readForOwner(row.fileId, { type: EXTERNAL_TRAINING_OWNER, id });
+  }
+
   async removeExternal(user: CurrentUserData, id: string) {
     this.access.assertManage(await this.access.profile(user));
     const tenantId = await this.settings.resolveTenantId();

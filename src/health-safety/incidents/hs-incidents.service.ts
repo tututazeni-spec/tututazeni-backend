@@ -14,6 +14,7 @@ import {
   HsActionStatus,
   HsIncident,
   HsIncidentKind,
+  HsRiskLevel,
   HsIncidentStatus,
   HsNotificationStatus,
   HsSickLeaveStatus,
@@ -138,6 +139,7 @@ export class HsIncidentsService {
       departmentId: base.departmentId,
       description: base.description,
       immediateMeasures: base.immediateMeasures,
+      photoFileIds: base.photoFileIds,
       sickLeave: base.sickLeave,
       returnedAt: base.returnedAt,
       restrictionsNote: base.restrictionsNote,
@@ -246,6 +248,52 @@ export class HsIncidentsService {
       for (const f of claimed) await this.uploads.release(f);
       throw e;
     }
+  }
+
+  /**
+   * Cria uma ocorrência de SST a partir de outro módulo (ex.: triagem «Segurança» das Relações
+   * Laborais). Sem verificação de perfil: quem chama já decidiu. Idempotência é do chamador.
+   */
+  async createFromSource(
+    actorId: number,
+    src: {
+      kind: HsIncidentKind;
+      occurredAt: Date;
+      location?: string | null;
+      departmentId?: number | null;
+      description: string;
+      severity?: HsRiskLevel;
+      reportedById: number;
+      origin: string;
+    },
+  ): Promise<{ id: string; seq: number }> {
+    const tenantId = await this.settings.resolveTenantId();
+    const entities = await this.prisma.hsNotifiableEntity.findMany({
+      where: { tenantId, isActive: true, incidentKinds: { has: src.kind } },
+    });
+    const row = await this.prisma.hsIncident.create({
+      data: {
+        tenantId,
+        kind: src.kind,
+        occurredAt: src.occurredAt,
+        location: src.location ?? undefined,
+        departmentId: src.departmentId ?? undefined,
+        description: src.description,
+        severity: src.severity,
+        reportedById: src.reportedById,
+        notifications: {
+          create: entities.map(e => ({
+            tenantId,
+            entityId: e.id,
+            dueAt: e.deadlineHours
+              ? new Date(src.occurredAt.getTime() + e.deadlineHours * HOUR)
+              : null,
+          })),
+        },
+      },
+    });
+    await this.audit.log(actorId, 'CREATE', HS_AUDIT.INCIDENT, row.id, { origin: src.origin });
+    return { id: row.id, seq: row.seq };
   }
 
   async update(user: CurrentUserData, id: string, dto: UpdateIncidentDto) {
