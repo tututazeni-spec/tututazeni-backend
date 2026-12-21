@@ -10,6 +10,7 @@ import {
   IsInt,
   IsOptional,
   IsString,
+  ValidateNested,
   Max,
   MaxLength,
   Min,
@@ -68,6 +69,7 @@ export class TalentTargetDto {
 
 export class TalentCandidatesDto {
   @ApiProperty({ type: TalentTargetDto })
+  @ValidateNested()
   @Type(() => TalentTargetDto)
   target!: TalentTargetDto;
 
@@ -86,6 +88,7 @@ export class TalentCandidatesDto {
 
 export class CompareDto {
   @ApiProperty({ type: TalentTargetDto })
+  @ValidateNested()
   @Type(() => TalentTargetDto)
   target!: TalentTargetDto;
 
