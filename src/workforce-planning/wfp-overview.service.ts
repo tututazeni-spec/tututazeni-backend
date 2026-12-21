@@ -35,6 +35,36 @@ export class WfpOverviewService {
     }
   }
 
+  /** Listas para os seletores da UI (departamentos no âmbito do perfil, cargos, competências). */
+  async lookups(scope: WfpScope) {
+    const [departments, positions, competencies] = await Promise.all([
+      this.prisma.department.findMany({
+        where: {
+          active: true,
+          ...(scope.all
+            ? {}
+            : { id: { in: scope.departmentIds.length ? scope.departmentIds : [-1] } }),
+        },
+        select: { id: true, name: true },
+        orderBy: { name: 'asc' },
+        take: 500,
+      }),
+      this.prisma.position.findMany({
+        where: { active: true },
+        select: { id: true, name: true, departmentId: true },
+        orderBy: { name: 'asc' },
+        take: 1000,
+      }),
+      this.prisma.competency.findMany({
+        where: { isActive: true },
+        select: { id: true, name: true, category: true, scaleMax: true, isCritical: true },
+        orderBy: { name: 'asc' },
+        take: 1000,
+      }),
+    ]);
+    return { departments, positions, competencies };
+  }
+
   async get(user: CurrentUserData, scope: WfpScope) {
     const tenantId = await this.settings.resolveTenantId();
     const canSensitive = scope.isAdmin || scope.isDirector || scope.isAuditor;

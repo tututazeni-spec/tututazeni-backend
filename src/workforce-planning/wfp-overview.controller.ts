@@ -20,6 +20,13 @@ export class WfpOverviewController {
     private readonly access: WfpAccessService,
   ) {}
 
+  @Get('lookups')
+  @Roles(...WFP_READ_ROLES)
+  @ApiOperation({ summary: 'Listas para seletores (departamentos, cargos, competências)' })
+  async lookups(@CurrentUser() user: CurrentUserData) {
+    return this.svc.lookups(await this.access.scopeOf(user));
+  }
+
   @Get()
   @Roles(...WFP_READ_ROLES)
   @ApiOperation({ summary: 'KPIs principais (painel «Planeamento» do Dashboard RH)' })

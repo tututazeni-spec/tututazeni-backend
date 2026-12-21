@@ -37,13 +37,11 @@ export class WfpGapService {
     if (dto.departmentId != null) this.access.assertDepartment(scope, dto.departmentId);
     else if (!scope.all) throw new ForbiddenException('Indique o departamento da análise.');
     const tenantId = await this.settings.resolveTenantId();
-    const horizon = dto.horizonDate
-      ? new Date(dto.horizonDate)
-      : new Date(Date.now() + 5 * 365 * DAY);
+    const limit = dto.horizonDate ? new Date(dto.horizonDate) : null;
     const reqs = await this.prisma.wfpSkillRequirement.findMany({
       where: {
         tenantId,
-        horizonDate: { lte: horizon },
+        ...(limit ? { horizonDate: { lte: limit } } : {}),
         ...(dto.planVersionId ? { planVersionId: dto.planVersionId } : {}),
         ...(dto.departmentId != null ? { departmentId: dto.departmentId } : {}),
       },
@@ -51,6 +49,8 @@ export class WfpGapService {
     if (!reqs.length) {
       throw new BadRequestException('Não há requisitos de competências para analisar (aba 12.4).');
     }
+    // Sem data-limite, a análise cobre todos os requisitos e guarda o horizonte mais distante.
+    const horizon = limit ?? new Date(Math.max(...reqs.map(r => r.horizonDate.getTime())));
     const comps = await this.prisma.competency.findMany({
       where: { id: { in: [...new Set(reqs.map(r => r.competencyId))] } },
       select: { id: true, isCritical: true },
