@@ -1,5 +1,10 @@
 import { AdmConfigService, coerceSetting } from './settings/adm-config.service';
-import { GLOBAL_SETTINGS_CATALOG } from './adm.constants';
+import {
+  GLOBAL_SETTINGS_CATALOG,
+  PLAN_BLOCKED_SUBJECTS,
+  planBlockedSubjects,
+  transferThrottleLimit,
+} from './adm.constants';
 import { rolloutBucket } from './releases/adm-releases.service';
 
 describe('coerceSetting', () => {
@@ -63,8 +68,6 @@ describe('AdmConfigService.getHere', () => {
 });
 
 describe('PLAN_BLOCKED_SUBJECTS', () => {
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const { PLAN_BLOCKED_SUBJECTS, transferThrottleLimit } = require('./adm.constants');
   it('só referencia módulos existentes e cobre todos os planos', () => {
     const valid = [
       'DASHBOARD',
@@ -97,7 +100,6 @@ describe('PLAN_BLOCKED_SUBJECTS', () => {
     expect(PLAN_BLOCKED_SUBJECTS.ENTERPRISE).toEqual([]);
   });
   it('só bloqueia com ADM_ENFORCE_PLAN_LIMITS=true', () => {
-    const { planBlockedSubjects } = require('./adm.constants');
     expect(planBlockedSubjects('STARTER', undefined)).toEqual([]);
     expect(planBlockedSubjects('STARTER', 'true')).toContain('PAYROLL');
     expect(planBlockedSubjects('ENTERPRISE', 'true')).toEqual([]);

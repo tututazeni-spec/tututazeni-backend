@@ -1,6 +1,7 @@
 // src/labour-relations/disciplinary/lr-disciplinary.dto.ts
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
+import { IsAllowedFileUrl } from '../../common/validators/is-allowed-file-url.validator';
 import {
   ArrayMaxSize,
   IsArray,
@@ -190,6 +191,7 @@ export class CreateEvidenceDto {
   @IsOptional()
   @IsString()
   @MaxLength(2000)
+  @IsAllowedFileUrl()
   fileUrl?: string;
 
   @ApiPropertyOptional()
@@ -335,6 +337,7 @@ export class OpinionDto {
   @IsOptional()
   @IsString()
   @MaxLength(2000)
+  @IsAllowedFileUrl()
   fileUrl?: string;
 }
 
