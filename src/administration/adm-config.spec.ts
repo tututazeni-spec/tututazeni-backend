@@ -96,6 +96,12 @@ describe('PLAN_BLOCKED_SUBJECTS', () => {
     }
     expect(PLAN_BLOCKED_SUBJECTS.ENTERPRISE).toEqual([]);
   });
+  it('só bloqueia com ADM_ENFORCE_PLAN_LIMITS=true', () => {
+    const { planBlockedSubjects } = require('./adm.constants');
+    expect(planBlockedSubjects('STARTER', undefined)).toEqual([]);
+    expect(planBlockedSubjects('STARTER', 'true')).toContain('PAYROLL');
+    expect(planBlockedSubjects('ENTERPRISE', 'true')).toEqual([]);
+  });
   it('o limite da importação é alto em testes e baixo em produção', () => {
     expect(transferThrottleLimit('test')).toBeGreaterThan(1000);
     expect(transferThrottleLimit('production')).toBe(10);

@@ -383,6 +383,18 @@ export const PLAN_BLOCKED_SUBJECTS: Record<string, readonly string[]> = {
   CUSTOM: [],
 };
 
+/**
+ * Os limites só se aplicam com ADM_ENFORCE_PLAN_LIMITS=true: o plano por omissão de uma empresa
+ * é STARTER mesmo em instalações completas, por isso só se ativa quando a faturação (planos)
+ * estiver ligada. Sem a variável, nenhum módulo fica bloqueado.
+ */
+export function planBlockedSubjects(
+  plan: string,
+  enforced: string | undefined = process.env.ADM_ENFORCE_PLAN_LIMITS,
+): readonly string[] {
+  return enforced === 'true' ? (PLAN_BLOCKED_SUBJECTS[plan] ?? []) : [];
+}
+
 /** Pedidos por minuto e por utilizador nas rotas pesadas de importação/exportação. */
 export function transferThrottleLimit(env: string | undefined = process.env.NODE_ENV): number {
   return env === 'test' ? 10000 : 10;

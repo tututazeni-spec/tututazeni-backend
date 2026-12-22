@@ -125,6 +125,7 @@ O domínio de `SMTP_FROM` precisa de SPF, DKIM e DMARC — `dns-e-email.md` e `n
 | Voz do tutor | `ELEVENLABS_API_KEY`, `ELEVENLABS_VOICE_ID`, `ELEVENLABS_MODEL_ID` |
 | Avatar | `SIMLI_API_KEY`, `SIMLI_FACE_ID`, `SIMLI_ALLOWED_ROLES`, `SIMLI_MAX_SESSION_SECONDS` (600), `SIMLI_MAX_IDLE_SECONDS` (180) |
 | Videoconferência | `JITSI_APP_SECRET` |
+| Limites de módulos por plano (módulo 20) | `ADM_ENFORCE_PLAN_LIMITS` (`true` para ativar; por omissão desligado — só ligar quando os planos/faturação estiverem em uso) |
 | Suporte ao cliente | `SUPPORT_EMAIL`, `STATUS_PAGE_URL` — definir **antes** de anunciar o suporte (`docs/suporte/canais-e-base-de-conhecimento.md`) |
 
 ## 12. Como verificar antes de um deploy

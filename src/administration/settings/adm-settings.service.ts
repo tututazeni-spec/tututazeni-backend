@@ -13,7 +13,7 @@ import {
   MODULE_SETTINGS_CATALOG,
   SETTING_GROUP_LABEL,
 } from '../adm.constants';
-import { PLAN_BLOCKED_SUBJECTS } from '../adm.constants';
+import { planBlockedSubjects } from '../adm.constants';
 import { AdmAuditService } from '../adm-audit.service';
 import { AdmContextService } from '../adm-context.service';
 import { AdmConfigService, coerceSetting } from './adm-config.service';
@@ -108,7 +108,7 @@ export class AdmSettingsService {
       }),
       this.planOf(tenantId),
     ]);
-    const blocked = PLAN_BLOCKED_SUBJECTS[plan] ?? [];
+    const blocked = planBlockedSubjects(plan);
     const custom = new Map(rows.map(r => [r.module, r._count._all]));
     return {
       data: MODULE_SETTINGS_CATALOG.map(m => ({
@@ -218,7 +218,7 @@ export class AdmSettingsService {
     }
     if (enabled) {
       const plan = await this.planOf(await this.ctx.tenantId());
-      if ((PLAN_BLOCKED_SUBJECTS[plan] ?? []).includes(subject)) {
+      if (planBlockedSubjects(plan).includes(subject)) {
         throw new BadRequestException(
           `O plano ${plan} não inclui este módulo. Mude de plano para o ativar.`,
         );
