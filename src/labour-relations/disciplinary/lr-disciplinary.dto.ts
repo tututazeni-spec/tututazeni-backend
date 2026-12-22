@@ -18,6 +18,7 @@ import {
   MinLength,
   ValidateNested,
 } from 'class-validator';
+import { IsAllowedFileUrl } from '../../common/validators/is-allowed-file-url.validator';
 import {
   LrChargeDeliveryMethod,
   LrDecisionOutcome,
@@ -188,7 +189,7 @@ export class CreateEvidenceDto {
 
   @ApiPropertyOptional({ description: 'URL externa do ficheiro (alternativa a fileId)' })
   @IsOptional()
-  @IsString()
+  @IsAllowedFileUrl()
   @MaxLength(2000)
   fileUrl?: string;
 
@@ -333,7 +334,7 @@ export class OpinionDto {
 
   @ApiPropertyOptional()
   @IsOptional()
-  @IsString()
+  @IsAllowedFileUrl()
   @MaxLength(2000)
   fileUrl?: string;
 }
