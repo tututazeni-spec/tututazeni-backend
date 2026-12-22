@@ -1,10 +1,11 @@
 import { swallow } from '../common/logging/swallow';
-import { Injectable, Logger, OnModuleInit, Optional } from '@nestjs/common';
+import { Inject, Injectable, Logger, OnModuleInit, Optional } from '@nestjs/common';
 import * as nodemailer from 'nodemailer';
 import type Mail from 'nodemailer/lib/mailer';
 import { sanitizeForLog } from '../common/logging/sanitize';
 import { IntegrationSettingsService } from '../settings/integration-settings.service';
 import { EmailSettingsService } from '../settings/email-settings.service';
+import { MAIL_CHANNEL, type MailChannel } from './mail-channel';
 
 const escapeHtml = (s: string): string =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -28,6 +29,8 @@ export class MailService implements OnModuleInit {
   constructor(
     @Optional() private readonly orgIntegrations?: IntegrationSettingsService,
     @Optional() private readonly emailSettings?: EmailSettingsService,
+    // Módulo 19.7: conector de e-mail configurado em Integrações (opcional).
+    @Optional() @Inject(MAIL_CHANNEL) private readonly channel?: MailChannel,
   ) {}
 
   private async resolveTransport(): Promise<{
@@ -256,6 +259,22 @@ export class MailService implements OnModuleInit {
   }
 
   private async send(options: Mail.Options): Promise<void> {
+    if (this.channel && typeof options.subject === 'string') {
+      const to = (Array.isArray(options.to) ? options.to : [options.to]).filter(
+        (t): t is string => typeof t === 'string',
+      );
+      const handled =
+        to.length > 0 &&
+        (await this.channel
+          .trySend({
+            to,
+            subject: options.subject,
+            text: typeof options.text === 'string' ? options.text : undefined,
+            html: typeof options.html === 'string' ? options.html : undefined,
+          })
+          .catch(() => false));
+      if (handled) return;
+    }
     const { transporter, from } = await this.resolveTransport();
     if (!transporter) {
       this.logger.warn({

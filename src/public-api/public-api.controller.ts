@@ -7,11 +7,17 @@ import {
   Post,
   Query,
   Req,
+  Res,
+  StreamableFile,
   UseGuards,
 } from '@nestjs/common';
+import type { Response } from 'express';
 import { ApiOperation, ApiSecurity, ApiTags } from '@nestjs/swagger';
 import { Public } from '../common/decorators';
 import { ApiKeyGuard, ApiKeyRequest, RequireApiScope } from './api-key.guard';
+import { BiQueryDto, LmsResultsDto, XapiStatementsDto } from '../integrations/int.dto';
+import { IntBiService } from '../integrations/bi/int-bi.service';
+import { IntLmsService } from '../integrations/lms/int-lms.service';
 import { PublicApiService } from './public-api.service';
 import { PublicEnrollDto, PublicListDto } from './public-api.dto';
 
@@ -24,7 +30,11 @@ import { PublicEnrollDto, PublicListDto } from './public-api.dto';
 @UseGuards(ApiKeyGuard)
 @Controller('public-api')
 export class PublicApiController {
-  constructor(private readonly svc: PublicApiService) {}
+  constructor(
+    private readonly svc: PublicApiService,
+    private readonly bi: IntBiService,
+    private readonly lms: IntLmsService,
+  ) {}
 
   @Get('me')
   @RequireApiScope('read')
@@ -67,5 +77,46 @@ export class PublicApiController {
   @ApiOperation({ summary: 'Inscrever um colaborador num curso publicado' })
   enroll(@Body() dto: PublicEnrollDto) {
     return this.svc.enroll(dto);
+  }
+
+  // ─── Módulo 19 — BI e LMS externo (chave de API) ──────────────────────────
+  @Get('bi/datasets')
+  @RequireApiScope('read')
+  @ApiOperation({ summary: 'Catálogo de datasets de BI (agregados)' })
+  biCatalog() {
+    return this.bi.catalog(false);
+  }
+
+  @Get('bi/:dataset')
+  @RequireApiScope('read')
+  @ApiOperation({ summary: 'Ler um dataset de BI em JSON (ou CSV com ?format=csv)' })
+  async biRead(
+    @Param('dataset') dataset: string,
+    @Query() q: BiQueryDto,
+    @Req() req: ApiKeyRequest,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const k = req.apiKey!;
+    const out = await this.bi.read(dataset, q, k.createdById, false, 'API_KEY', k.id);
+    if (out.kind === 'csv') {
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader('Content-Disposition', `attachment; filename="${out.filename}"`);
+      return new StreamableFile(Buffer.from(out.content, 'utf8'));
+    }
+    return out;
+  }
+
+  @Post('lms/results')
+  @RequireApiScope('write')
+  @ApiOperation({ summary: 'Receber conclusões/notas de um LMS externo' })
+  lmsResults(@Body() dto: LmsResultsDto, @Req() req: ApiKeyRequest) {
+    return this.lms.ingest(req.apiKey!.createdById, dto, 'WEBHOOK');
+  }
+
+  @Post('lms/xapi')
+  @RequireApiScope('write')
+  @ApiOperation({ summary: 'Receber declarações xAPI de um LMS externo' })
+  lmsXapi(@Body() dto: XapiStatementsDto, @Req() req: ApiKeyRequest) {
+    return this.lms.ingestXapi(req.apiKey!.createdById, dto);
   }
 }
