@@ -1,0 +1,11 @@
+{
+  "moduleFileExtensions": ["js", "json", "ts"],
+  "rootDir": "../..",
+  "testEnvironment": "node",
+  "testRegex": "test/smoke-dev/.*\\.smoke-spec\\.ts$",
+  "transform": { "^.+\\.(t|j)s$": ["ts-jest", { "diagnostics": false }] },
+  "testTimeout": 120000,
+  "verbose": true,
+  "forceExit": true,
+  "setupFiles": ["<rootDir>/test/smoke-dev/env.ts"]
+}

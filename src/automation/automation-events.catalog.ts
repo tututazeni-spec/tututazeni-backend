@@ -151,6 +151,67 @@ export const EVENT_CATALOG: CatalogModule[] = [
     actions: ['Encaminhar aprovação', 'Notificar colaborador', 'Actualizar calendário'],
   },
   {
+    module: 'LABOUR_RELATIONS',
+    label: 'Relações Laborais',
+    events: [
+      {
+        key: 'labour.deadline_approaching',
+        label: 'Prazo de processo disciplinar a terminar',
+        trigger: T.LABOUR_DEADLINE_APPROACHING,
+      },
+      {
+        key: 'labour.deadline_overdue',
+        label: 'Prazo de processo disciplinar ultrapassado',
+        trigger: T.LABOUR_DEADLINE_OVERDUE,
+      },
+    ],
+    actions: ['Notificar responsáveis do processo', 'Notificar o colaborador visado'],
+  },
+  {
+    module: 'HEALTH_SAFETY',
+    label: 'Saúde e Segurança',
+    events: [
+      {
+        key: 'hs.exam_expiring',
+        label: 'Aptidão médica a vencer ou vencida',
+        trigger: T.HS_EXAM_EXPIRING,
+      },
+      {
+        key: 'hs.exam_reminder',
+        label: 'Exame médico agendado (lembrete)',
+        trigger: T.HS_EXAM_REMINDER,
+      },
+      { key: 'hs.ppe_expiring', label: 'EPI a expirar', trigger: T.HS_PPE_EXPIRING },
+      {
+        key: 'hs.ppe_low_stock',
+        label: 'Stock de EPI abaixo do mínimo',
+        trigger: T.HS_PPE_LOW_STOCK,
+      },
+      {
+        key: 'hs.training_expiring',
+        label: 'Formação em segurança a caducar',
+        trigger: T.HS_TRAINING_EXPIRING,
+      },
+      { key: 'hs.action_overdue', label: 'Ação corretiva em atraso', trigger: T.HS_ACTION_OVERDUE },
+      {
+        key: 'hs.incident_deadline',
+        label: 'Prazo de comunicação de acidente',
+        trigger: T.HS_INCIDENT_DEADLINE,
+      },
+      {
+        key: 'hs.kpi_breach',
+        label: 'Indicador de segurança acima da meta',
+        trigger: T.HS_KPI_BREACH,
+      },
+      {
+        key: 'hs.wellbeing_campaign',
+        label: 'Campanha de bem-estar',
+        trigger: T.HS_WELLBEING_CAMPAIGN,
+      },
+    ],
+    actions: ['Notificar colaborador', 'Notificar chefia', 'Notificar técnico de SST'],
+  },
+  {
     module: 'PAYROLL',
     label: 'Payroll e Recibos',
     events: [{ key: 'PAYSLIP_DUE', label: 'Recibos por emitir', trigger: T.PAYSLIP_DUE }],

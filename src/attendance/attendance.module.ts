@@ -6,6 +6,11 @@ import { AuditModule } from '../common/modules/audit.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { LeaveManagementModule } from '../leave-management/leave-management.module';
 import { ABSENCE_PROVIDER, LeaveAbsenceProvider } from './core/absence-provider';
+import { HealthSafetyAbsenceProvider } from './core/health-safety-absence-provider';
+import {
+  CompositeAbsenceProvider,
+  DisciplinarySuspensionAbsenceProvider,
+} from './core/suspension-absence-provider';
 import { TaAuditService } from './core/ta-audit.service';
 import { TaContextService } from './core/ta-context.service';
 import { TaNotifyService } from './core/ta-notify.service';
@@ -55,7 +60,12 @@ import { ReportsService } from './attendance-control/reports.service';
     RostersService,
     AlertsService,
     ReportsService,
-    { provide: ABSENCE_PROVIDER, useClass: LeaveAbsenceProvider },
+    LeaveAbsenceProvider,
+    // Suspensões do módulo 11 (só leitura) somadas às licenças/faltas validadas.
+    DisciplinarySuspensionAbsenceProvider,
+    // Módulo 10: baixas por acidente e exames ocupacionais como ausência justificada (só leitura).
+    HealthSafetyAbsenceProvider,
+    { provide: ABSENCE_PROVIDER, useClass: CompositeAbsenceProvider },
   ],
   controllers: [
     AttendanceController,

@@ -10,15 +10,30 @@ import {
   Post,
   Patch,
   Delete,
+  Put,
+  ParseIntPipe,
   Body,
   Param,
   Query,
   UseGuards,
   HttpCode,
   HttpStatus,
+  BadRequestException,
 } from '@nestjs/common';
 import { ApiTags, ApiBearerAuth, ApiOperation, ApiQuery } from '@nestjs/swagger';
 import { Evaluation360Service } from './evaluation360.service';
+import { NineBoxMatrixService } from './nine-box-matrix.service';
+import { NineBoxConfigService } from './nine-box-config.service';
+import { PerformanceReviewService } from './performance-review.service';
+import { PerformanceEntryService } from './performance-entry.service';
+import {
+  CreatePerformanceCycleDto,
+  CreatePerformanceGoalDto,
+  PerformanceGoalQueryDto,
+  SubmitManagerReviewDto,
+  UpdatePerformanceGoalProgressDto,
+} from './performance-review.dto';
+import { ALL_BOXES, BoxKey } from './nine-box-engine';
 import {
   Evaluation360CreateCompetencyDto,
   Evaluation360UpdateCompetencyDto,
@@ -38,6 +53,9 @@ import {
   SubmitPulseSurveyDto,
   AnalyticsQueryDto,
   NineBoxQueryDto,
+  NineBoxMatrixQueryDto,
+  NineBoxEmployeesQueryDto,
+  UpdateNineBoxConfigDto,
   GenerateReportDto,
   CycleReportQueryDto,
   CycleEvolutionQueryDto,
@@ -79,7 +97,109 @@ const EVAL_CYCLE_DELETE_ROLES = ADMIN_DIRECTOR_ROLES;
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Controller('evaluation360')
 export class Evaluation360Controller {
-  constructor(private readonly service: Evaluation360Service) {}
+  constructor(
+    private readonly service: Evaluation360Service,
+    private readonly nineBox: NineBoxMatrixService,
+    private readonly nineBoxConfig: NineBoxConfigService,
+    private readonly reviews: PerformanceReviewService,
+    private readonly entry: PerformanceEntryService,
+  ) {}
+
+  // ============================================================
+  // AVALIAÇÃO DE DESEMPENHO DO GESTOR (alimenta a matriz 9 box)
+  // ============================================================
+
+  @Get('performance-cycles')
+  @Roles(Role.ADMIN, Role.RH, Role.GESTOR, Role.DIRECTOR)
+  @ApiOperation({ summary: 'Ciclos de desempenho (activos e fechados)' })
+  async listPerformanceCycles() {
+    return this.entry.listCycles();
+  }
+
+  @Post('performance-cycles')
+  @Roles(Role.ADMIN, Role.RH)
+  @ApiOperation({ summary: 'Criar ciclo de desempenho (nasce activo)' })
+  async createPerformanceCycle(
+    @Body() dto: CreatePerformanceCycleDto,
+    @CurrentUser() user: CurrentUserData,
+  ) {
+    return this.entry.createCycle(dto, user);
+  }
+
+  @Post('performance-cycles/:id/open-reviews')
+  @HttpCode(HttpStatus.OK)
+  @Roles(Role.ADMIN, Role.RH)
+  @ApiOperation({ summary: 'Gerar as avaliações de gestor pendentes do ciclo (idempotente)' })
+  async openPerformanceReviews(
+    @Param('id', ParseIntPipe) id: number,
+    @CurrentUser() user: CurrentUserData,
+  ) {
+    return this.entry.openReviews(id, user);
+  }
+
+  @Get('reviews/pending-manager')
+  @Roles(Role.ADMIN, Role.RH, Role.GESTOR, Role.DIRECTOR)
+  @ApiOperation({ summary: 'Avaliações à espera do gestor autenticado (sem notas)' })
+  async pendingManagerReviews(@CurrentUser() user: CurrentUserData) {
+    return this.entry.listPendingManager(user);
+  }
+
+  @Get('goals')
+  @AnyAuthenticated()
+  @ApiOperation({
+    summary: 'Metas de desempenho de um colaborador (próprio, gestor directo ou RH)',
+  })
+  async listGoals(@Query() q: PerformanceGoalQueryDto, @CurrentUser() user: CurrentUserData) {
+    return this.entry.listGoals(q.userId, q.cycleId, user);
+  }
+
+  @Post('goals')
+  @Roles(Role.ADMIN, Role.RH, Role.GESTOR, Role.DIRECTOR)
+  @ApiOperation({ summary: 'Criar meta de desempenho (gestor directo ou RH)' })
+  async createGoal(@Body() dto: CreatePerformanceGoalDto, @CurrentUser() user: CurrentUserData) {
+    return this.entry.createGoal(dto, user);
+  }
+
+  @Patch('goals/:id/progress')
+  @Roles(Role.ADMIN, Role.RH, Role.GESTOR, Role.DIRECTOR)
+  @ApiOperation({ summary: 'Registar resultado de uma meta (recalcula a matriz 9 box)' })
+  async updateGoalProgress(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: UpdatePerformanceGoalProgressDto,
+    @CurrentUser() user: CurrentUserData,
+  ) {
+    return this.entry.updateProgress(id, dto, user);
+  }
+
+  @Delete('goals/:id')
+  @Roles(Role.ADMIN, Role.RH, Role.GESTOR, Role.DIRECTOR)
+  @ApiOperation({ summary: 'Apagar meta de desempenho' })
+  async deleteGoal(@Param('id', ParseIntPipe) id: number, @CurrentUser() user: CurrentUserData) {
+    return this.entry.deleteGoal(id, user);
+  }
+
+  @Post('reviews/:id/submit-manager')
+  @HttpCode(HttpStatus.OK)
+  @Roles(Role.ADMIN, Role.RH, Role.GESTOR, Role.DIRECTOR)
+  @ApiOperation({ summary: 'Gestor submete e publica a avaliação (PENDING_MANAGER → PUBLISHED)' })
+  async submitManagerReview(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: SubmitManagerReviewDto,
+    @CurrentUser() user: CurrentUserData,
+  ) {
+    return this.reviews.submitManagerReview(id, dto, user);
+  }
+
+  @Post('reviews/:id/finalize')
+  @HttpCode(HttpStatus.OK)
+  @Roles(Role.ADMIN, Role.RH)
+  @ApiOperation({ summary: 'RH/ADMIN finalizam a avaliação (PUBLISHED → FINALIZED)' })
+  async finalizeReview(
+    @Param('id', ParseIntPipe) id: number,
+    @CurrentUser() user: CurrentUserData,
+  ) {
+    return this.reviews.finalize(id, user);
+  }
 
   // ============================================================
   // COMPETÊNCIAS
@@ -606,6 +726,80 @@ export class Evaluation360Controller {
   })
   async getNineBox(@Query() query: NineBoxQueryDto) {
     return this.service.getNineBox(query);
+  }
+
+  // Matriz 9 Box calculada (Performance x Potencial, 0-100) a partir das
+  // avaliações de desempenho aprovadas. Só ADMIN/RH. Os endpoints de lista
+  // (drill-down) identificam colaboradores — o acesso fica registado.
+  @Get('analytics/nine-box/periods')
+  @Roles(Role.ADMIN, Role.RH)
+  @ApiOperation({ summary: 'Períodos (ciclos de desempenho) disponíveis para a Matriz 9 Box' })
+  async nineBoxPeriods() {
+    return this.nineBox.listPeriods();
+  }
+
+  @Get('analytics/nine-box/matrix')
+  @Roles(Role.ADMIN, Role.RH)
+  @ApiOperation({ summary: 'Matriz 9 Box: 9 cartões com contagem, % e variação' })
+  async nineBoxMatrix(@Query() query: NineBoxMatrixQueryDto) {
+    return this.nineBox.getMatrix(query);
+  }
+
+  @Get('analytics/nine-box/employees')
+  @Roles(Role.ADMIN, Role.RH)
+  @ApiOperation({ summary: 'Colaboradores de uma categoria da Matriz 9 Box (drill-down)' })
+  async nineBoxEmployees(
+    @Query() query: NineBoxEmployeesQueryDto,
+    @CurrentUser() user: CurrentUserData,
+  ) {
+    const { box, ...period } = query;
+    if (box !== 'INSUFFICIENT' && !ALL_BOXES.includes(box as BoxKey))
+      throw new BadRequestException('Categoria inválida.');
+    return this.nineBox.getEmployees(period, box as BoxKey | 'INSUFFICIENT', Number(user.id));
+  }
+
+  @Get('analytics/nine-box/config')
+  @Roles(Role.ADMIN, Role.RH)
+  @ApiOperation({ summary: 'Pesos e limiares em vigor da Matriz 9 Box' })
+  async nineBoxGetConfig() {
+    const { config, ...rest } = await this.nineBoxConfig.getActive();
+    return { ...rest, thresholds: config.thresholds };
+  }
+
+  // Só o administrador altera pesos/limiares (cria uma nova versão e recalcula
+  // o histórico do período mais recente com a nova configuração).
+  @Put('analytics/nine-box/config')
+  @Roles(Role.ADMIN)
+  @ApiOperation({ summary: 'Actualiza pesos e limiares da Matriz 9 Box (nova versão)' })
+  async nineBoxUpdateConfig(
+    @Body() dto: UpdateNineBoxConfigDto,
+    @CurrentUser() user: CurrentUserData,
+  ) {
+    const updated = await this.nineBoxConfig.update(dto, Number(user.id));
+    await this.nineBox.saveSnapshot({}, Number(user.id));
+    const { config, ...rest } = updated;
+    return { ...rest, thresholds: config.thresholds };
+  }
+
+  @Post('analytics/nine-box/recalculate')
+  @HttpCode(HttpStatus.OK)
+  @Roles(Role.ADMIN, Role.RH)
+  @ApiOperation({ summary: 'Guarda a classificação actual no histórico (só regista alterações)' })
+  async nineBoxRecalculate(
+    @Query() query: NineBoxMatrixQueryDto,
+    @CurrentUser() user: CurrentUserData,
+  ) {
+    return this.nineBox.saveSnapshot(query, Number(user.id));
+  }
+
+  @Get('analytics/nine-box/history/:userId')
+  @Roles(Role.ADMIN, Role.RH)
+  @ApiOperation({ summary: 'Evolução da classificação de um colaborador entre períodos' })
+  async nineBoxHistory(
+    @Param('userId', ParseIntPipe) userId: number,
+    @CurrentUser() user: CurrentUserData,
+  ) {
+    return this.nineBox.getHistory(userId, Number(user.id));
   }
 
   // ============================================================

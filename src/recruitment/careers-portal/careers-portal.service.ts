@@ -18,6 +18,7 @@ import { buildPaginatedResponse } from '../../common/helpers/pagination.helper';
 import { RecruitmentSettingsService } from '../settings/recruitment-settings.service';
 import { pageParams } from '../recruitment-access';
 import { TalentPoolService } from '../talent-pool/talent-pool.service';
+import { CANDIDATE_AI_NOTICE } from '../../ai-hr/recruitment/recruitment-ai.constants';
 import {
   PublicApplicantDto,
   PublicApplyDto,
@@ -258,6 +259,7 @@ export class CareersPortalService {
       : [];
     const names = new Map(stages.map(s => [s.id, s.name]));
     return {
+      aiNotice: await this.aiNotice(app.tenantId),
       vacancy: app.vacancy ? { title: app.vacancy.title } : null,
       candidateFirstName: app.candidate.fullName.split(' ')[0],
       status: app.status,
@@ -310,6 +312,54 @@ export class CareersPortalService {
           requesterEmail: app.candidate.email,
           type: 'ERASURE',
           details: `Pedido feito pelo portal de carreiras (candidato ${app.candidateId}).`,
+        },
+      });
+    }
+    return { requested: true };
+  }
+
+  /**
+   * Aviso de transparência (16.2): só aparece se a IA de recrutamento estiver activa no tenant.
+   * Nunca falha a página do candidato: sem informação, não mostra o aviso.
+   */
+  private async aiNotice(
+    tenantId: string,
+  ): Promise<{ text: string; canRequestReview: true } | null> {
+    try {
+      const [cfg, s] = await Promise.all([
+        this.prisma.aiFeatureConfig.findUnique({
+          where: { tenantId_feature: { tenantId, feature: 'RECRUITMENT' } },
+          select: { enabled: true },
+        }),
+        this.prisma.aiSettings.findUnique({ where: { tenantId }, select: { killSwitch: true } }),
+      ]);
+      return cfg?.enabled && !s?.killSwitch
+        ? { text: CANDIDATE_AI_NOTICE, canRequestReview: true }
+        : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Pedido de revisão humana da candidatura (apoio por IA): fica registado para o RH tratar. */
+  async requestHumanReview(token: string) {
+    const app = await this.findByToken(token);
+    const pending = await this.prisma.dataSubjectRequest.count({
+      where: {
+        tenantId: app.tenantId,
+        requesterEmail: app.candidate.email,
+        type: 'OBJECTION',
+        status: 'PENDING',
+      },
+    });
+    if (pending === 0) {
+      await this.prisma.dataSubjectRequest.create({
+        data: {
+          tenantId: app.tenantId,
+          requesterName: app.candidate.fullName,
+          requesterEmail: app.candidate.email,
+          type: 'OBJECTION',
+          details: `Pedido de revisão humana (apoio por IA na triagem) feito pelo portal de carreiras (candidatura ${app.id}).`,
         },
       });
     }

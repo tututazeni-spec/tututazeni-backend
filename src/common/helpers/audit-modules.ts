@@ -4,6 +4,7 @@
 // ter de declarar o módulo. Módulos novos: acrescentar uma linha aqui.
 
 const MODULE_PATTERNS: ReadonlyArray<readonly [RegExp, string]> = [
+  [/^Hs[A-Z]/, 'Health & Safety'],
   [/^(payslip|payroll|salary|receipt)/i, 'Payroll'],
   [/^(role|permission|rolepermission)/i, 'Roles & Permissions'],
   [/^(department)/i, 'Departments'],

@@ -27,6 +27,9 @@ const Prisma = {
   },
   PrismaClientValidationError: class PrismaClientValidationError extends Error {},
   PrismaClientInitializationError: class PrismaClientInitializationError extends Error {},
+  // Tagged template inerte: os testes unitários só precisam que Prisma.sql exista (o $queryRaw é simulado).
+  sql: (strings, ...values) => ({ strings, values }),
+  empty: { strings: [''], values: [] },
   TransactionIsolationLevel: {
     ReadUncommitted: 'ReadUncommitted',
     ReadCommitted: 'ReadCommitted',

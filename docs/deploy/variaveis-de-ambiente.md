@@ -27,7 +27,7 @@ Legenda — **Obrigatória**: a app não arranca sem ela. **Aviso**: arranca, ma
 |---|---|---|
 | `SWAGGER_TOKEN` | Obrigatória | Boot falha. Protege `GET /docs` |
 | `PASSWORD_PEPPER` | Obrigatória (≥ 32 car.) | Boot falha. Segredo **fora da BD** aplicado antes do Argon2id. **Nunca mudar depois de definido** (invalida todas as senhas) |
-| `PII_ENCRYPTION_KEY` | Aviso (obrigatória na prática) | Sem ela, NIF/NIB/IBAN/segredos de webhook são cifrados com chave derivada de `JWT_SECRET` — rodar o JWT torna-os ilegíveis. **Guardar fora do servidor; perdê-la = dados perdidos** |
+| `PII_ENCRYPTION_KEY` | Aviso (obrigatória na prática) | Sem ela, NIF/NIB/IBAN/segredos de webhook **e os dados clínicos de Saúde e Segurança (consultas, resultados de exames, pedidos de apoio)** são cifrados com chave derivada de `JWT_SECRET` — rodar o JWT torna-os ilegíveis. **Guardar fora do servidor; perdê-la = dados perdidos** |
 | `REDIS_PASSWORD` | Aviso (obrigatória no compose) | Redis (filas, throttler, cache) sem autenticação; o compose arranca-o com `--requirepass` |
 | `RLS_ENABLED` | Aviso se ≠ `true` | A app corre com a role dona das tabelas, sem isolamento por linha (`ops/db/rls/README.md`) |
 | `DATABASE_APP_URL` | Obrigatória com `RLS_ENABLED=true` | Role `innova_app` (NOBYPASSRLS), via PgBouncer |

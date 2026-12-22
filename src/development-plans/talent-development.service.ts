@@ -187,14 +187,16 @@ export class TalentDevelopmentService {
       };
     });
 
-    if (tier) results = results.filter(r => r.tier === tier);
-    results.sort((a, b) => b.scores.talent - a.scores.talent);
-
+    // Contagens por classificação calculadas ANTES do filtro de tier, para que
+    // os cartões-resumo mostrem sempre o total real de cada classificação.
     const tierCounts = {
       high: results.filter(r => r.tier === TalentTier.HIGH).length,
       medium: results.filter(r => r.tier === TalentTier.MEDIUM).length,
       developing: results.filter(r => r.tier === TalentTier.DEVELOPING).length,
     };
+
+    if (tier) results = results.filter(r => r.tier === tier);
+    results.sort((a, b) => b.scores.talent - a.scores.talent);
 
     const skip = (page - 1) * limit;
     return {

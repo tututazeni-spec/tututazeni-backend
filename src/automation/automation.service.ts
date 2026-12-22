@@ -270,6 +270,62 @@ const DEFAULT_RULES: Omit<CreateRuleDto, never>[] = [
     active: true,
     priority: 60,
   },
+  // Relações Laborais: o evento só leva a referência do processo e o tipo/data do prazo (nunca
+  // factos nem nomes). Os destinatários vêm do próprio evento (responsáveis do processo).
+  {
+    name: 'Prazo disciplinar a terminar — equipa do processo',
+    description:
+      'Avisa responsável, instrutor e decisor quando um prazo de processo disciplinar está a terminar',
+    trigger: TriggerType.LABOUR_DEADLINE_APPROACHING,
+    action: ActionType.SEND_NOTIFICATION,
+    category: AutomationCategory.OPERATIONAL,
+    condition: '',
+    actionParams: JSON.stringify({
+      type: 'LR_DEADLINE_APPROACHING',
+      recipient: 'OWNER,ASSIGNEE,RESPONSIBLE',
+      subject: 'Prazo de processo disciplinar a terminar',
+      messageTemplate:
+        'Processo {{caseReference}}: o prazo «{{deadlineLabel}}» termina em {{dueDate}} (faltam {{daysLeft}} dia(s)).',
+    }),
+    active: true,
+    priority: 70,
+  },
+  {
+    name: 'Prazo disciplinar ultrapassado — equipa do processo',
+    description:
+      'Alerta responsável, instrutor e decisor quando um prazo de processo disciplinar foi ultrapassado',
+    trigger: TriggerType.LABOUR_DEADLINE_OVERDUE,
+    action: ActionType.SEND_NOTIFICATION,
+    category: AutomationCategory.OPERATIONAL,
+    condition: '',
+    actionParams: JSON.stringify({
+      type: 'LR_DEADLINE_OVERDUE',
+      recipient: 'OWNER,ASSIGNEE,RESPONSIBLE',
+      subject: 'Prazo de processo disciplinar ultrapassado',
+      messageTemplate:
+        'Processo {{caseReference}}: o prazo «{{deadlineLabel}}» terminou em {{dueDate}}. Reveja o processo.',
+    }),
+    active: true,
+    priority: 71,
+  },
+  {
+    name: 'Prazo de defesa ou recurso a terminar — colaborador visado',
+    description:
+      'Avisa o colaborador visado quando o prazo de defesa ou de recurso está a terminar',
+    trigger: TriggerType.LABOUR_DEADLINE_APPROACHING,
+    action: ActionType.SEND_NOTIFICATION,
+    category: AutomationCategory.OPERATIONAL,
+    condition: '',
+    actionParams: JSON.stringify({
+      type: 'LR_DEADLINE_PARTY',
+      recipient: 'TARGET',
+      subject: 'Prazo do seu processo a terminar',
+      messageTemplate:
+        'Processo {{caseReference}}: o prazo «{{deadlineLabel}}» termina em {{dueDate}}.',
+    }),
+    active: true,
+    priority: 72,
+  },
 ];
 
 // ─────────────────────────────────────────────────────────────────
