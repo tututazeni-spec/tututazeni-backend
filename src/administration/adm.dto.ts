@@ -300,6 +300,16 @@ export class PreviewTemplateDto {
   body?: string;
 }
 
+export class RenderTemplatePdfDto {
+  @ApiPropertyOptional({
+    description:
+      'Valores reais das variáveis permitidas (ex.: user.fullName, certificate.code). Sem isto o PDF sai com dados de exemplo.',
+  })
+  @IsOptional()
+  @IsObject()
+  values?: Record<string, string>;
+}
+
 // ─── 20.10 Importação / exportação ────────────────────────────────────────
 export class ImportValidateDto {
   @ApiProperty({ enum: TRANSFER_ENTITIES })

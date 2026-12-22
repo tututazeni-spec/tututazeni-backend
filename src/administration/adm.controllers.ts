@@ -49,6 +49,7 @@ import {
   ModuleActivationDto,
   PageQueryDto,
   PreviewTemplateDto,
+  RenderTemplatePdfDto,
   SetCustomValuesDto,
   SettingValueDto,
   SubmitFormDto,
@@ -466,6 +467,23 @@ export class AdmTemplatesController {
     @Body() dto: PreviewTemplateDto,
   ) {
     return this.svc.previewSaved(id, dto.body);
+  }
+  /** PDF com dados de exemplo (pré-visualização; certificados levam QR). */
+  @Get(':id/pdf') @Roles(...ADM_MANAGE_ROLES) async pdfSample(
+    @CurrentUser() u: CurrentUserData,
+    @Param('id') id: string,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    return send(res, await this.svc.renderPdf(u, id));
+  }
+  /** PDF com valores reais das variáveis permitidas. */
+  @Post(':id/pdf') @Roles(...ADM_MANAGE_ROLES) async pdf(
+    @CurrentUser() u: CurrentUserData,
+    @Param('id') id: string,
+    @Body() dto: RenderTemplatePdfDto,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    return send(res, await this.svc.renderPdf(u, id, dto.values));
   }
   @Post(':id/versions/:version/restore') @Roles(...ADM_MANAGE_ROLES) restore(
     @CurrentUser() u: CurrentUserData,

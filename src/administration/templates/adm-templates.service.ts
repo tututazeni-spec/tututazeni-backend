@@ -9,13 +9,22 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { buildVerifyUrl } from '../../certificates/certificate-renderer';
 import { CurrentUserData } from '../../common/types/current-user';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ADM_AUDIT, TEMPLATE_VARIABLES } from '../adm.constants';
 import { AdmAuditService } from '../adm-audit.service';
 import { AdmContextService } from '../adm-context.service';
 import { CreateTemplateDto, UpdateTemplateDto } from '../adm.dto';
+import { renderTemplatePdf } from '../lib/template-pdf';
 import { renderTemplate, sanitizeHtml, unknownVariables } from '../lib/template-render';
+import type { BinaryFile } from '../data-transfer/adm-data-transfer.service';
+
+const PDF_SAMPLE_FOOTER: Record<string, string> = {
+  pt: 'Pré-visualização com dados de exemplo',
+  en: 'Preview with sample data',
+  fr: 'Aperçu avec des données d’exemple',
+};
 
 @Injectable()
 export class AdmTemplatesService {
@@ -197,6 +206,66 @@ export class AdmTemplatesService {
             TEMPLATE_VARIABLES,
           )
         : null,
+    };
+  }
+
+  /**
+   * PDF do modelo (documento ou certificado). Sem `overrides` usa os valores de exemplo e marca o rodapé;
+   * com `overrides` (só variáveis da lista) imprime os dados dados. Certificados (ou modelos que usam
+   * `certificate.verifyUrl`/`certificate.code`) levam um QR para a página pública de verificação.
+   */
+  async renderPdf(
+    user: CurrentUserData,
+    id: string,
+    overrides?: Record<string, string>,
+  ): Promise<BinaryFile> {
+    const t = await this.mustGet(id);
+    if (t.kind === 'EMAIL')
+      throw new BadRequestException('Só modelos de documento e certificado geram PDF.');
+    const values: Record<string, string> = {};
+    for (const [k, v] of Object.entries(TEMPLATE_VARIABLES)) values[k] = v.sample;
+    let sample = true;
+    for (const [k, v] of Object.entries(overrides ?? {})) {
+      if (!Object.prototype.hasOwnProperty.call(TEMPLATE_VARIABLES, k)) {
+        throw new BadRequestException(`Variável não permitida: {{${k}}}.`);
+      }
+      if (typeof v !== 'string') continue;
+      values[k] = v.slice(0, 500);
+      sample = false;
+    }
+    // Código real sem ligação explícita: a ligação deriva do código (nunca do exemplo).
+    if (overrides?.['certificate.code'] && !overrides['certificate.verifyUrl']) {
+      values['certificate.verifyUrl'] = buildVerifyUrl(
+        encodeURIComponent(overrides['certificate.code']),
+      );
+    }
+    const wantsQr =
+      t.kind === 'CERTIFICATE' || /\{\{\s*certificate\.(verifyUrl|code)\s*\}\}/.test(t.body);
+    const qrUrl = wantsQr ? values['certificate.verifyUrl'] : undefined;
+    if (qrUrl && !/^https?:\/\//i.test(qrUrl)) {
+      throw new BadRequestException(
+        'A ligação de verificação tem de começar por http:// ou https://.',
+      );
+    }
+    const html = sanitizeHtml(renderTemplate(t.body, values, TEMPLATE_VARIABLES));
+    const buffer = await renderTemplatePdf({
+      html,
+      title: t.name,
+      locale: t.locale,
+      qrUrl,
+      certificate: t.kind === 'CERTIFICATE',
+      footer: sample ? (PDF_SAMPLE_FOOTER[t.locale] ?? PDF_SAMPLE_FOOTER.pt) : undefined,
+    });
+    await this.audit.log(user.id, 'ADM_TEMPLATE_PDF', ADM_AUDIT.TEMPLATE, id, {
+      code: t.code,
+      locale: t.locale,
+      sample,
+      qr: !!qrUrl,
+    });
+    return {
+      buffer,
+      mime: 'application/pdf',
+      filename: `${t.code.toLowerCase()}-${t.locale}.pdf`,
     };
   }
 

@@ -468,6 +468,65 @@ describe('Administração da Plataforma (módulo 20) Integration', () => {
     expect(mine[0].isGlobal).toBe(false);
   });
 
+  it('modelos: PDF de certificado com QR (exemplo e dados reais), e recusas', async () => {
+    const cert = await api('post', '/templates', rhToken)
+      .send({
+        kind: 'CERTIFICATE',
+        code: 'INTADM_PDF',
+        name: 'Certificado PDF',
+        locale: 'en',
+        body: '<h1>{{course.title}}</h1><p>{{user.fullName}} — {{certificate.code}}</p>',
+      })
+      .expect(201);
+    created.templates.push(cert.body.id);
+    const bin = (
+      res: { on: (e: string, cb: (c?: Buffer) => void) => void },
+      cb: (b: Buffer) => void,
+    ) => {
+      const chunks: Buffer[] = [];
+      res.on('data', c => chunks.push(c as Buffer));
+      res.on('end', () => cb(Buffer.concat(chunks)));
+    };
+    const pdf = (body: object) =>
+      api('post', `/templates/${cert.body.id}/pdf`, rhToken)
+        .send(body)
+        .buffer(true)
+        .parse((res, cb) => bin(res as never, b => cb(null, b)));
+    const sample = await pdf({}).expect(201);
+    expect(sample.headers['content-type']).toContain('application/pdf');
+    expect(sample.headers['content-disposition']).toContain('intadm_pdf-en.pdf');
+    expect((sample.body as Buffer).subarray(0, 5).toString()).toBe('%PDF-');
+    expect((sample.body as Buffer).toString('latin1')).toContain('/Subtype /Image'); // QR
+    const viaGet = await api('get', `/templates/${cert.body.id}/pdf`, rhToken)
+      .buffer(true)
+      .parse((res, cb) => bin(res as never, buf => cb(null, buf)))
+      .expect(200);
+    expect((viaGet.body as Buffer).subarray(0, 5).toString()).toBe('%PDF-');
+    const real = await pdf({
+      values: { 'user.fullName': 'Ana Teste', 'certificate.code': 'CERT-INT-1' },
+    }).expect(201);
+    expect((real.body as Buffer).subarray(0, 5).toString()).toBe('%PDF-');
+
+    await api('post', `/templates/${cert.body.id}/pdf`, rhToken)
+      .send({ values: { 'user.password': 'x' } })
+      .expect(400); // variável fora da lista
+    await api('post', `/templates/${cert.body.id}/pdf`, rhToken)
+      .send({ values: { 'certificate.verifyUrl': 'javascript:alert(1)' } })
+      .expect(400); // ligação do QR só http(s)
+    const mail = await api('post', '/templates', rhToken)
+      .send({
+        kind: 'EMAIL',
+        code: 'INTADM_PDFMAIL',
+        name: 'Mail',
+        locale: 'pt',
+        subject: 'Olá',
+        body: '<p>oi</p>',
+      })
+      .expect(201);
+    created.templates.push(mail.body.id);
+    await api('post', `/templates/${mail.body.id}/pdf`, rhToken).send({}).expect(400);
+  });
+
   // ── 20.10 Importação / exportação ──────────────────────────────────────
   it('importação: valida sem gravar, recusa fórmulas, confirma e processa em segundo plano', async () => {
     const csv = [
