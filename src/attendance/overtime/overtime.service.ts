@@ -382,10 +382,23 @@ export class OvertimeService {
       this.prisma.attOvertimeRequest.count({ where }),
     ]);
     const users = await this.ctx.usersByIds(rows.map(r => r.userId));
+    const depIds = [
+      ...new Set(
+        [...users.values()].map(u => u.departmentId).filter((d): d is number => d != null),
+      ),
+    ];
+    const deps = depIds.length
+      ? await this.prisma.department.findMany({
+          where: { id: { in: depIds } },
+          select: { id: true, name: true },
+        })
+      : [];
+    const depName = new Map(deps.map(d => [d.id, d.name]));
     return buildPaginatedResponse(
       rows.map(r => ({
         ...this.view(r, user),
         userName: users.get(r.userId)?.fullName ?? `#${r.userId}`,
+        departmentName: depName.get(users.get(r.userId)?.departmentId ?? -1) ?? null,
       })),
       total,
       p.page,

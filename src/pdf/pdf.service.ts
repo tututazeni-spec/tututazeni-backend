@@ -406,6 +406,82 @@ export class PdfService {
     return this.bufferFromDoc(doc);
   }
 
+  // ─── RELATÓRIO TABULAR GENÉRICO (módulo 12 e outros) ─────────────────────
+
+  /**
+   * Relatório com KPIs, texto livre (ex.: resumo) e tabelas. Tudo é desenhado como texto simples;
+   * as tabelas quebram de página e repetem o cabeçalho.
+   */
+  async generateTabularReport(data: {
+    title: string;
+    subtitle?: string;
+    kpis?: { label: string; value: string }[];
+    notes?: { title: string; text: string }[];
+    tables: { title: string; headers: string[]; rows: string[][] }[];
+  }): Promise<Buffer> {
+    const doc = this.createDoc(data.title);
+    this.addHeader(doc, await this.branding());
+    doc.moveDown().fontSize(16).font('Helvetica-Bold').text(data.title, { align: 'center' });
+    if (data.subtitle) doc.fontSize(10).font('Helvetica').text(data.subtitle, { align: 'center' });
+    doc.moveDown();
+
+    if (data.kpis?.length) {
+      doc.fontSize(11).font('Helvetica-Bold').text('INDICADORES').moveDown(0.3);
+      data.kpis.forEach(k => doc.font('Helvetica').fontSize(10).text(`${k.label}: ${k.value}`));
+      doc.moveDown();
+    }
+    for (const n of data.notes ?? []) {
+      doc.font('Helvetica-Bold').fontSize(11).text(n.title).moveDown(0.3);
+      doc.font('Helvetica').fontSize(10).text(n.text, { align: 'justify', lineGap: 3 }).moveDown();
+    }
+
+    const left = 50;
+    const width = 495;
+    const bottom = 760;
+    for (const t of data.tables) {
+      if (!t.headers.length) continue;
+      const colW = width / t.headers.length;
+      const drawRow = (cells: string[], bold: boolean) => {
+        const h = Math.max(
+          14,
+          ...cells.map(c =>
+            doc
+              .font(bold ? 'Helvetica-Bold' : 'Helvetica')
+              .fontSize(8)
+              .heightOfString(c, { width: colW - 6 }),
+          ),
+        );
+        if (doc.y + h > bottom) {
+          doc.addPage();
+          doc.y = 50;
+        }
+        const y = doc.y;
+        if (bold)
+          doc
+            .rect(left, y - 2, width, h + 4)
+            .fill('#0F1F3D')
+            .fillColor('white');
+        else doc.fillColor('black');
+        cells.forEach((c, i) =>
+          doc
+            .font(bold ? 'Helvetica-Bold' : 'Helvetica')
+            .fontSize(8)
+            .text(c, left + i * colW + 3, y, { width: colW - 6, lineBreak: true }),
+        );
+        doc.fillColor('black');
+        doc.y = y + h + 4;
+        doc.x = left;
+      };
+      if (doc.y + 60 > bottom) doc.addPage();
+      doc.font('Helvetica-Bold').fontSize(11).text(t.title, left).moveDown(0.4);
+      drawRow(t.headers, true);
+      t.rows.slice(0, 1500).forEach(r => drawRow(r, false));
+      doc.moveDown();
+    }
+    this.addFooter(doc, 1);
+    return this.bufferFromDoc(doc);
+  }
+
   // ─── DOCUMENTOS DE RELAÇÕES LABORAIS (nota de culpa, ata, decisão) ──────────
 
   /**

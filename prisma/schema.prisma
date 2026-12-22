@@ -19529,3 +19529,720 @@ model HsKpiSnapshot {
   @@unique([tenantId, period])
   @@map("hs_kpi_snapshots")
 }
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Módulo 12 — Planeamento Estratégico da Força de Trabalho (docs/planeamento-forca-de-trabalho.md)
+// Camada de PLANO: nunca altera colaboradores, contratos, salários nem estrutura real.
+// Headcount, competências e custos reais são lidos de Users/Organization/Competências/Payroll.
+// Sucessão reutiliza CriticalPosition/SuccessionPlan (decisão 1.5.3 do documento).
+// ═══════════════════════════════════════════════════════════════════════════
+
+enum WfpVersionStatus {
+  DRAFT
+  IN_REVIEW
+  VALIDATED
+  APPROVED
+  ACTIVE
+  ARCHIVED
+  REJECTED
+}
+
+enum WfpHorizon {
+  ANNUAL
+  THREE_YEARS
+  FIVE_YEARS
+}
+
+enum WfpPeriodicity {
+  MONTHLY
+  QUARTERLY
+  ANNUAL
+}
+
+enum WfpForecastMethod {
+  MANUAL
+  RATIO
+  TREND
+  COMBINED
+}
+
+enum WfpScopeType {
+  COMPANY
+  DEPARTMENT
+  LOCATION
+  FUNCTION
+}
+
+enum WfpMovementType {
+  HIRE
+  EXIT
+  TRANSFER
+  PROMOTION
+}
+
+enum WfpNeedReason {
+  REPLACEMENT
+  GROWTH
+  NEW_SKILL
+  PROJECT
+}
+
+enum WfpNeedOrigin {
+  MANAGER
+  PLAN
+  EXIT_FORECAST
+  SKILL_GAP
+}
+
+enum WfpNeedStatus {
+  DRAFT
+  PROPOSED
+  IN_REVIEW
+  APPROVED
+  CONVERTED
+  REJECTED
+  CANCELLED
+}
+
+enum WfpNeedAlternative {
+  HIRE
+  INTERNAL_TRAINING
+  INTERNAL_MOBILITY
+  OUTSOURCING
+  AUTOMATION
+}
+
+enum WfpPriority {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum WfpSkillTrend {
+  CRITICAL
+  EMERGING
+  DECLINING
+  STABLE
+}
+
+enum WfpSkillStrategy {
+  HIRE
+  TRAIN
+  MOBILITY
+  MENTORING
+  EXTERNAL_PARTNER
+}
+
+enum WfpSkillScope {
+  POSITION
+  DEPARTMENT
+  INITIATIVE
+}
+
+enum WfpGapStatus {
+  OPEN
+  IN_PROGRESS
+  CLOSED
+  DISCARDED
+}
+
+enum WfpBudgetCategory {
+  BASE_SALARY
+  ALLOWANCES
+  OVERTIME
+  BONUS
+  SOCIAL_CHARGES
+  BENEFITS
+  TRAINING
+  RECRUITMENT
+  HEALTH_SAFETY
+  SEVERANCE
+  OTHER
+}
+
+enum WfpLineSource {
+  PAYROLL_BASELINE
+  NEW_HIRE
+  EXIT
+  ADJUSTMENT
+  MANUAL
+}
+
+enum WfpScenarioType {
+  BASELINE
+  EXPANSION
+  REDUCTION
+  REORGANIZATION
+  AUTOMATION
+  OPTIMISTIC
+  PESSIMISTIC
+  CUSTOM
+}
+
+enum WfpScenarioStatus {
+  DRAFT
+  COMPUTING
+  COMPUTED
+  CHOSEN
+  PROMOTED
+  ARCHIVED
+}
+
+enum WfpApprovalEntity {
+  PLAN_VERSION
+  BUDGET
+  NEED
+  SCENARIO
+}
+
+enum WfpApprovalDecision {
+  SUBMITTED
+  APPROVED
+  REJECTED
+  RETURNED
+  VALIDATED
+}
+
+enum WfpJobStatus {
+  QUEUED
+  RUNNING
+  DONE
+  FAILED
+}
+
+enum WfpMetricKind {
+  VOLUME
+  REVENUE
+  SERVICES
+  PROJECTS
+  QUALITY
+  WORKLOAD
+}
+
+enum WfpMetricSource {
+  MANUAL
+  CSV
+  API
+}
+
+enum WfpExceptionStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model WfpSettings {
+  id                     String   @id @default(cuid())
+  tenantId               String   @unique
+  baseCurrency           String   @default("AOA")
+  fiscalYearStartMonth   Int      @default(1)
+  timezone               String   @default("Africa/Luanda")
+  // Pressupostos por defeito (todos configuráveis; nada fixo no código).
+  defaultTurnoverPct     Decimal  @default(0) @db.Decimal(7, 4)
+  defaultAbsenteeismPct  Decimal  @default(0) @db.Decimal(7, 4)
+  defaultInflationPct    Decimal  @default(0) @db.Decimal(7, 4)
+  defaultSalaryAdjustPct Decimal  @default(0) @db.Decimal(7, 4)
+  defaultPromotionPct    Decimal  @default(0) @db.Decimal(7, 4)
+  // Encargos patronais: vazio = deduzidos do Payroll real (totalEmployerCost / grossSalary).
+  employerChargesPct     Decimal? @db.Decimal(7, 4)
+  recruitmentCostPerHire Decimal  @default(0) @db.Decimal(16, 2)
+  trainingCostPerHire    Decimal  @default(0) @db.Decimal(16, 2)
+  severanceMonthsPerYear Decimal  @default(0) @db.Decimal(7, 2)
+  defaultHiringLeadDays  Int      @default(60)
+  // Taxas de câmbio face à moeda base: { "USD": 0.0011 } (1 AOA = x USD).
+  exchangeRates          Json?
+  weeklyHoursPerFte      Int      @default(40)
+  partTimeFtePct         Decimal  @default(50) @db.Decimal(7, 2)
+  aggregateMinGroupSize  Int      @default(5)
+  snapshotAutoEnabled    Boolean  @default(true)
+  aiSummariesEnabled     Boolean  @default(false)
+  employeeSeesSuccession Boolean  @default(false)
+  retentionMonths        Int?
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
+
+  @@map("wfp_settings")
+}
+
+model WfpPlan {
+  id                  String            @id @default(cuid())
+  tenantId            String
+  code                String
+  name                String
+  horizon             WfpHorizon        @default(ANNUAL)
+  periodicity         WfpPeriodicity    @default(QUARTERLY)
+  scopeType           WfpScopeType      @default(COMPANY)
+  scopeDepartmentId   Int?
+  scopeValue          String?
+  currency            String            @default("AOA")
+  fiscalYear          Int
+  method              WfpForecastMethod @default(MANUAL)
+  // Objetivos/iniciativas estratégicas: [{ title, description?, owner? }]
+  strategicObjectives Json?
+  description         String?           @db.Text
+  createdById         Int
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
+  versions            WfpPlanVersion[]
+
+  @@unique([tenantId, code])
+  @@index([tenantId, fiscalYear])
+  @@index([tenantId, scopeDepartmentId])
+  @@map("wfp_plans")
+}
+
+model WfpPlanVersion {
+  id           String                 @id @default(cuid())
+  tenantId     String
+  planId       String
+  version      Int
+  status       WfpVersionStatus       @default(DRAFT)
+  label        String?
+  // Fatores de previsão: { growthPct, turnoverPct, retirements, absenteeismPct, seasonality[], ... }
+  factors      Json?
+  ratioConfig  Json?
+  notes        String?                @db.Text
+  restoredFrom Int?
+  submittedAt  DateTime?
+  approvedAt   DateTime?
+  approvedById Int?
+  createdById  Int
+  createdAt    DateTime               @default(now())
+  updatedAt    DateTime               @updatedAt
+  plan         WfpPlan                @relation(fields: [planId], references: [id], onDelete: Cascade)
+  positions    WfpPositionPlan[]
+  movements    WfpHeadcountMovement[]
+
+  @@unique([planId, version])
+  @@index([tenantId, status])
+  @@map("wfp_plan_versions")
+}
+
+model WfpPositionPlan {
+  id               String         @id @default(cuid())
+  tenantId         String
+  versionId        String
+  departmentId     Int?
+  positionId       Int?
+  period           String // "2027-Q1" | "2027-03" | "2027"
+  currentHeadcount Int            @default(0)
+  plannedHeadcount Int            @default(0)
+  plannedFte       Decimal?       @db.Decimal(10, 2)
+  notes            String?
+  version          WfpPlanVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, versionId])
+  @@index([tenantId, departmentId, period])
+  @@map("wfp_position_plans")
+}
+
+model WfpHeadcountMovement {
+  id           String          @id @default(cuid())
+  tenantId     String
+  versionId    String
+  departmentId Int?
+  positionId   Int?
+  period       String
+  type         WfpMovementType
+  quantity     Int
+  reason       String?
+  version      WfpPlanVersion  @relation(fields: [versionId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, versionId])
+  @@index([tenantId, departmentId, period])
+  @@map("wfp_headcount_movements")
+}
+
+model WfpHeadcountSnapshot {
+  id           String   @id @default(cuid())
+  tenantId     String
+  period       String // "2026-12"
+  // "ALL" ou "DEPT:<id>" — evita nulos na chave única.
+  scopeKey     String
+  departmentId Int?
+  headcount    Int
+  fte          Decimal  @db.Decimal(10, 2)
+  hires        Int      @default(0)
+  exits        Int      @default(0)
+  payload      Json?
+  takenAt      DateTime @default(now())
+
+  @@unique([tenantId, period, scopeKey])
+  @@index([tenantId, period])
+  @@map("wfp_headcount_snapshots")
+}
+
+model WfpHeadcountException {
+  id            String             @id @default(cuid())
+  tenantId      String
+  departmentId  Int?
+  positionId    Int?
+  requisitionId String?
+  quantity      Int                @default(1)
+  justification String             @db.Text
+  status        WfpExceptionStatus @default(PENDING)
+  requestedById Int
+  decidedById   Int?
+  decidedAt     DateTime?
+  decisionNote  String?
+  createdAt     DateTime           @default(now())
+
+  @@index([tenantId, status])
+  @@index([tenantId, departmentId])
+  @@map("wfp_headcount_exceptions")
+}
+
+model WfpHiringNeed {
+  id               String             @id @default(cuid())
+  tenantId         String
+  code             String
+  planVersionId    String?
+  departmentId     Int?
+  positionId       Int?
+  title            String
+  quantity         Int                @default(1)
+  // Início pretendido da necessidade (data de entrada desejada).
+  neededBy         DateTime
+  reason           WfpNeedReason
+  origin           WfpNeedOrigin      @default(MANAGER)
+  priority         WfpPriority        @default(MEDIUM)
+  contractType     ContractType?
+  salaryMin        Decimal?           @db.Decimal(16, 2)
+  salaryMax        Decimal?           @db.Decimal(16, 2)
+  estimatedCost    Decimal?           @db.Decimal(16, 2)
+  status           WfpNeedStatus      @default(DRAFT)
+  alternative      WfpNeedAlternative @default(HIRE)
+  alternativeNotes String?
+  justification    String?            @db.Text
+  skillGapItemId   String?
+  requisitionId    String?
+  proposedById     Int
+  currentStep      Int                @default(0)
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+
+  @@unique([tenantId, code])
+  @@index([tenantId, status])
+  @@index([tenantId, departmentId])
+  @@index([tenantId, planVersionId])
+  @@map("wfp_hiring_needs")
+}
+
+model WfpApproval {
+  id         String              @id @default(cuid())
+  tenantId   String
+  entityType WfpApprovalEntity
+  entityId   String
+  step       Int                 @default(0)
+  role       String?
+  decision   WfpApprovalDecision
+  comment    String?             @db.Text
+  userId     Int
+  createdAt  DateTime            @default(now())
+
+  @@index([tenantId, entityType, entityId])
+  @@map("wfp_approvals")
+}
+
+model WfpSkillRequirement {
+  id              String            @id @default(cuid())
+  tenantId        String
+  planVersionId   String?
+  competencyId    Int
+  scope           WfpSkillScope     @default(POSITION)
+  positionId      Int?
+  departmentId    Int?
+  initiative      String?
+  requiredLevel   Int               @default(3)
+  requiredCount   Int               @default(1)
+  horizonDate     DateTime
+  trend           WfpSkillTrend     @default(STABLE)
+  strategy        WfpSkillStrategy?
+  strategicImpact Int               @default(3)
+  acquisitionHard Int               @default(3)
+  notes           String?
+  createdById     Int
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  @@index([tenantId, competencyId])
+  @@index([tenantId, departmentId])
+  @@index([tenantId, positionId])
+  @@map("wfp_skill_requirements")
+}
+
+model WfpSkillGapAnalysis {
+  id           String            @id @default(cuid())
+  tenantId     String
+  name         String
+  departmentId Int?
+  horizonDate  DateTime
+  params       Json?
+  summary      Json?
+  runById      Int
+  createdAt    DateTime          @default(now())
+  items        WfpSkillGapItem[]
+
+  @@index([tenantId, createdAt])
+  @@map("wfp_skill_gap_analyses")
+}
+
+model WfpSkillGapItem {
+  id             String              @id @default(cuid())
+  tenantId       String
+  analysisId     String
+  competencyId   Int
+  departmentId   Int?
+  positionId     Int?
+  requiredLevel  Int
+  requiredCount  Int
+  availableCount Int
+  gap            Int
+  isCritical     Boolean             @default(false)
+  severity       WfpPriority         @default(MEDIUM)
+  strategy       WfpSkillStrategy?
+  ownerId        Int?
+  dueDate        DateTime?
+  estimatedCost  Decimal?            @db.Decimal(16, 2)
+  status         WfpGapStatus        @default(OPEN)
+  notes          String?
+  analysis       WfpSkillGapAnalysis @relation(fields: [analysisId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, analysisId])
+  @@index([tenantId, competencyId])
+  @@map("wfp_skill_gap_items")
+}
+
+model WfpHrBudget {
+  id            String              @id @default(cuid())
+  tenantId      String
+  code          String
+  rootId        String
+  version       Int                 @default(1)
+  name          String
+  fiscalYear    Int
+  currency      String              @default("AOA")
+  status        WfpVersionStatus    @default(DRAFT)
+  isForecast    Boolean             @default(false)
+  planVersionId String?
+  notes         String?             @db.Text
+  restoredFrom  Int?
+  submittedAt   DateTime?
+  approvedAt    DateTime?
+  approvedById  Int?
+  createdById   Int
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+  lines         WfpHrBudgetLine[]
+  assumptions   WfpCostAssumption[]
+
+  @@unique([tenantId, rootId, version])
+  @@index([tenantId, fiscalYear, status])
+  @@map("wfp_hr_budgets")
+}
+
+model WfpHrBudgetLine {
+  id           String            @id @default(cuid())
+  tenantId     String
+  budgetId     String
+  departmentId Int?
+  costCenter   String?
+  category     WfpBudgetCategory
+  month        Int
+  amount       Decimal           @db.Decimal(16, 2)
+  source       WfpLineSource     @default(MANUAL)
+  hiringNeedId String?
+  note         String?
+  budget       WfpHrBudget       @relation(fields: [budgetId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, budgetId])
+  @@index([tenantId, budgetId, departmentId, month])
+  @@map("wfp_hr_budget_lines")
+}
+
+model WfpCostAssumption {
+  id          String      @id @default(cuid())
+  tenantId    String
+  budgetId    String
+  key         String // INFLATION_PCT, SALARY_ADJUST_PCT, PROMOTION_PCT, EMPLOYER_CHARGES_PCT, FX_<MOEDA>
+  value       Decimal     @db.Decimal(14, 6)
+  note        String?
+  updatedById Int?
+  updatedAt   DateTime    @updatedAt
+  budget      WfpHrBudget @relation(fields: [budgetId], references: [id], onDelete: Cascade)
+
+  @@unique([budgetId, key])
+  @@map("wfp_cost_assumptions")
+}
+
+model WfpContingencyPlan {
+  id                 String   @id @default(cuid())
+  tenantId           String
+  criticalPositionId Int      @unique
+  interimUserId      Int?
+  actions            String   @db.Text
+  knowledgeTransfer  String?  @db.Text
+  updatedById        Int
+  updatedAt          DateTime @updatedAt
+  createdAt          DateTime @default(now())
+
+  @@index([tenantId])
+  @@map("wfp_contingency_plans")
+}
+
+model WfpScenario {
+  id             String                  @id @default(cuid())
+  tenantId       String
+  code           String
+  rootId         String
+  version        Int                     @default(1)
+  name           String
+  type           WfpScenarioType         @default(CUSTOM)
+  status         WfpScenarioStatus       @default(DRAFT)
+  description    String?                 @db.Text
+  startPeriod    String // "2027-01"
+  horizonMonths  Int                     @default(12)
+  // Sensível por natureza (redução/reorganização): lista explícita de utilizadores.
+  restricted     Boolean                 @default(false)
+  allowedUserIds Int[]
+  // Reorganização simulada: [{ fromDepartmentId, toDepartmentId, headcount }]
+  reorgMoves     Json?
+  summary        Json?
+  decisionNote   String?                 @db.Text
+  chosenById     Int?
+  chosenAt       DateTime?
+  promotedPlanId String?
+  restoredFrom   Int?
+  createdById    Int
+  createdAt      DateTime                @default(now())
+  updatedAt      DateTime                @updatedAt
+  assumptions    WfpScenarioAssumption[]
+  results        WfpScenarioResult[]
+
+  @@unique([tenantId, code])
+  @@unique([tenantId, rootId, version])
+  @@index([tenantId, status])
+  @@map("wfp_scenarios")
+}
+
+model WfpScenarioAssumption {
+  id           String      @id @default(cuid())
+  tenantId     String
+  scenarioId   String
+  key          String // VOLUME_GROWTH_PCT, TURNOVER_PCT, HIRING_FREEZE, SALARY_ADJUST_PCT, INFLATION_PCT, FX_RATE, EXTRA_HEADCOUNT, REDUCTION_HEADCOUNT, AUTOMATION_SAVING_PCT
+  value        Decimal     @db.Decimal(14, 6)
+  departmentId Int?
+  note         String?
+  scenario     WfpScenario @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, scenarioId])
+  @@map("wfp_scenario_assumptions")
+}
+
+model WfpScenarioResult {
+  id                 String      @id @default(cuid())
+  tenantId           String
+  scenarioId         String
+  period             String
+  headcount          Decimal     @db.Decimal(12, 2)
+  fte                Decimal     @db.Decimal(12, 2)
+  personnelCost      Decimal     @db.Decimal(18, 2)
+  implementationCost Decimal     @db.Decimal(18, 2)
+  computedAt         DateTime    @default(now())
+  scenario           WfpScenario @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, scenarioId, period])
+  @@map("wfp_scenario_results")
+}
+
+model WfpJob {
+  id            String       @id @default(cuid())
+  tenantId      String
+  type          String // SCENARIO_COMPUTE | SNAPSHOT | GAP_ANALYSIS | BUDGET_PROJECTION
+  entityId      String?
+  status        WfpJobStatus @default(QUEUED)
+  progress      Int          @default(0)
+  error         String?
+  result        Json?
+  requestedById Int
+  createdAt     DateTime     @default(now())
+  finishedAt    DateTime?
+
+  @@index([tenantId, type, createdAt])
+  @@map("wfp_jobs")
+}
+
+model WfpProductivityMetric {
+  id           String                 @id @default(cuid())
+  tenantId     String
+  name         String
+  kind         WfpMetricKind          @default(VOLUME)
+  unit         String
+  departmentId Int?
+  source       WfpMetricSource        @default(MANUAL)
+  periodicity  WfpPeriodicity         @default(MONTHLY)
+  target       Decimal?               @db.Decimal(18, 2)
+  active       Boolean                @default(true)
+  createdById  Int
+  createdAt    DateTime               @default(now())
+  points       WfpProductivityPoint[]
+
+  @@index([tenantId, kind])
+  @@map("wfp_productivity_metrics")
+}
+
+model WfpProductivityPoint {
+  id           String                @id @default(cuid())
+  tenantId     String
+  metricId     String
+  period       String // "2026-11"
+  departmentId Int?
+  // "ALL" ou "DEPT:<id>".
+  unitKey      String                @default("ALL")
+  value        Decimal               @db.Decimal(18, 2)
+  source       WfpMetricSource       @default(MANUAL)
+  createdById  Int
+  createdAt    DateTime              @default(now())
+  metric       WfpProductivityMetric @relation(fields: [metricId], references: [id], onDelete: Cascade)
+
+  @@unique([metricId, period, unitKey])
+  @@index([tenantId, period])
+  @@map("wfp_productivity_points")
+}
+
+enum WfpSuggestionKind {
+  TRAINING
+  PDI_ACTION
+  HIRING
+  MENTORING
+}
+
+enum WfpSuggestionStatus {
+  PENDING
+  ACCEPTED
+  DISMISSED
+}
+
+/// Sugestões geradas pelas lacunas (12.5): nunca criam formação/PDI/vaga sozinhas.
+model WfpSuggestion {
+  id           String              @id @default(cuid())
+  tenantId     String
+  gapItemId    String?
+  kind         WfpSuggestionKind
+  competencyId Int?
+  departmentId Int?
+  targetUserId Int?
+  courseId     Int?
+  title        String
+  detail       String?             @db.Text
+  status       WfpSuggestionStatus @default(PENDING)
+  createdById  Int
+  decidedById  Int?
+  decidedAt    DateTime?
+  createdAt    DateTime            @default(now())
+
+  @@index([tenantId, status])
+  @@index([tenantId, gapItemId])
+  @@map("wfp_suggestions")
+}

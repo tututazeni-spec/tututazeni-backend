@@ -2972,6 +2972,10 @@ const AvatarTrainingProviderService = {
   VIDEO: 'VIDEO',
 };
 
+// Decimal real (decimal.js empacotado no runtime do Prisma): os motores de cálculo em Decimal
+// (workforce-planning) precisam de aritmética exacta também nos testes unitários.
+Prisma.Decimal = require('@prisma/client/runtime/client').Decimal;
+
 module.exports = {
   PrismaClient,
   Prisma,
