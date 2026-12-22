@@ -245,7 +245,81 @@ async function main(): Promise<void> {
   }
   console.log('✅ Competências, planos, opt-in, avaliações, objectivos, feedback e matrículas criados');
 
-  console.log(JSON.stringify({ bossId: boss.id, peopleIds: people.map(x => x.id), cycleIds: cycles.map(c => c.id), skillId }));
+  // Recrutamento: vaga + etapas + candidato + candidatura + entrevista com notas
+  // (necessário para exercitar /ai-hr/recruitment/message-draft e /interview-summary)
+  const vacancy = await prisma.vacancy.upsert({
+    where: { tenantId_code: { tenantId, code: 'AISMOKE-VAC-1' } },
+    update: {},
+    create: {
+      tenantId,
+      code: 'AISMOKE-VAC-1',
+      title: 'Analista de Dados (smoke IA)',
+      description: 'Vaga de teste para o smoke das abas de IA.',
+      status: 'PUBLISHED',
+      publishedAt: new Date(),
+      createdById: boss.id,
+    },
+  });
+  const stageDefs: Array<[string, string, number, 'NEW' | 'HR_INTERVIEW']> = [
+    ['new', 'Novas candidaturas', 1, 'NEW'],
+    ['hr_interview', 'Entrevista RH', 2, 'HR_INTERVIEW'],
+  ];
+  const stages = [];
+  for (const [key, name, order, kind] of stageDefs) {
+    stages.push(
+      await prisma.applicationStage.upsert({
+        where: { tenantId_vacancyId_key: { tenantId, vacancyId: vacancy.id, key } },
+        update: {},
+        create: { tenantId, vacancyId: vacancy.id, key, name, order, kind },
+      }),
+    );
+  }
+  const candidate = await prisma.candidate.upsert({
+    where: { tenantId_email: { tenantId, email: 'ai.smoke.candidato@innova-test.com' } },
+    update: {},
+    create: {
+      tenantId,
+      fullName: 'Candidato Smoke IA',
+      email: 'ai.smoke.candidato@innova-test.com',
+      headline: 'Analista de dados',
+      skills: ['SQL', 'Excel Avançado'],
+      source: 'MANUAL',
+    },
+  });
+  const application = await prisma.jobApplication.upsert({
+    where: { vacancyId_candidateId: { vacancyId: vacancy.id, candidateId: candidate.id } },
+    update: { stageId: stages[1].id },
+    create: { tenantId, vacancyId: vacancy.id, candidateId: candidate.id, stageId: stages[1].id },
+  });
+  let interview = await prisma.recruitmentInterview.findFirst({
+    where: { applicationId: application.id },
+  });
+  if (!interview) {
+    interview = await prisma.recruitmentInterview.create({
+      data: {
+        tenantId,
+        applicationId: application.id,
+        type: 'HR',
+        mode: 'PHONE',
+        scheduledAt: new Date(),
+        status: 'COMPLETED',
+        createdById: boss.id,
+        notes:
+          'O candidato mostrou boa comunicação e domínio de SQL. Tem dois anos de experiência em análise de dados e disponibilidade imediata. Pouca experiência a liderar equipas.',
+      },
+    });
+  }
+  console.log(`✅ Recrutamento: vaga ${vacancy.id}, candidatura ${application.id}, entrevista ${interview.id}`);
+
+  console.log(
+    JSON.stringify({
+      bossId: boss.id,
+      peopleIds: people.map(x => x.id),
+      cycleIds: cycles.map(c => c.id),
+      skillId,
+      recruitment: { vacancyId: vacancy.id, applicationId: application.id, interviewId: interview.id },
+    }),
+  );
 }
 
 main()
