@@ -42,6 +42,6 @@ import { MonitoringHistoryService } from './monitoring-history.service';
     MonitoringSlaService,
     MonitoringHistoryService,
   ],
-  exports: [MonitoringModulesService],
+  exports: [MonitoringModulesService, MonitoringHealthService],
 })
 export class MonitoringModule {}
