@@ -61,3 +61,43 @@ describe('AdmConfigService.getHere', () => {
     await expect(svc.getHere('COURSE', 'minPassScore', 70)).resolves.toBe(70);
   });
 });
+
+describe('PLAN_BLOCKED_SUBJECTS', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { PLAN_BLOCKED_SUBJECTS, transferThrottleLimit } = require('./adm.constants');
+  it('só referencia módulos existentes e cobre todos os planos', () => {
+    const valid = [
+      'DASHBOARD',
+      'REPORTS',
+      'USERS',
+      'ROLES',
+      'LMS',
+      'PERFORMANCE',
+      'ENGAGEMENT',
+      'TALENT',
+      'EVALUATION',
+      'CONTENT_LIBRARY',
+      'AVATAR_TRAINING',
+      'ROI_IMPACT',
+      'HISTORY',
+      'PAYROLL',
+      'SENSITIVE_DATA',
+      'ACL',
+      'HR',
+    ];
+    expect(Object.keys(PLAN_BLOCKED_SUBJECTS).sort()).toEqual([
+      'CUSTOM',
+      'ENTERPRISE',
+      'GROWTH',
+      'STARTER',
+    ]);
+    for (const list of Object.values(PLAN_BLOCKED_SUBJECTS) as string[][]) {
+      for (const s of list) expect(valid).toContain(s);
+    }
+    expect(PLAN_BLOCKED_SUBJECTS.ENTERPRISE).toEqual([]);
+  });
+  it('o limite da importação é alto em testes e baixo em produção', () => {
+    expect(transferThrottleLimit('test')).toBeGreaterThan(1000);
+    expect(transferThrottleLimit('production')).toBe(10);
+  });
+});

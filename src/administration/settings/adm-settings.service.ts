@@ -13,6 +13,7 @@ import {
   MODULE_SETTINGS_CATALOG,
   SETTING_GROUP_LABEL,
 } from '../adm.constants';
+import { PLAN_BLOCKED_SUBJECTS } from '../adm.constants';
 import { AdmAuditService } from '../adm-audit.service';
 import { AdmContextService } from '../adm-context.service';
 import { AdmConfigService, coerceSetting } from './adm-config.service';
@@ -98,14 +99,16 @@ export class AdmSettingsService {
   /** Lista de módulos com estado (interruptor da Licença) e nº de parâmetros alterados. */
   async listModules() {
     const tenantId = await this.ctx.tenantId();
-    const [lic, rows] = await Promise.all([
+    const [lic, rows, plan] = await Promise.all([
       this.license.get(),
       this.prisma.read.admModuleSetting.groupBy({
         by: ['module'],
         where: { tenantId },
         _count: { _all: true },
       }),
+      this.planOf(tenantId),
     ]);
+    const blocked = PLAN_BLOCKED_SUBJECTS[plan] ?? [];
     const custom = new Map(rows.map(r => [r.module, r._count._all]));
     return {
       data: MODULE_SETTINGS_CATALOG.map(m => ({
@@ -115,12 +118,22 @@ export class AdmSettingsService {
         enabled: (lic.modules as Record<string, boolean>)[m.subject] ?? true,
         // «Não contratado»: a licença está inativa para toda a plataforma.
         licensed: lic.isActive,
+        planAllowed: !blocked.includes(m.subject),
         settingsCount: m.settings.length,
         customized: custom.get(m.module) ?? 0,
       })),
       subjects: lic.moduleOptions,
       modules: lic.modules,
+      plan,
     };
+  }
+
+  private async planOf(tenantId: string): Promise<string> {
+    const t = await this.prisma.tenantConfig.findUnique({
+      where: { id: tenantId },
+      select: { plan: true },
+    });
+    return t?.plan ?? 'STARTER';
   }
 
   async getModule(module: string) {
@@ -202,6 +215,14 @@ export class AdmSettingsService {
   async setActivation(user: CurrentUserData, subject: string, enabled: boolean) {
     if (!(Object.values(PermissionSubject) as string[]).includes(subject)) {
       throw new BadRequestException('Módulo desconhecido.');
+    }
+    if (enabled) {
+      const plan = await this.planOf(await this.ctx.tenantId());
+      if ((PLAN_BLOCKED_SUBJECTS[plan] ?? []).includes(subject)) {
+        throw new BadRequestException(
+          `O plano ${plan} não inclui este módulo. Mude de plano para o ativar.`,
+        );
+      }
     }
     const lic = await this.license.get();
     if (!lic.isActive) {

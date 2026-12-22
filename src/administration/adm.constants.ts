@@ -371,3 +371,19 @@ export const TRANSFER_ENTITIES = ['DEPARTMENTS', 'UNITS', 'FACILITIES', 'USERS']
 export type TransferEntity = (typeof TRANSFER_ENTITIES)[number];
 export const MAX_IMPORT_ROWS = 5000;
 export const TRANSFER_RETENTION_DAYS = 30;
+
+/**
+ * Módulos que cada plano NÃO pode ativar (20.6). Só bloqueia ligar; desligar é sempre permitido.
+ * ENTERPRISE e CUSTOM não têm restrições (CUSTOM é negociado caso a caso).
+ */
+export const PLAN_BLOCKED_SUBJECTS: Record<string, readonly string[]> = {
+  STARTER: ['AVATAR_TRAINING', 'ROI_IMPACT', 'PAYROLL', 'TALENT', 'SENSITIVE_DATA'],
+  GROWTH: ['AVATAR_TRAINING', 'ROI_IMPACT'],
+  ENTERPRISE: [],
+  CUSTOM: [],
+};
+
+/** Pedidos por minuto e por utilizador nas rotas pesadas de importação/exportação. */
+export function transferThrottleLimit(env: string | undefined = process.env.NODE_ENV): number {
+  return env === 'test' ? 10000 : 10;
+}

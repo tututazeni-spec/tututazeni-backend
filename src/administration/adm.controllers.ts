@@ -16,6 +16,7 @@ import {
   StreamableFile,
   UseGuards,
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
 import { Role } from '../auth/enums/role.enum';
@@ -31,6 +32,7 @@ import {
   ADM_MANAGE_ROLES,
   ADM_PLATFORM_ROLES,
   ADM_READ_ROLES,
+  transferThrottleLimit,
 } from './adm.constants';
 import {
   CompanyStatusDto,
@@ -498,6 +500,7 @@ export class AdmTemplatesController {
 @ApiTags('Administração — Importação e exportação (20.10)')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, RolesGuard)
+@Throttle({ default: { limit: transferThrottleLimit(), ttl: 60000 } })
 @Controller('administration/data-transfer')
 export class AdmDataTransferController {
   constructor(private readonly svc: AdmDataTransferService) {}
