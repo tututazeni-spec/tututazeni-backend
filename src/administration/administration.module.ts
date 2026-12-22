@@ -30,6 +30,7 @@ import { AdmCompaniesService } from './companies/adm-companies.service';
 import { AdmCustomFieldsService } from './custom-fields/adm-custom-fields.service';
 import { AdmDashboardService } from './dashboard/adm-dashboard.service';
 import { AdmDataTransferService } from './data-transfer/adm-data-transfer.service';
+import { AdmTransferPurgeCron } from './data-transfer/adm-transfer-purge.cron';
 import { AdmFormsService } from './forms/adm-forms.service';
 import { AdmLocationsService } from './locations/adm-locations.service';
 import { AdmMonitoringService } from './monitoring/adm-monitoring.service';
@@ -68,6 +69,7 @@ import { AdmTemplatesService } from './templates/adm-templates.service';
     AdmCustomFieldsService,
     AdmTemplatesService,
     AdmDataTransferService,
+    AdmTransferPurgeCron,
     AdmReleasesService,
     AdmMonitoringService,
     AdmDashboardService,
