@@ -35,6 +35,7 @@ describe('Administração da Plataforma (módulo 20) Integration', () => {
     flags: [] as string[],
     departments: [] as string[],
   };
+  const createdAssessments: Array<string | number> = [];
 
   const api = (method: 'get' | 'post' | 'patch' | 'put' | 'delete', path: string, token: string) =>
     request(app.getHttpServer())
@@ -104,8 +105,16 @@ describe('Administração da Plataforma (módulo 20) Integration', () => {
       .deleteMany({ where: { version: { in: ['98.0.0', '98.1.0'] } } })
       .catch(swallow);
     await prisma.admModuleSetting
-      .deleteMany({ where: { module: 'LEAVE', key: 'annualDays' } })
+      .deleteMany({
+        where: {
+          OR: [
+            { module: 'LEAVE', key: 'annualDays' },
+            { module: 'COURSE', key: 'minPassScore' },
+          ],
+        },
+      })
       .catch(swallow);
+    await prisma.assessment.deleteMany({ where: { title: { startsWith: TAG } } }).catch(swallow);
     await prisma.admPlatformSetting
       .deleteMany({ where: { key: 'auth.sessionMinutes' } })
       .catch(swallow);
@@ -656,7 +665,42 @@ describe('Administração da Plataforma (módulo 20) Integration', () => {
     expect(flags.body.data.find((f: { key: string }) => f.key === 'int.adm.nova-ui').scope).toBe(
       'GLOBAL',
     );
+    // Consumidor: a app/frontend leem as flags avaliadas (100 % ligada; a de 50 % depende da empresa).
+    await api('put', '/releases/flags', adminToken)
+      .send({ key: 'int.adm.sempre', enabled: true })
+      .expect(200);
+    await api('put', '/releases/flags', adminToken)
+      .send({ key: 'int.adm.desligada', enabled: false })
+      .expect(200);
+    const mine = await request(app.getHttpServer())
+      .get('/app/feature-flags')
+      .set('Authorization', `Bearer ${employeeToken}`)
+      .expect(200);
+    expect(mine.body.data['int.adm.sempre']).toBe(true);
+    expect(mine.body.data['int.adm.desligada']).toBe(false);
+    await request(app.getHttpServer()).get('/app/feature-flags').expect(401);
     await api('delete', `/releases/flags/${flag.body.id}`, adminToken).expect(200);
+  });
+
+  // ── Consumidor do AdmConfigService: nota mínima por omissão nas avaliações ──
+  it('parâmetro COURSE.minPassScore é a nota por omissão de novas avaliações', async () => {
+    const make = async (body: object) => {
+      const r = await request(app.getHttpServer())
+        .post('/assessments')
+        .set('Authorization', `Bearer ${rhToken}`)
+        .send({ title: `${TAG} quiz`, type: 'QUIZ', questions: [], ...body })
+        .expect(201);
+      createdAssessments.push(r.body.id);
+      return r.body as { passingScore: number };
+    };
+    expect((await make({})).passingScore).toBe(70); // defeito do catálogo: como até aqui
+    await api('put', '/module-settings/COURSE/minPassScore', rhToken)
+      .send({ value: 80 })
+      .expect(200);
+    expect((await make({})).passingScore).toBe(80); // parâmetro da empresa
+    expect((await make({ passingScore: 55 })).passingScore).toBe(55); // valor explícito ganha
+    await api('delete', '/module-settings/COURSE/minPassScore', rhToken).expect(200);
+    expect((await make({})).passingScore).toBe(70);
   });
 
   // ── 20.12 Monitorização ────────────────────────────────────────────────

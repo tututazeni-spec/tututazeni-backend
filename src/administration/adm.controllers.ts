@@ -21,6 +21,7 @@ import type { Response } from 'express';
 import { Role } from '../auth/enums/role.enum';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { Public } from '../common/decorators/public.decorator';
+import { AnyAuthenticated } from '../common/decorators/authz.decorators';
 import { Roles } from '../common/decorators/roles.decorator';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
@@ -609,6 +610,15 @@ export class AdmAppVersionController {
   @ApiOperation({ summary: 'Versão atual, mínima exigida e manutenção' })
   check(@Query('version') version?: string) {
     return this.svc.versionCheck(version);
+  }
+
+  /** Flags ligadas para a empresa do utilizador (frontend e app móvel): { data: { chave: boolean } }. */
+  @ApiBearerAuth()
+  @AnyAuthenticated() // só chaves e estado, sem dados pessoais; âmbito = a empresa do utilizador
+  @Get('feature-flags')
+  @ApiOperation({ summary: 'Feature flags avaliadas para a empresa do utilizador' })
+  async flags() {
+    return { data: await this.svc.enabledFlags() };
   }
 }
 

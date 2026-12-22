@@ -4,6 +4,7 @@
 // Cache em memória com TTL curto e invalidação ao gravar (§6.2) — sem Redis.
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
+import { AdmContextService } from '../adm-context.service';
 import { GLOBAL_SETTINGS_CATALOG, MODULE_SETTINGS_CATALOG, SettingDef } from '../adm.constants';
 
 type Scalar = string | number | boolean;
@@ -13,7 +14,10 @@ const TTL_MS = 30_000;
 export class AdmConfigService {
   private cache = new Map<string, { at: number; value: unknown }>();
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly ctx: AdmContextService,
+  ) {}
 
   invalidate(prefix?: string): void {
     if (!prefix) return this.cache.clear();
@@ -36,6 +40,18 @@ export class AdmConfigService {
     if (row) return row.value as T;
     const def = GLOBAL_SETTINGS_CATALOG.find(d => d.key === key);
     return def ? (def.default as T) : fallback;
+  }
+
+  /**
+   * Como get(), para a empresa de trabalho do pedido. Nunca lança: se a leitura falhar devolve
+   * `fallback` — o módulo que consome mantém o comportamento que tinha antes da migração gradual.
+   */
+  async getHere<T extends Scalar>(module: string, key: string, fallback: T): Promise<T> {
+    try {
+      return await this.get<T>(await this.ctx.tenantId(), module, key, fallback);
+    } catch {
+      return fallback;
+    }
   }
 
   /** Empresa → defeito do catálogo do módulo → `fallback` (exemplo: get(t,'LEAVE','annualDays',22)). */

@@ -6,6 +6,7 @@
 import { Module } from '@nestjs/common';
 import { AuditModule as CommonAuditModule } from '../common/modules/audit.module';
 import { MonitoringModule } from '../monitoring/monitoring.module';
+import { ADM_FEATURE_FLAG_RESOLVER } from '../common/feature-flags/feature-flag.tokens';
 import { PrismaModule } from '../prisma/prisma.module';
 import { SettingsModule } from '../settings/settings.module';
 import { UsersModule } from '../users/users.module';
@@ -25,7 +26,7 @@ import {
   AdmTemplatesController,
 } from './adm.controllers';
 import { AdmAuditService } from './adm-audit.service';
-import { AdmContextService } from './adm-context.service';
+import { AdmConfigModule } from './adm-config.module';
 import { AdmCompaniesService } from './companies/adm-companies.service';
 import { AdmCustomFieldsService } from './custom-fields/adm-custom-fields.service';
 import { AdmDashboardService } from './dashboard/adm-dashboard.service';
@@ -36,12 +37,18 @@ import { AdmLocationsService } from './locations/adm-locations.service';
 import { AdmMonitoringService } from './monitoring/adm-monitoring.service';
 import { AdmOrgUnitsService } from './org-units/adm-org-units.service';
 import { AdmReleasesService } from './releases/adm-releases.service';
-import { AdmConfigService } from './settings/adm-config.service';
 import { AdmSettingsService } from './settings/adm-settings.service';
 import { AdmTemplatesService } from './templates/adm-templates.service';
 
 @Module({
-  imports: [PrismaModule, CommonAuditModule, SettingsModule, MonitoringModule, UsersModule],
+  imports: [
+    PrismaModule,
+    AdmConfigModule,
+    CommonAuditModule,
+    SettingsModule,
+    MonitoringModule,
+    UsersModule,
+  ],
   controllers: [
     AdmDashboardController,
     AdmCompaniesController,
@@ -59,8 +66,6 @@ import { AdmTemplatesService } from './templates/adm-templates.service';
   ],
   providers: [
     AdmAuditService,
-    AdmContextService,
-    AdmConfigService,
     AdmCompaniesService,
     AdmOrgUnitsService,
     AdmLocationsService,
@@ -71,10 +76,17 @@ import { AdmTemplatesService } from './templates/adm-templates.service';
     AdmDataTransferService,
     AdmTransferPurgeCron,
     AdmReleasesService,
+    { provide: ADM_FEATURE_FLAG_RESOLVER, useExisting: AdmReleasesService },
     AdmMonitoringService,
     AdmDashboardService,
   ],
   // O AdmConfigService é o ponto de entrada para outros módulos adotarem (migração gradual).
-  exports: [AdmConfigService, AdmReleasesService, AdmFormsService, AdmCustomFieldsService],
+  exports: [
+    AdmConfigModule,
+    AdmReleasesService,
+    ADM_FEATURE_FLAG_RESOLVER,
+    AdmFormsService,
+    AdmCustomFieldsService,
+  ],
 })
 export class AdministrationModule {}

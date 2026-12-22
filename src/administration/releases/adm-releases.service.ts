@@ -22,6 +22,20 @@ export function rolloutBucket(key: string, scope: string): number {
   return createHash('sha256').update(`${key}:${scope}`).digest().readUInt16BE(0) % 100;
 }
 
+interface FlagRow {
+  tenantId: string;
+  enabled: boolean;
+  rollout: number | null;
+}
+
+/** empresa → global → desligada; respeita o lançamento gradual. Lógica pura. */
+export function evaluateFlag(rows: readonly FlagRow[], key: string, tenantId: string): boolean {
+  const f = rows.find(r => r.tenantId === tenantId) ?? rows.find(r => r.tenantId === '');
+  if (!f?.enabled) return false;
+  if (f.rollout === null || f.rollout >= 100) return true;
+  return rolloutBucket(key, tenantId) < f.rollout;
+}
+
 @Injectable()
 export class AdmReleasesService {
   constructor(
@@ -207,10 +221,29 @@ export class AdmReleasesService {
     const rows = await this.prisma.read.admFeatureFlag.findMany({
       where: { key, tenantId: { in: [tenantId, ''] } },
     });
-    const f = rows.find(r => r.tenantId === tenantId) ?? rows.find(r => r.tenantId === '');
-    if (!f?.enabled) return false;
-    if (f.rollout === null || f.rollout >= 100) return true;
-    return rolloutBucket(key, tenantId) < f.rollout;
+    return evaluateFlag(rows, key, tenantId);
+  }
+
+  /** Para o FeatureFlagGuard (ADM_FEATURE_FLAG_RESOLVER): a empresa de trabalho do pedido. */
+  async isEnabledHere(key: string): Promise<boolean> {
+    return this.isEnabled(key, await this.ctx.tenantId());
+  }
+
+  /** Todas as flags avaliadas para a empresa do pedido — o que o frontend e a app móvel consultam. */
+  async enabledFlags(): Promise<Record<string, boolean>> {
+    const tenantId = await this.ctx.tenantId();
+    const rows = await this.prisma.read.admFeatureFlag.findMany({
+      where: { tenantId: { in: [tenantId, ''] } },
+    });
+    const out: Record<string, boolean> = {};
+    for (const key of new Set(rows.map(r => r.key))) {
+      out[key] = evaluateFlag(
+        rows.filter(r => r.key === key),
+        key,
+        tenantId,
+      );
+    }
+    return out;
   }
 
   private assertWindow(start?: string, end?: string) {

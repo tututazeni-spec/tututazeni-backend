@@ -6,8 +6,10 @@ import {
   BadRequestException,
   ForbiddenException,
   Logger,
+  Optional,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { AdmConfigService } from '../administration/settings/adm-config.service';
 import { Prisma } from '@prisma/client';
 import {
   CreateAssessmentDto,
@@ -43,7 +45,15 @@ interface AttemptAnswerLike {
 export class AssessmentsService {
   private readonly logger = new Logger(AssessmentsService.name);
 
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    @Optional() private readonly adminConfig?: AdmConfigService,
+  ) {}
+
+  /** «Nota mínima de aprovação» da empresa (Administração › Módulos › Formação, defeito 70). */
+  private async defaultPassingScore(): Promise<number> {
+    return (await this.adminConfig?.getHere<number>('COURSE', 'minPassScore', 70)) ?? 70;
+  }
 
   // ─── Rótulo qualitativo & nota escalada ──────────────────────────────────
   // Limiares por defeito, ajustáveis — não há hoje nenhum util de "score →
@@ -81,7 +91,7 @@ export class AssessmentsService {
         courseId: data.courseId,
         moduleId: data.moduleId,
         learningPathId: data.learningPathId,
-        passingScore: data.passingScore ?? 70,
+        passingScore: data.passingScore ?? (await this.defaultPassingScore()),
         maxAttempts: data.maxAttempts ?? 0,
         cooldownHours: data.cooldownHours ?? 0,
         timeLimitMinutes: data.timeLimitMinutes ?? 0,
