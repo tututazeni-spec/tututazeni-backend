@@ -1,4 +1,6 @@
 // src/labour-relations/disciplinary/lr-disciplinary.dto.ts
+import { FILE_POLICIES } from '../../common/files/file-policies';
+import { IsAllowedFileUrl } from '../../common/validators/is-allowed-file-url.validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
@@ -18,7 +20,6 @@ import {
   MinLength,
   ValidateNested,
 } from 'class-validator';
-import { IsAllowedFileUrl } from '../../common/validators/is-allowed-file-url.validator';
 import {
   LrChargeDeliveryMethod,
   LrDecisionOutcome,
@@ -189,8 +190,8 @@ export class CreateEvidenceDto {
 
   @ApiPropertyOptional({ description: 'URL externa do ficheiro (alternativa a fileId)' })
   @IsOptional()
-  @IsAllowedFileUrl()
-  @MaxLength(2000)
+  @IsString()
+  @IsAllowedFileUrl(undefined, { inline: FILE_POLICIES.ATTACHMENT })
   fileUrl?: string;
 
   @ApiPropertyOptional()
@@ -334,8 +335,8 @@ export class OpinionDto {
 
   @ApiPropertyOptional()
   @IsOptional()
-  @IsAllowedFileUrl()
-  @MaxLength(2000)
+  @IsString()
+  @IsAllowedFileUrl(undefined, { inline: FILE_POLICIES.ATTACHMENT })
   fileUrl?: string;
 }
 
