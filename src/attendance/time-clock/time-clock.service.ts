@@ -359,6 +359,36 @@ export class TimeClockService {
     return { id: entry.id, type: entry.type, occurredAt: entry.occurredAt };
   }
 
+  /**
+   * Módulo 19.11: marcação vinda de um relógio biométrico já mapeado a um colaborador. Sem sessão
+   * de utilizador; segue as mesmas regras do terminal (sequência, duplicados, período fechado) e
+   * respeita a definição «terminais ativos» da empresa.
+   */
+  async registerExternalPunch(p: {
+    userId: number;
+    occurredAt: Date;
+    type?: AttEntryType;
+    note?: string;
+  }) {
+    const settings = await this.ctx.settings();
+    if (!settings.enabledMethods.includes('DEVICE')) {
+      throw new ForbiddenException('Os terminais não estão activos nas definições da empresa.');
+    }
+    await this.assertPeriodOpen(settings.tenantId, p.userId, p.occurredAt.toISOString());
+    return this.createEntry({
+      settings,
+      tenantId: settings.tenantId,
+      userId: p.userId,
+      type: p.type,
+      occurredAt: p.occurredAt,
+      source: 'DEVICE',
+      deviceId: null,
+      note: p.note ?? null,
+      createdById: null,
+      strict: true,
+    });
+  }
+
   /** Importação de ficheiro do relógio (CSV). Duplicados e erros não param o lote. */
   async importCsv(user: CurrentUserData, dto: ImportEntriesDto) {
     const settings = await this.ctx.settings();

@@ -5,12 +5,14 @@ import {
   HttpException,
   HttpStatus,
   Injectable,
+  Optional,
   SetMetadata,
   UnauthorizedException,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import type { Request, Response } from 'express';
 import { ApiIntegrationService, ApiKeyRecord } from '../api-integration/api-integration.service';
+import { IntApiUsageService } from '../integrations/api-management/int-api-usage.service';
 import { ApiKeyRateLimiter } from './api-key-rate-limiter';
 import { ApiScope, ipAllowed, scopeAllows } from './api-key-limits';
 
@@ -28,6 +30,8 @@ export class ApiKeyGuard implements CanActivate {
     private readonly reflector: Reflector,
     private readonly integrations: ApiIntegrationService,
     private readonly limiter: ApiKeyRateLimiter,
+    // Módulo 19.1: registo de uso por chave (opcional — specs e módulos sem Integrações continuam a montar).
+    @Optional() private readonly usage?: IntApiUsageService,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -70,6 +74,19 @@ export class ApiKeyGuard implements CanActivate {
     if (decision.first) this.integrations.touchApiKey(key.id);
 
     req.apiKey = key;
+    if (this.usage) {
+      const started = Date.now();
+      res.on('finish', () =>
+        this.usage?.record({
+          apiKeyId: key.id,
+          method: req.method,
+          route: req.baseUrl + (req.route?.path ?? req.path),
+          statusCode: res.statusCode,
+          durationMs: Date.now() - started,
+          ip: req.ip,
+        }),
+      );
+    }
     return true;
   }
 

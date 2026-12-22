@@ -49,6 +49,7 @@ import { LabourRelationsModule } from './labour-relations/labour-relations.modul
 import { HealthSafetyModule } from './health-safety/health-safety.module';
 import { WorkforcePlanningModule } from './workforce-planning/workforce-planning.module';
 import { AdministrationModule } from './administration/administration.module';
+import { IntegrationsModule } from './integrations/integrations.module';
 import { UploadsModule } from './uploads/uploads.module';
 import { FilesModule } from './common/files/files.module';
 import { AiTutorModule } from './ai-tutor/ai-tutor.module';
@@ -237,6 +238,7 @@ const accessPath = (url = ''): string => url.split('?')[0];
     HealthSafetyModule,
     WorkforcePlanningModule,
     AdministrationModule,
+    IntegrationsModule,
     UploadsModule,
     DeclarationsModule,
     DocumentRepositoryModule,

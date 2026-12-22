@@ -20493,3 +20493,271 @@ model AdmFeatureFlag {
   @@unique([key, tenantId])
   @@map("adm_feature_flags")
 }
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Módulo 19 — Integrações e Gestão de API (docs/modulo-19-integracoes-gestao-api.md)
+// Só acrescenta. Chaves de API/webhooks/configurações de integração já existem (ApiKey, Webhook,
+// IntegrationConfig); aqui ficam conectores por empresa, sincronização, lotes bancários,
+// biometria, e-mail, calendário (ICS), LMS externo e o registo de uso da API pública.
+// `tenantId` sem FK (convenção do módulo 20); segredos sempre cifrados (pii-crypto).
+// ═══════════════════════════════════════════════════════════════════════════
+
+model IntConnectorInstance {
+  id                   String    @id @default(uuid())
+  tenantId             String
+  code                 String // 'erp.file', 'bank.file', 'email.smtp', ...
+  category             String // ERP, BANK, EMAIL, CALENDAR, LMS, BI, BIOMETRIC
+  name                 String
+  config               Json      @default("{}") // parâmetros NÃO secretos
+  secrets              String? // JSON cifrado (tokens, palavras-passe)
+  status               String    @default("INACTIVE") // INACTIVE, ACTIVE, ERROR
+  consecutiveFailures  Int       @default(0)
+  lastTestAt           DateTime?
+  lastTestOk           Boolean?
+  lastTestMessage      String?
+  syncFrequencyMinutes Int?
+  conflictPolicy       String    @default("MANUAL") // INNOVA, EXTERNAL, MANUAL
+  createdById          Int?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  @@index([tenantId, category])
+  @@index([tenantId, status])
+  @@map("int_connector_instances")
+}
+
+model IntSyncJob {
+  id             String             @id @default(uuid())
+  tenantId       String
+  connectorId    String?
+  direction      String // PUSH, PULL
+  entity         String // POSTINGS, PAYMENTS, LMS_RESULTS, ATTENDANCE_EVENTS, ...
+  trigger        String             @default("MANUAL") // MANUAL, SCHEDULED, EVENT, WEBHOOK
+  status         String             @default("PENDING") // PENDING, RUNNING, COMPLETED, PARTIAL, FAILED
+  idempotencyKey String?            @unique
+  totalItems     Int?
+  okItems        Int?
+  errorItems     Int?
+  attempts       Int                @default(0)
+  maxAttempts    Int                @default(3)
+  nextAttemptAt  DateTime?
+  startedAt      DateTime?
+  finishedAt     DateTime?
+  error          String?
+  summary        Json?
+  params         Json?
+  requestedById  Int?
+  createdAt      DateTime           @default(now())
+  errors         IntSyncItemError[]
+
+  @@index([tenantId, status])
+  @@index([connectorId, status])
+  @@index([tenantId, createdAt])
+  @@map("int_sync_jobs")
+}
+
+model IntSyncItemError {
+  id        String     @id @default(uuid())
+  jobId     String
+  reference String?
+  field     String?
+  message   String
+  resolved  Boolean    @default(false)
+  createdAt DateTime   @default(now())
+  job       IntSyncJob @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@index([jobId, resolved])
+  @@map("int_sync_item_errors")
+}
+
+model IntSyncMapping {
+  id          String   @id @default(uuid())
+  tenantId    String
+  connectorId String
+  entity      String // DEPARTMENT_COST_CENTER, LMS_USER, LMS_COURSE, ...
+  internalId  String
+  externalId  String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([connectorId, entity, internalId])
+  @@index([connectorId, entity, externalId])
+  @@index([tenantId])
+  @@map("int_sync_mappings")
+}
+
+model IntApiUsageLog {
+  id         String   @id @default(uuid())
+  tenantId   String
+  apiKeyId   Int?
+  method     String
+  route      String
+  statusCode Int
+  durationMs Int
+  ip         String?
+  createdAt  DateTime @default(now())
+
+  @@index([tenantId, createdAt])
+  @@index([apiKeyId, createdAt])
+  @@map("int_api_usage_logs")
+}
+
+model IntPaymentBatch {
+  id               String                @id @default(uuid())
+  tenantId         String
+  connectorId      String?
+  payrollRunId     Int?
+  reference        String
+  type             String                @default("SALARIES")
+  status           String                @default("DRAFT") // DRAFT, APPROVED, SENT, CONFIRMED, PARTIAL, REJECTED
+  totalAmount      Decimal               @db.Decimal(18, 2)
+  currency         String                @default("AOA")
+  totalLines       Int
+  fileContentEnc   String? // ficheiro bancário cifrado
+  fileHash         String?
+  fileGeneratedAt  DateTime?
+  idempotencyKey   String?               @unique
+  preparedById     Int
+  approvedById     Int?
+  approvedAt       DateTime?
+  sentById         Int?
+  sentAt           DateTime?
+  returnImportedAt DateTime?
+  createdAt        DateTime              @default(now())
+  updatedAt        DateTime              @updatedAt
+  lines            IntPaymentBatchLine[]
+
+  @@unique([tenantId, reference])
+  @@index([tenantId, status])
+  @@map("int_payment_batches")
+}
+
+model IntPaymentBatchLine {
+  id              String          @id @default(uuid())
+  batchId         String
+  userId          Int
+  ibanEnc         String // IBAN cifrado
+  beneficiary     String
+  amount          Decimal         @db.Decimal(18, 2)
+  status          String          @default("PENDING") // PENDING, PAID, REJECTED
+  rejectionReason String?
+  batch           IntPaymentBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
+
+  @@unique([batchId, userId])
+  @@index([batchId, status])
+  @@map("int_payment_batch_lines")
+}
+
+model IntBiometricDevice {
+  id            String                  @id @default(uuid())
+  tenantId      String
+  connectorId   String?
+  name          String
+  brand         String // ZKTECO, HIKVISION, SUPREMA, OTHER
+  serialNumber  String
+  facilityId    String? // Facility (módulo 20.4), id como texto, sem FK
+  mode          String                  @default("PUSH") // PUSH, PULL, LOCAL_AGENT
+  timezone      String                  @default("Africa/Luanda")
+  tokenHash     String                  @unique
+  tokenPreview  String
+  active        Boolean                 @default(true)
+  lastContactAt DateTime?
+  createdAt     DateTime                @default(now())
+  updatedAt     DateTime                @updatedAt
+  userMaps      IntBiometricUserMap[]
+  events        IntRawAttendanceEvent[]
+
+  @@unique([tenantId, serialNumber])
+  @@map("int_biometric_devices")
+}
+
+model IntBiometricUserMap {
+  id           String             @id @default(uuid())
+  tenantId     String
+  deviceId     String
+  deviceUserId String
+  userId       Int
+  createdAt    DateTime           @default(now())
+  device       IntBiometricDevice @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@unique([deviceId, deviceUserId])
+  @@index([userId])
+  @@map("int_biometric_user_maps")
+}
+
+model IntRawAttendanceEvent {
+  id           String             @id @default(uuid())
+  tenantId     String
+  deviceId     String
+  deviceUserId String
+  occurredAt   DateTime
+  type         String? // IN, OUT, UNKNOWN
+  processed    Boolean            @default(false)
+  unmatched    Boolean            @default(false)
+  eventHash    String             @unique
+  createdAt    DateTime           @default(now())
+  device       IntBiometricDevice @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, processed])
+  @@index([deviceId, deviceUserId])
+  @@map("int_raw_attendance_events")
+}
+
+model IntEmailLog {
+  id          String   @id @default(uuid())
+  tenantId    String
+  connectorId String?
+  provider    String
+  toAddress   String
+  subject     String
+  status      String // SENT, FAILED, SUPPRESSED
+  error       String?
+  createdAt   DateTime @default(now())
+
+  @@index([tenantId, createdAt])
+  @@map("int_email_logs")
+}
+
+model IntEmailSuppression {
+  id        String   @id @default(uuid())
+  tenantId  String
+  email     String
+  reason    String   @default("MANUAL") // BOUNCE, UNSUBSCRIBE, MANUAL
+  createdAt DateTime @default(now())
+
+  @@unique([tenantId, email])
+  @@map("int_email_suppressions")
+}
+
+model IntCalendarFeed {
+  id         String    @id @default(uuid())
+  tenantId   String
+  userId     Int
+  scope      String    @default("MINE") // MINE, COMPANY
+  tokenHash  String    @unique
+  lastUsedAt DateTime?
+  revokedAt  DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([tenantId, userId])
+  @@map("int_calendar_feeds")
+}
+
+model IntLmsResult {
+  id               String    @id @default(uuid())
+  tenantId         String
+  connectorId      String?
+  externalUserId   String
+  externalCourseId String
+  userId           Int?
+  courseId         Int?
+  status           String // COMPLETED, IN_PROGRESS, FAILED
+  score            Float?
+  completedAt      DateTime?
+  applied          Boolean   @default(false)
+  note             String?
+  createdAt        DateTime  @default(now())
+
+  @@index([tenantId, applied])
+  @@map("int_lms_results")
+}

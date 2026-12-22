@@ -955,6 +955,35 @@ export class ApiIntegrationService {
     });
   }
 
+  /**
+   * Reenvio manual de uma entrega (módulo 19.1). Reutiliza o corpo gravado e volta a assinar com o
+   * segredo atual do webhook; a nova tentativa fica numa nova linha de WebhookDelivery (processor).
+   */
+  async resendDelivery(deliveryId: string): Promise<{ queued: boolean }> {
+    const delivery = (await safeM(this.prisma, 'webhookDelivery').findFirst({
+      where: { id: deliveryId },
+    })) as (WebhookDeliveryRecord & { webhookId: number; payload: string }) | null;
+    if (!delivery) throw new NotFoundException('Entrega não encontrada.');
+    const hook = (await safeM(this.prisma, 'webhook').findUnique({
+      where: { id: delivery.webhookId },
+    })) as WebhookRecord | null;
+    if (!hook) throw new NotFoundException('Webhook não encontrado.');
+    if (!hook.active) throw new BadRequestException('O webhook está desativado.');
+    const secret = decryptPii(hook.secret);
+    await this.webhooksQueue.add(
+      'deliver',
+      {
+        url: hook.url,
+        event: (delivery as { event?: string }).event ?? 'manual.resend',
+        body: delivery.payload,
+        signature: secret ? signPayload(secret, delivery.payload) : undefined,
+        webhookId: hook.id,
+      },
+      { attempts: 1, removeOnComplete: true, removeOnFail: false },
+    );
+    return { queued: true };
+  }
+
   // ══════════════════════════════════════════════════════
   // STATS & MONITORING
   // ══════════════════════════════════════════════════════
