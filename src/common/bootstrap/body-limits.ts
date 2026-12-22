@@ -53,6 +53,8 @@ export const LARGE_BODY_PREFIXES: readonly string[] = [
   '/assessments/attempts',
   // Comprovativos de licenças e ausências: PDF/imagem até 4 MB em data URL (~5,5 MB no JSON).
   '/leave',
+  // Importação em lote (§20.10 Administração): CSV/XLSX inline (XLSX em base64).
+  '/administration/data-transfer',
 ];
 
 export function applyLargeBodyLimits(

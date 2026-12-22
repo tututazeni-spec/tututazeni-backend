@@ -1450,6 +1450,11 @@ model Unit {
   timezone             String?
   phone                String?
   email                String?
+  /// Administração (§20.3): hierarquia opcional (sem FK; ciclos validados no serviço)
+  parentId             Int?
+  managerId            Int?
+  facilityId           String?
+  isActive             Boolean                      @default(true)
   users                User[]
   departments          Department[]
   departmentOptions    DepartmentUnit[]
@@ -9198,6 +9203,9 @@ model TenantConfig {
   whatsappSettingsJson     String?
   backupSettingsJson       String?
   systemSettingsJson       String?
+  // ─── Administração da Plataforma (docs/modulo-20-administracao-plataforma-empresarial.md §20.1) ───
+  accountStatus            String                    @default("ACTIVE") // ACTIVE, SUSPENDED, CLOSED
+  parentTenantId           String? // grupos de empresas: empresa-mãe (id como texto, sem FK)
   // ─── Formato de email por tenant (docs/innova-formato-email-carrinho-sa.md) ───
   emailDomain              String?
   emailPattern             String                    @default("{primeiroNome}.{apelido}")
@@ -20245,4 +20253,243 @@ model WfpSuggestion {
   @@index([tenantId, status])
   @@index([tenantId, gapItemId])
   @@map("wfp_suggestions")
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Módulo 20 — Administração da Plataforma Empresarial (prefixo Adm)
+// Só acrescenta: reutiliza TenantConfig (empresa), Department, Unit e moduleFlagsJson.
+// ═══════════════════════════════════════════════════════════════════════════
+
+/// Catálogo geográfico global (país → província → cidade). Só ADMIN edita.
+model AdmGeoCountry {
+  id        String           @id @default(cuid())
+  code      String           @unique // ISO 3166-1 alpha-2
+  name      String
+  bloc      String? // SADC, CPLP, "SADC,CPLP"
+  provinces AdmGeoProvince[]
+
+  @@map("adm_geo_countries")
+}
+
+model AdmGeoProvince {
+  id        String        @id @default(cuid())
+  countryId String
+  name      String
+  country   AdmGeoCountry @relation(fields: [countryId], references: [id], onDelete: Cascade)
+  cities    AdmGeoCity[]
+
+  @@unique([countryId, name])
+  @@index([countryId])
+  @@map("adm_geo_provinces")
+}
+
+model AdmGeoCity {
+  id         String         @id @default(cuid())
+  provinceId String
+  name       String
+  province   AdmGeoProvince @relation(fields: [provinceId], references: [id], onDelete: Cascade)
+
+  @@unique([provinceId, name])
+  @@index([provinceId])
+  @@map("adm_geo_cities")
+}
+
+/// Instalações da empresa (escritório, armazém, sala de formação…).
+model AdmFacility {
+  id        String   @id @default(cuid())
+  tenantId  String
+  name      String
+  type      String // OFFICE, WAREHOUSE, FACTORY, TRAINING_ROOM, OTHER
+  cityId    String?
+  address   String?
+  latitude  Float?
+  longitude Float?
+  capacity  Int?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([tenantId, name])
+  @@index([tenantId])
+  @@map("adm_facilities")
+}
+
+/// Parâmetros globais da plataforma (§20.5). Nunca guarda segredos.
+model AdmPlatformSetting {
+  id          String   @id @default(cuid())
+  key         String   @unique // ex.: "auth.sessionMinutes"
+  value       Json
+  group       String // SECURITY, EMAIL, LOCALIZATION, FILES, AI
+  updatedById Int?
+  updatedAt   DateTime @updatedAt
+
+  @@map("adm_platform_settings")
+}
+
+/// Parâmetros por módulo e empresa (§20.6). A ativação de módulos reutiliza TenantConfig.moduleFlagsJson.
+model AdmModuleSetting {
+  id          String   @id @default(cuid())
+  tenantId    String
+  module      String // ex.: LEAVE, ATTENDANCE, LMS
+  key         String
+  value       Json
+  updatedById Int?
+  updatedAt   DateTime @updatedAt
+
+  @@unique([tenantId, module, key])
+  @@map("adm_module_settings")
+}
+
+/// Formulários personalizados (§20.7). Publicado = imutável; alteração cria nova versão.
+model AdmFormDefinition {
+  id          String              @id @default(cuid())
+  tenantId    String
+  rootId      String // agrupa as versões do mesmo formulário
+  version     Int                 @default(1)
+  name        String
+  module      String? // RECRUITMENT, ONBOARDING, EVALUATION, INCIDENTS…
+  status      String              @default("DRAFT") // DRAFT, PUBLISHED, ARCHIVED
+  schema      Json
+  createdById Int?
+  createdAt   DateTime            @default(now())
+  publishedAt DateTime?
+  submissions AdmFormSubmission[]
+
+  @@unique([rootId, version])
+  @@index([tenantId, module])
+  @@map("adm_form_definitions")
+}
+
+model AdmFormSubmission {
+  id          String            @id @default(cuid())
+  tenantId    String
+  formId      String
+  version     Int
+  submittedBy Int?
+  answers     Json
+  createdAt   DateTime          @default(now())
+  form        AdmFormDefinition @relation(fields: [formId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, formId])
+  @@map("adm_form_submissions")
+}
+
+/// Campos personalizados por entidade (§20.8).
+model AdmCustomFieldDefinition {
+  id        String   @id @default(cuid())
+  tenantId  String
+  entity    String // USER, COURSE, DEPARTMENT, UNIT, CONTRACT
+  key       String // imutável
+  label     String
+  type      String // TEXT, NUMBER, DATE, LIST, BOOLEAN
+  options   Json?
+  required  Boolean  @default(false)
+  sensitive Boolean  @default(false)
+  position  Int      @default(0)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([tenantId, entity, key])
+  @@map("adm_custom_field_definitions")
+}
+
+model AdmCustomFieldValue {
+  id           String   @id @default(cuid())
+  tenantId     String
+  definitionId String
+  entityId     String
+  value        Json
+  updatedAt    DateTime @updatedAt
+
+  @@unique([definitionId, entityId])
+  @@index([tenantId, entityId])
+  @@map("adm_custom_field_values")
+}
+
+/// Modelos de documento, e-mail e certificado (§20.9). tenantId null = modelo global INNOVA.
+model AdmDocTemplate {
+  id        String                  @id @default(cuid())
+  tenantId  String?
+  kind      String // DOCUMENT, EMAIL, CERTIFICATE
+  code      String
+  name      String
+  locale    String                  @default("pt")
+  subject   String?
+  body      String                  @db.Text
+  variables Json?
+  status    String                  @default("ACTIVE") // ACTIVE, INACTIVE
+  version   Int                     @default(1)
+  updatedAt DateTime                @updatedAt
+  createdAt DateTime                @default(now())
+  versions  AdmDocTemplateVersion[]
+
+  @@unique([tenantId, code, locale])
+  @@index([tenantId, kind])
+  @@map("adm_doc_templates")
+}
+
+model AdmDocTemplateVersion {
+  id          String         @id @default(cuid())
+  templateId  String
+  version     Int
+  subject     String?
+  body        String         @db.Text
+  createdById Int?
+  createdAt   DateTime       @default(now())
+  template    AdmDocTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+
+  @@unique([templateId, version])
+  @@map("adm_doc_template_versions")
+}
+
+/// Importações/exportações em lote (§20.10).
+model AdmDataTransferJob {
+  id          String    @id @default(cuid())
+  tenantId    String
+  direction   String // IMPORT, EXPORT
+  entity      String // DEPARTMENTS, UNITS, FACILITIES, USERS
+  format      String // CSV, XLSX
+  status      String    @default("PENDING") // PENDING, VALIDATED, RUNNING, DONE, FAILED
+  mode        String? // SKIP, UPDATE (importação)
+  totalRows   Int?
+  okRows      Int?
+  errorRows   Int?
+  errors      Json?
+  payload     Json? // linhas validadas à espera de confirmação (apagado após processar)
+  createdById Int?
+  createdAt   DateTime  @default(now())
+  finishedAt  DateTime?
+  expiresAt   DateTime?
+
+  @@index([tenantId, status])
+  @@map("adm_data_transfer_jobs")
+}
+
+/// Versões da plataforma (§20.11).
+model AdmRelease {
+  id               String    @id @default(cuid())
+  version          String    @unique // semver
+  channel          String    @default("STABLE") // STABLE, BETA
+  notes            Json // { pt, en, fr }
+  status           String    @default("PLANNED") // PLANNED, PUBLISHED, REVERTED
+  publishedAt      DateTime?
+  minAppVersion    String?
+  maintenanceStart DateTime?
+  maintenanceEnd   DateTime?
+  createdAt        DateTime  @default(now())
+
+  @@map("adm_releases")
+}
+
+model AdmFeatureFlag {
+  id        String   @id @default(cuid())
+  key       String
+  tenantId  String   @default("") // "" = global
+  enabled   Boolean  @default(false)
+  rollout   Int? // percentagem 0-100
+  updatedAt DateTime @updatedAt
+
+  @@unique([key, tenantId])
+  @@map("adm_feature_flags")
 }
