@@ -157,6 +157,7 @@
   },
   "overrides": {
     "multer": "2.5.0",
+    "mysql2": "3.27.0",
     "unzipper": "0.12.5",
     "mongoose": "9.13.3",
     "mongodb": "7.10.0",
