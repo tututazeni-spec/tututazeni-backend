@@ -424,7 +424,17 @@ export class IntBiometricService {
           data: { processed: true, unmatched: false },
         });
       } catch (e) {
-        if (e instanceof ForbiddenException) break; // terminais desativados: tentar mais tarde
+        if (e instanceof ForbiddenException) {
+          // Terminais desativados nas definições: a marcação já tem colaborador (deixa de ser «sem
+          // correspondência») e fica pendente até o método ser ativado.
+          if (ev.unmatched) {
+            await this.prisma.intRawAttendanceEvent.update({
+              where: { id: ev.id },
+              data: { unmatched: false },
+            });
+          }
+          break;
+        }
         // Duplicado/sequência inválida/período fechado: a marcação em bruto fica (prova) e não se repete.
         const message = e instanceof Error ? e.message : 'erro';
         if (!(e instanceof ConflictException)) {
