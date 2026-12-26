@@ -83,6 +83,7 @@ import { ReportsService } from './attendance-control/reports.service';
     AttendanceControlController,
   ],
   exports: [
+    ReportsService,
     AttendanceService,
     TaContextService,
     SchedulesService,

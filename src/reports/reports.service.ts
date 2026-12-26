@@ -3,8 +3,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { EnrollmentStatus, ReportCategory, Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { ReportFilterDto, SaveReportDto, CreateScheduleDto } from './reports.dto';
-import { sanitizeForLog } from '../common/logging/sanitize';
-import { assertCanAccess } from '../common/authz/ownership';
+import { assertCanAccess, isPrivileged } from '../common/authz/ownership';
 import { Role } from '../auth/enums/role.enum';
 import type { CurrentUserData } from '../common/decorators';
 import { buildXlsxBuffer } from '../common/utils/xlsx-export.util';
@@ -27,9 +26,13 @@ function pct(num: number, den: number): number {
   return den > 0 ? +((num / den) * 100).toFixed(1) : 0;
 }
 
-/** Build user filter from department/manager */
-function userWhere(filter: ReportFilterDto): Prisma.UserWhereInput | undefined {
+/** Build user filter from department/manager + âmbito de quem pede */
+function userWhere(
+  filter: ReportFilterDto,
+  scope?: Prisma.UserWhereInput,
+): Prisma.UserWhereInput | undefined {
   const where: Prisma.UserWhereInput = {};
+  if (scope) where.AND = [scope];
   if (filter.departmentId) where.departmentId = filter.departmentId;
   if (filter.managerId) where.managerId = filter.managerId;
   if (filter.positionId) where.positionId = filter.positionId;
@@ -79,7 +82,7 @@ export class ReportsService {
   // Deltas deliberados (ratificação no PR da Task 10): `newHires` conta por
   // `hireDate` e não `createdAt`; `byDepartment`/`byPosition` são scoped a
   // `active:true`.
-  async headcountReport(filter: ReportFilterDto) {
+  async headcountReport(filter: ReportFilterDto, scope?: Prisma.UserWhereInput) {
     const range = dateRange(filter);
 
     const r = await this.metrics
@@ -87,6 +90,7 @@ export class ReportsService {
         ...(filter.departmentId != null ? { departmentId: filter.departmentId } : {}),
         ...(filter.managerId != null ? { managerId: filter.managerId } : {}),
         ...(filter.positionId != null ? { positionId: filter.positionId } : {}),
+        ...(scope ? { userWhere: scope } : {}),
         from: range.gte,
         to: range.lte,
       })
@@ -146,9 +150,9 @@ export class ReportsService {
   // `r.insights` (a geração de insights de turnover vive agora só na camada canónica).
   // Delta deliberado: `leftInPeriod`/`turnoverRate` contam agora `exitDate ∈
   // janela` (canónico) vs. o antigo `active:false && updatedAt ∈ janela`.
-  async turnoverReport(filter: ReportFilterDto) {
+  async turnoverReport(filter: ReportFilterDto, scope?: Prisma.UserWhereInput) {
     const range = dateRange(filter);
-    const uWhere = userWhere(filter);
+    const uWhere = userWhere(filter, scope);
 
     const [total, inactive] = await Promise.all([
       this.prisma.read.user.count({ where: uWhere ?? {} }),
@@ -162,6 +166,7 @@ export class ReportsService {
         ...(filter.departmentId != null ? { departmentId: filter.departmentId } : {}),
         ...(filter.managerId != null ? { managerId: filter.managerId } : {}),
         ...(filter.positionId != null ? { positionId: filter.positionId } : {}),
+        ...(scope ? { userWhere: scope } : {}),
       })
       .catch((e: unknown): null => {
         this.logger.warn({
@@ -215,9 +220,9 @@ export class ReportsService {
     return this.trainingReportFull(filter);
   }
 
-  async trainingReportFull(filter: ReportFilterDto) {
+  async trainingReportFull(filter: ReportFilterDto, scope?: Prisma.UserWhereInput) {
     const range = dateRange(filter);
-    const uWhere = userWhere(filter);
+    const uWhere = userWhere(filter, scope);
     const where: Prisma.EnrollmentWhereInput = { enrolledAt: { gte: range.gte, lte: range.lte } };
     if (uWhere) where.user = uWhere;
 
@@ -332,8 +337,8 @@ export class ReportsService {
     };
   }
 
-  async skillGapReport(filter: ReportFilterDto) {
-    const uWhere = userWhere(filter);
+  async skillGapReport(filter: ReportFilterDto, scope?: Prisma.UserWhereInput) {
+    const uWhere = userWhere(filter, scope);
     const where: Prisma.UserCompetencyWhereInput = {};
     if (uWhere) where.user = uWhere;
 
@@ -397,13 +402,13 @@ export class ReportsService {
   // PERFORMANCE REPORTS
   // ══════════════════════════════════════════════════════
 
-  async performanceReport(period: string, departmentId?: number) {
+  async performanceReport(period: string, departmentId?: number, scope?: Prisma.UserWhereInput) {
     const filter: ReportFilterDto = { period, departmentId };
-    return this.performanceReportFull(filter);
+    return this.performanceReportFull(filter, scope);
   }
 
-  async performanceReportFull(filter: ReportFilterDto) {
-    const uWhere = userWhere(filter);
+  async performanceReportFull(filter: ReportFilterDto, scope?: Prisma.UserWhereInput) {
+    const uWhere = userWhere(filter, scope);
     const where: Prisma.PerformanceReviewWhereInput = {};
     // PerformanceReview não tem coluna `period` (usa `cycleId` → PerformanceCycle,
     // que também não tem `period`) — este filtro nunca teve um campo real para
@@ -486,8 +491,8 @@ export class ReportsService {
   // EVALUATIONS REPORT (avaliações formais — Assessment type=EXAM)
   // ══════════════════════════════════════════════════════
 
-  async evaluationsReportFull(filter: ReportFilterDto) {
-    const uWhere = userWhere(filter);
+  async evaluationsReportFull(filter: ReportFilterDto, scope?: Prisma.UserWhereInput) {
+    const uWhere = userWhere(filter, scope);
     const where: Prisma.AssessmentAttemptWhereInput = {
       assessment: { type: 'EXAM' },
       status: { not: 'IN_PROGRESS' },
@@ -551,9 +556,9 @@ export class ReportsService {
   // ENGAGEMENT REPORT
   // ══════════════════════════════════════════════════════
 
-  async engagementReport(filter: ReportFilterDto) {
+  async engagementReport(filter: ReportFilterDto, scope?: Prisma.UserWhereInput) {
     const range = dateRange(filter);
-    const uWhere = userWhere(filter);
+    const uWhere = userWhere(filter, scope);
 
     const [activeSurveys, totalResponses, surveys, recognitions, feedbackCount, avgMoodRecent] =
       await Promise.all([
@@ -567,17 +572,27 @@ export class ReportsService {
         this.prisma.read.engagementSurvey.findMany({
           where: { status: { in: ['ACTIVE', 'COMPLETED'] } },
           include: {
-            _count: { select: { responses: true } },
-            responses: { select: { score: true }, take: 200 },
+            _count: { select: { responses: uWhere ? { where: { user: uWhere } } : true } },
+            responses: {
+              where: uWhere ? { user: uWhere } : {},
+              select: { score: true },
+              take: 200,
+            },
           },
           orderBy: { createdAt: 'desc' },
           take: 6,
         }),
         this.prisma.read.kudos.count({
-          where: { createdAt: { gte: range.gte, lte: range.lte } },
+          where: {
+            createdAt: { gte: range.gte, lte: range.lte },
+            ...(uWhere ? { receiver: uWhere } : {}),
+          },
         }),
         this.prisma.read.continuousFeedback.count({
-          where: { createdAt: { gte: range.gte, lte: range.lte } },
+          where: {
+            createdAt: { gte: range.gte, lte: range.lte },
+            ...(uWhere ? { user: uWhere } : {}),
+          },
         }),
         this.prisma.read.leadershipPulse.aggregate({
           _avg: { overallScore: true },
@@ -615,9 +630,11 @@ export class ReportsService {
         recognitions,
         feedbackCount,
       },
-      avgMood: avgMoodRecent?._avg?.overallScore
-        ? +avgMoodRecent._avg.overallScore.toFixed(1)
-        : null,
+      // O pulso de liderança é um agregado da organização: não se mostra a chefias.
+      avgMood:
+        !scope && avgMoodRecent?._avg?.overallScore
+          ? +avgMoodRecent._avg.overallScore.toFixed(1)
+          : null,
       surveys: surveyData,
       insights:
         participationRate < 50
@@ -631,8 +648,8 @@ export class ReportsService {
   // TALENT REPORT
   // ══════════════════════════════════════════════════════
 
-  async talentReport(filter: ReportFilterDto) {
-    const uWhere = userWhere(filter);
+  async talentReport(filter: ReportFilterDto, scope?: Prisma.UserWhereInput) {
+    const uWhere = userWhere(filter, scope);
 
     const [
       totalUsers,
@@ -664,6 +681,7 @@ export class ReportsService {
           return 0;
         }),
       this.prisma.read.successionPlan.findMany({
+        where: uWhere ? { candidate: uWhere } : {},
         include: {
           position: { select: { name: true, level: true } },
           candidate: { select: { id: true, fullName: true } },
@@ -820,9 +838,17 @@ export class ReportsService {
   // ATTENDANCE REPORT (legacy-compatible)
   // ══════════════════════════════════════════════════════
 
-  async attendanceReport(from: string, to: string, _departmentId?: number) {
+  async attendanceReport(
+    from: string,
+    to: string,
+    departmentId?: number,
+    scope?: Prisma.UserWhereInput,
+  ) {
+    const range = dateRange({ from, to });
+    const uWhere = userWhere({ departmentId }, scope);
     const where: Prisma.AttendanceRecordWhereInput = {
-      date: { gte: new Date(from), lte: new Date(to) },
+      date: { gte: range.gte, lte: range.lte },
+      ...(uWhere ? { user: uWhere } : {}),
     };
     const records = await this.prisma.read.attendanceRecord.findMany({
       where,
@@ -850,51 +876,25 @@ export class ReportsService {
   // PAYROLL SUMMARY (legacy-compatible)
   // ══════════════════════════════════════════════════════
 
-  async payrollSummary(period: string) {
-    const records = await this.prisma.read.historyRecord.findMany({
-      where: { action: 'PAYSLIP', description: { contains: `"period":"${period}"` } },
-      include: { user: { select: { id: true, fullName: true, department: true } } },
+  async payrollSummary(period?: string) {
+    // Lê os recibos reais (Payslip). A versão anterior lia HistoryRecord, onde
+    // nada escreve, e devolvia sempre zeros. Rascunhos ficam de fora.
+    const target = period ?? new Date().toISOString().slice(0, 7);
+    const payslips = await this.prisma.read.payslip.findMany({
+      where: { period: target, status: { not: 'DRAFT' } },
+      select: { userId: true, grossSalary: true, netSalary: true, totalDeductions: true },
     });
-    // description é JSON livre (histórico legado) — os campos de payslip
-    // (grossSalary/netSalary/totalDeductions) não têm garantia de shape em
-    // tempo de compilação, só em runtime a partir do que foi lá escrito.
-    interface PayslipFields {
-      grossSalary?: number;
-      netSalary?: number;
-      totalDeductions?: number;
-    }
-    const payslips: (Prisma.HistoryRecordGetPayload<{
-      include: { user: { select: { id: true; fullName: true; department: true } } };
-    }> &
-      PayslipFields)[] = records.map(r => {
-      try {
-        return { ...r, ...JSON.parse(r.description ?? '{}') };
-      } catch (e: unknown) {
-        this.logger.warn({
-          historyRecordId: r.id,
-          period,
-          record: sanitizeForLog(r),
-          err: { message: e instanceof Error ? e.message : String(e) },
-          msg: 'Falha ao interpretar JSON de registo de folha de pagamento — a usar registo em bruto',
-        });
-        return r;
-      }
-    });
-    const totals = payslips.reduce(
-      (acc, p) => ({
-        grossSalary: acc.grossSalary + (p.grossSalary ?? 0),
-        netSalary: acc.netSalary + (p.netSalary ?? 0),
-        totalDeductions: acc.totalDeductions + (p.totalDeductions ?? 0),
-      }),
-      { grossSalary: 0, netSalary: 0, totalDeductions: 0 },
-    );
+    const total = (pick: (p: (typeof payslips)[number]) => number) =>
+      +payslips.reduce((acc, p) => acc + pick(p), 0).toFixed(2);
     return {
       report: 'PAYROLL',
-      period,
-      headcount: payslips.length,
-      totals: Object.fromEntries(
-        Object.entries(totals).map(([k, v]) => [k, +(v as number).toFixed(2)]),
-      ),
+      period: target,
+      headcount: new Set(payslips.map(p => p.userId)).size,
+      totals: {
+        grossSalary: total(p => Number(p.grossSalary)),
+        netSalary: total(p => Number(p.netSalary)),
+        totalDeductions: total(p => Number(p.totalDeductions)),
+      },
       generatedAt: new Date(),
     };
   }
@@ -903,9 +903,10 @@ export class ReportsService {
   // COMPETENCY GAP (legacy-compatible)
   // ══════════════════════════════════════════════════════
 
-  async competencyGapReport(departmentId?: number) {
+  async competencyGapReport(departmentId?: number, scope?: Prisma.UserWhereInput) {
     const where: Prisma.UserCompetencyWhereInput = {};
-    if (departmentId) where.user = { departmentId };
+    const uWhere = userWhere({ departmentId }, scope);
+    if (uWhere) where.user = uWhere;
     const records = await this.prisma.read.userCompetency.findMany({
       where,
       include: {
@@ -1067,16 +1068,21 @@ export class ReportsService {
     });
   }
 
-  async getTemplates() {
-    const templates = await this.prisma.read.savedReport.findMany({
+  /**
+   * Modelos base (filtrados por perfil) + os guardados como modelo. Antes, um
+   * único modelo guardado escondia todos os base.
+   */
+  async getTemplates(user?: CurrentUserData) {
+    const saved = await this.prisma.read.savedReport.findMany({
       where: { isTemplate: true },
       orderBy: { category: 'asc' },
     });
-
-    if (templates.length) return templates;
-
-    // Built-in templates quando ainda não há nenhum guardado (regra de negócio)
-    return this.getBuiltInTemplates();
+    const adminOnly = ['compliance', 'usage'];
+    const isAdmin = !user || isPrivileged(user, [Role.ADMIN, Role.RH]);
+    const isAuditorOnly = user?.role?.name === Role.AUDITOR;
+    return [...this.getBuiltInTemplates(), ...saved].filter(
+      t => !isAuditorOnly && (isAdmin || !adminOnly.includes(t.reportKey)),
+    );
   }
 
   async deleteReport(reportId: number, user: CurrentUserData) {
@@ -1158,12 +1164,12 @@ export class ReportsService {
   // AI INSIGHTS
   // ══════════════════════════════════════════════════════
 
-  async getInsights(filter: ReportFilterDto) {
+  async getInsights(filter: ReportFilterDto, scope?: Prisma.UserWhereInput) {
     const [training, performance, talent, engagement] = await Promise.all([
-      this.trainingReportFull(filter),
-      this.performanceReportFull(filter),
-      this.talentReport(filter),
-      this.engagementReport(filter),
+      this.trainingReportFull(filter, scope),
+      this.performanceReportFull(filter, scope),
+      this.talentReport(filter, scope),
+      this.engagementReport(filter, scope),
     ]);
 
     const insights: { type: string; message: string; severity: string; recommendation: string }[] =

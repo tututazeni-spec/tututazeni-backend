@@ -40,6 +40,7 @@ import { AuditModule } from '../common/modules/audit.module';
     PayrollOpsController,
   ],
   exports: [
+    PayrollInsightsService,
     PayslipsService,
     PayrollEngineService,
     PayrollCalculationService,

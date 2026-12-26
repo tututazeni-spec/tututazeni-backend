@@ -72,6 +72,7 @@ function buildMockPrisma() {
     surveyResponse: crud(),
     attendance: crud(),
     historyRecord: crud(),
+    payslip: crud(),
     auditLog: crud(),
     notificationLog: crud(),
     successionPlan: crud(),
@@ -248,25 +249,24 @@ describe('ReportsService (progress)', () => {
 
   describe('payrollSummary', () => {
     it('deve retornar sumário de folha vazio', async () => {
-      mockPrisma.historyRecord.findMany.mockResolvedValue([]);
+      mockPrisma.payslip.findMany.mockResolvedValue([]);
       const result = (await service.payrollSummary('2026-06')) as any;
       expect(result.report).toBe('PAYROLL');
       expect(result.headcount).toBe(0);
       expect(result.totals.grossSalary).toBe(0);
     });
 
-    it('deve calcular totais de folha salarial', async () => {
-      mockPrisma.historyRecord.findMany.mockResolvedValue([
-        {
-          action: 'PAYSLIP',
-          description: JSON.stringify({ grossSalary: 2000, netSalary: 1600, totalDeductions: 400 }),
-          user: { id: 1, fullName: 'Ana', department: null },
-        },
+    it('soma os recibos emitidos do período (rascunhos excluídos)', async () => {
+      mockPrisma.payslip.findMany.mockResolvedValue([
+        { userId: 1, grossSalary: 2000, netSalary: 1600, totalDeductions: 400 },
       ]);
       const result = (await service.payrollSummary('2026-06')) as any;
       expect(result.headcount).toBe(1);
       expect(result.totals.grossSalary).toBe(2000);
       expect(result.totals.netSalary).toBe(1600);
+      expect(mockPrisma.payslip.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { period: '2026-06', status: { not: 'DRAFT' } } }),
+      );
     });
   });
 

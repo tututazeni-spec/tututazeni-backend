@@ -75,6 +75,6 @@ import { WfpProductivityService } from './productivity/wfp-productivity.service'
     WfpOverviewService,
     WfpRemindersService,
   ],
-  exports: [WfpOverviewService, WfpSettingsService, WfpDataService],
+  exports: [WfpReportService, WfpOverviewService, WfpSettingsService, WfpDataService],
 })
 export class WorkforcePlanningModule {}

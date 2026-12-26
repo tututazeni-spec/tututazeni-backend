@@ -151,7 +151,7 @@ export class Evaluation360AnalyticsService {
       avgOverall,
       avgWeighted,
       eligiblePromotion,
-      competencyAverages: this.averageCompetencyScores(results),
+      competencyAverages: this.averageCompetencyScoresNamed(results),
     };
   }
 
