@@ -120,7 +120,25 @@ export class ReportsService {
       absenteeismRate: d.expected ? Math.round((d.absent / d.expected) * 1000) / 10 : 0,
       presenceRate: d.expected ? Math.round(((d.expected - d.absent) / d.expected) * 1000) / 10 : 0,
     }));
-    const ranking = [...byDepartment].sort((a, b) => b.presenceRate - a.presenceRate);
+    // Todos os departamentos do âmbito; os sem registos no período ficam no fim.
+    const ranking = [
+      ...byDepartment,
+      ...[...depName.values()]
+        .filter(name => !perDep.has(name))
+        .map(name => ({
+          name,
+          expected: 0,
+          absent: 0,
+          late: 0,
+          absenteeismRate: 0,
+          presenceRate: 0,
+        })),
+    ].sort(
+      (a, b) =>
+        Number(b.expected > 0) - Number(a.expected > 0) ||
+        b.presenceRate - a.presenceRate ||
+        a.name.localeCompare(b.name),
+    );
 
     const heat = await this.prisma.attDay.findMany({
       where: { ...where, status: { in: ABSENCE } },
@@ -183,7 +201,20 @@ export class ReportsService {
         coverageRate: coverage,
       },
       presenceTrend,
-      absenteeismByDepartment: byDepartment.sort((a, b) => b.absenteeismRate - a.absenteeismRate),
+      // Todos os departamentos do âmbito, mesmo os sem registos no período (0%).
+      absenteeismByDepartment: [
+        ...byDepartment,
+        ...[...depName.values()]
+          .filter(name => !perDep.has(name))
+          .map(name => ({
+            name,
+            expected: 0,
+            absent: 0,
+            late: 0,
+            absenteeismRate: 0,
+            presenceRate: 0,
+          })),
+      ].sort((a, b) => b.absenteeismRate - a.absenteeismRate || a.name.localeCompare(b.name)),
       latenessByWeekday,
       overtimeByMonth,
       timeBankEvolution,

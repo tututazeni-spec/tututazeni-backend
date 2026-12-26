@@ -475,6 +475,42 @@ export class AbsenceCalendarFilterDto {
   managerId?: number;
   @ApiPropertyOptional() @IsOptional() @IsInt() @Type(() => Number) userId?: number;
   @ApiPropertyOptional() @IsOptional() @IsString() leaveTypeCode?: string;
+  @ApiPropertyOptional({
+    enum: [
+      'LEAVE',
+      'VALIDATED_ABSENCE',
+      'JUSTIFIED_ABSENCE',
+      'COMPENSATION',
+      'TRAINING',
+      'EVENT',
+      'RESERVED',
+      'DAY_OFF',
+      'SHIFT',
+    ],
+    description: 'Mostrar só uma das 9 categorias do calendário',
+  })
+  @IsOptional()
+  @IsIn([
+    'LEAVE',
+    'VALIDATED_ABSENCE',
+    'JUSTIFIED_ABSENCE',
+    'COMPENSATION',
+    'TRAINING',
+    'EVENT',
+    'RESERVED',
+    'DAY_OFF',
+    'SHIFT',
+  ])
+  category?:
+    | 'LEAVE'
+    | 'VALIDATED_ABSENCE'
+    | 'JUSTIFIED_ABSENCE'
+    | 'COMPENSATION'
+    | 'TRAINING'
+    | 'EVENT'
+    | 'RESERVED'
+    | 'DAY_OFF'
+    | 'SHIFT';
 }
 
 // ─── §7 Aprovações ────────────────────────────────────────────────────────────

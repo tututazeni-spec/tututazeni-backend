@@ -471,6 +471,13 @@ export class OvertimeService {
       }),
     ]);
     const users = await this.ctx.usersByIds(byUser.map(b => b.userId));
+    // Só o 1.º lugar mostra fotografia no cartão: evita enviar até 10 avatares (data-URL) por pedido.
+    const leaderPhoto = byUser[0]
+      ? await this.prisma.user.findUnique({
+          where: { id: byUser[0].userId },
+          select: { avatarUrl: true },
+        })
+      : null;
     const depIds = [
       ...new Set([...users.values()].map(u => u.departmentId).filter((v): v is number => !!v)),
     ];
@@ -491,10 +498,11 @@ export class OvertimeService {
       // O custo deriva de salários: só RH/administração o vêem.
       estimatedCost: isTaAdmin(user) ? Number(approved._sum.estimatedCost ?? 0) : null,
       pendingRequests: pending,
-      topEmployees: byUser.map(b => ({
+      topEmployees: byUser.map((b, i) => ({
         userId: b.userId,
         fullName: users.get(b.userId)?.fullName ?? `#${b.userId}`,
         minutes: b._sum.minutes ?? 0,
+        avatarUrl: i === 0 ? (leaderPhoto?.avatarUrl ?? null) : null,
       })),
       topDepartments: [...byDept.entries()]
         .map(([name, minutes]) => ({ name, minutes }))

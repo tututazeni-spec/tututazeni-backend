@@ -28,7 +28,10 @@ const BATCHES = [
   // sua app Nest completa, e o registo de módulos do Jest retém ~1 GB por spec —
   // no mesmo processo esgotava os 8 GB ao 7.º (run 39332615778, #395). Entradas
   // com '/' são usadas como regex de caminho em vez de nome de pasta.
-  ['certificates/certificates-(admin|api|issuance|lifecycle)\.integration'],
+  // admin|api|issuance|lifecycle juntos esgotaram os 8 GB em CI (run 51547394700, #485)
+  // — partido em dois processos.
+  ['certificates/certificates-(admin|api)\.integration'],
+  ['certificates/certificates-(issuance|lifecycle)\.integration'],
   ['certificates/certificates-(recycling|scope|templates)\.integration'],
   ['certificates/certificates-(schema|lifecycle-schema|templates-schema)\.integration'],
   ['certification', 'competencies', 'competency-map', 'content-library'],

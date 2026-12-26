@@ -26,23 +26,36 @@ import {
   TEAM_ROLES,
 } from './leave-scope.helper';
 import { csvCell } from '../common/utils/csv-safe.util';
+import { resolveDefaultTenantId } from '../common/helpers/tenant.helper';
 
 const DAY_MS = 24 * 3600 * 1000;
 const MAX_LISTED = 200;
-const UNAVAILABLE = { code: 'UNAVAILABLE', name: 'Indisponível', color: '#94A3B8' };
 
-const ABSENCE_LABELS: Record<string, string> = {
-  JUSTIFIED_ABSENCE: 'Falta justificada',
-  UNJUSTIFIED_ABSENCE: 'Falta injustificada',
-  LATE: 'Atraso',
-  EARLY_DEPARTURE: 'Saída antecipada',
-  PARTIAL_ABSENCE: 'Ausência parcial',
-  HEALTH_ABSENCE: 'Ausência por motivo de saúde',
-  AUTHORIZED_ABSENCE: 'Ausência autorizada',
-  PERSONAL_ABSENCE: 'Ausência por motivo pessoal',
-  NO_SHOW: 'Não comparência',
-  OTHER: 'Outra ocorrência',
-};
+/**
+ * Categorias do calendário (e só estas). Cada entrada pertence a exactamente uma.
+ * `absence` = conta como ausente na cobertura/sobreposições; as restantes
+ * (formação, eventos, folga, turno) são informação de agenda, não ausência.
+ */
+export const CALENDAR_CATEGORIES = {
+  LEAVE: { name: 'Férias / licenças', color: '#2563EB', absence: true },
+  VALIDATED_ABSENCE: { name: 'Faltas validadas', color: '#DC2626', absence: true },
+  JUSTIFIED_ABSENCE: { name: 'Faltas justificadas', color: '#F59E0B', absence: true },
+  COMPENSATION: { name: 'Compensação de horas', color: '#7C3AED', absence: true },
+  TRAINING: { name: 'Formação', color: '#0891B2', absence: false },
+  EVENT: { name: 'Eventos', color: '#DB2777', absence: false },
+  RESERVED: { name: 'Ausente (motivo reservado)', color: '#94A3B8', absence: true },
+  DAY_OFF: { name: 'Folga', color: '#84CC16', absence: false },
+  SHIFT: { name: 'Turno', color: '#0F1F3D', absence: false },
+} as const;
+export type CalendarCategory = keyof typeof CALENDAR_CATEGORIES;
+export const CALENDAR_CATEGORY_CODES = Object.keys(CALENDAR_CATEGORIES) as CalendarCategory[];
+
+/** Teto de linhas de turno/folga por pedido (vista anual de toda a organização). */
+const MAX_SHIFT_ROWS = 5000;
+const ABSENT_STATUSES = [
+  AbsenceJustificationStatus.VALIDATED,
+  AbsenceJustificationStatus.SUBMITTED,
+];
 
 const dayKey = (d: Date) => d.toISOString().slice(0, 10);
 const addDays = (d: Date, n: number) => new Date(d.getTime() + n * DAY_MS);
@@ -73,7 +86,7 @@ export function calendarRange(view: CalendarView, anchor: Date): { from: Date; t
 
 export interface CalendarEntry {
   id: string;
-  kind: 'LEAVE' | 'ABSENCE';
+  category: CalendarCategory;
   userId: number;
   userName: string;
   departmentId: number | null;
@@ -119,7 +132,33 @@ export class LeaveAbsenceCalendarService {
       department: { select: { name: true } },
     } as const;
 
-    const [leaves, absences, types, headcounts, departments, policies] = await Promise.all([
+    // Tabelas de assiduidade (compensações, turnos) não têm relação com User:
+    // filtram-se por tenant + lista de ids dentro do âmbito do visualizador.
+    const tenantId = await resolveDefaultTenantId(this.prisma);
+    const wanted = (cat: CalendarCategory) => !filters.category || filters.category === cat;
+    const needAgenda = !filters.leaveTypeCode;
+    const scopedIds =
+      needAgenda &&
+      (wanted('COMPENSATION') || wanted('RESERVED') || wanted('SHIFT') || wanted('DAY_OFF'))
+        ? (await this.prisma.read.user.findMany({ where: userWhere, select: { id: true } })).map(
+            u => u.id,
+          )
+        : [];
+    const dayAfterTo = addDays(to, 1);
+
+    const [
+      leaves,
+      absences,
+      types,
+      headcounts,
+      departments,
+      policies,
+      compensations,
+      trainings,
+      events,
+      shifts,
+      templates,
+    ] = await Promise.all([
       this.prisma.read.leaveRequest.findMany({
         where: leaveWhere,
         select: {
@@ -141,11 +180,12 @@ export class LeaveAbsenceCalendarService {
         : this.prisma.read.absenceRecord.findMany({
             where: {
               user: userWhere,
-              justificationStatus: AbsenceJustificationStatus.VALIDATED,
+              justificationStatus: { in: ABSENT_STATUSES },
               date: { gte: from, lte: to },
             },
             select: {
               id: true,
+              justificationStatus: true,
               userId: true,
               date: true,
               startTime: true,
@@ -169,7 +209,114 @@ export class LeaveAbsenceCalendarService {
         where: { active: true },
         select: { department: true, maxAbsencePercent: true },
       }),
+      // Compensação de horas aprovada (banco de horas).
+      needAgenda && scopedIds.length && (wanted('COMPENSATION') || wanted('RESERVED'))
+        ? this.prisma.read.attTimeBankCompensation.findMany({
+            where: {
+              tenantId,
+              userId: { in: scopedIds },
+              status: 'APPROVED',
+              date: { gte: from, lte: to },
+            },
+            select: { id: true, userId: true, date: true, startTime: true, endTime: true },
+            orderBy: { date: 'asc' },
+          })
+        : Promise.resolve([]),
+      // Formação: sessões publicadas em que o colaborador está inscrito/presente.
+      needAgenda && wanted('TRAINING')
+        ? this.prisma.read.trainingParticipant.findMany({
+            where: {
+              user: userWhere,
+              status: { in: ['REGISTERED', 'ATTENDED', 'COMPLETED'] },
+              session: {
+                published: true,
+                sessionDate: { lt: dayAfterTo },
+                OR: [
+                  { sessionEndDate: { gte: from } },
+                  { sessionEndDate: null, sessionDate: { gte: from } },
+                ],
+              },
+            },
+            select: {
+              id: true,
+              userId: true,
+              user: { select: userSelect },
+              session: {
+                select: {
+                  title: true,
+                  sessionDate: true,
+                  sessionEndDate: true,
+                  training: { select: { title: true } },
+                },
+              },
+            },
+            take: MAX_SHIFT_ROWS,
+          })
+        : Promise.resolve([]),
+      // Eventos: participação confirmada ou com presença registada.
+      needAgenda && wanted('EVENT')
+        ? this.prisma.read.eventParticipant.findMany({
+            where: {
+              user: userWhere,
+              status: { in: ['CONFIRMED', 'PRESENT'] },
+              event: {
+                status: { in: ['PUBLISHED', 'LIVE', 'ENDED'] },
+                startAt: { lt: dayAfterTo },
+                endAt: { gte: from },
+              },
+            },
+            select: {
+              id: true,
+              userId: true,
+              user: { select: userSelect },
+              event: { select: { title: true, startAt: true, endAt: true } },
+            },
+            take: MAX_SHIFT_ROWS,
+          })
+        : Promise.resolve([]),
+      // Turnos e folgas publicados (folga = atribuição sem modelo de turno).
+      needAgenda && scopedIds.length && (wanted('SHIFT') || wanted('DAY_OFF'))
+        ? this.prisma.read.attShiftAssignment.findMany({
+            where: {
+              tenantId,
+              userId: { in: scopedIds },
+              status: 'PUBLISHED',
+              date: { gte: from, lte: to },
+            },
+            select: { id: true, userId: true, date: true, templateId: true },
+            orderBy: { date: 'asc' },
+            take: MAX_SHIFT_ROWS,
+          })
+        : Promise.resolve([]),
+      this.prisma.read.attShiftTemplate.findMany({
+        where: { tenantId },
+        select: { id: true, name: true, startTime: true, endTime: true },
+      }),
     ]);
+
+    // Dados do colaborador para linhas sem relação com User (compensações, turnos).
+    const loose = new Set<number>([
+      ...compensations.map(c => c.userId),
+      ...shifts.map(x => x.userId),
+    ]);
+    const looseUsers = loose.size
+      ? await this.prisma.read.user.findMany({
+          where: { id: { in: [...loose] } },
+          select: userSelect,
+        })
+      : [];
+    const userById = new Map(looseUsers.map(u => [u.id, u]));
+    const templateById = new Map(templates.map(t => [t.id, t]));
+    const lite = (u: {
+      fullName: string;
+      departmentId: number | null;
+      department: { name: string } | null;
+    }) => ({
+      userName: u.fullName,
+      departmentId: u.departmentId,
+      department: u.department?.name ?? null,
+    });
+    const cat = (c: CalendarCategory) => CALENDAR_CATEGORIES[c];
 
     const typeByCode = new Map(types.map(t => [t.code, t]));
     const entries: CalendarEntry[] = [];
@@ -177,19 +324,15 @@ export class LeaveAbsenceCalendarService {
     for (const l of leaves) {
       const t = typeByCode.get(l.leaveTypeCode);
       const visible = org || l.userId === viewer.id || l.leaveTypeCode === VACATION_CODE;
-      const shown = visible
-        ? { code: l.leaveTypeCode, name: t?.name ?? l.leaveTypeCode, color: t?.color ?? null }
-        : UNAVAILABLE;
+      const category: CalendarCategory = visible ? 'LEAVE' : 'RESERVED';
       entries.push({
         id: `L-${l.id}`,
-        kind: 'LEAVE',
+        category,
         userId: l.userId,
-        userName: l.user.fullName,
-        departmentId: l.user.departmentId,
-        department: l.user.department?.name ?? null,
-        typeCode: shown.code,
-        typeName: shown.name,
-        color: shown.color,
+        ...lite(l.user),
+        typeCode: visible ? l.leaveTypeCode : 'RESERVED',
+        typeName: visible ? (t?.name ?? l.leaveTypeCode) : cat('RESERVED').name,
+        color: cat(category).color,
         startDate: dayKey(l.startDate),
         endDate: dayKey(l.endDate),
         partial: l.durationMode !== 'FULL_DAY',
@@ -199,24 +342,105 @@ export class LeaveAbsenceCalendarService {
     }
     for (const a of absences) {
       const visible = canSeeSensitive(viewer, a.userId);
+      // Validada → «Faltas validadas»; justificação entregue → «Faltas justificadas».
+      const category: CalendarCategory = !visible
+        ? 'RESERVED'
+        : a.justificationStatus === AbsenceJustificationStatus.VALIDATED
+          ? 'VALIDATED_ABSENCE'
+          : 'JUSTIFIED_ABSENCE';
       entries.push({
         id: `A-${a.id}`,
-        kind: 'ABSENCE',
+        category,
         userId: a.userId,
-        userName: a.user.fullName,
-        departmentId: a.user.departmentId,
-        department: a.user.department?.name ?? null,
-        typeCode: visible ? a.occurrenceType : UNAVAILABLE.code,
-        typeName: visible
-          ? (a.customCategory ?? ABSENCE_LABELS[a.occurrenceType])
-          : UNAVAILABLE.name,
-        color: visible ? null : UNAVAILABLE.color,
+        ...lite(a.user),
+        typeCode: visible ? a.occurrenceType : 'RESERVED',
+        typeName: cat(category).name,
+        color: cat(category).color,
         startDate: dayKey(a.date),
         endDate: dayKey(a.date),
         partial: !!a.startTime,
         startTime: a.startTime,
         endTime: a.endTime,
       });
+    }
+    for (const c of compensations) {
+      const u = userById.get(c.userId);
+      if (!u) continue;
+      const visible = canSeeSensitive(viewer, c.userId) || isPrivileged(viewer, TEAM_ROLES);
+      const category: CalendarCategory = visible ? 'COMPENSATION' : 'RESERVED';
+      entries.push({
+        id: `C-${c.id}`,
+        category,
+        userId: c.userId,
+        ...lite(u),
+        typeCode: category,
+        typeName: cat(category).name,
+        color: cat(category).color,
+        startDate: dayKey(c.date),
+        endDate: dayKey(c.date),
+        partial: !!c.startTime,
+        startTime: c.startTime,
+        endTime: c.endTime,
+      });
+    }
+    for (const t of trainings) {
+      const start = dayUtc(t.session.sessionDate);
+      const end = t.session.sessionEndDate ? dayUtc(t.session.sessionEndDate) : start;
+      entries.push({
+        id: `T-${t.id}`,
+        category: 'TRAINING',
+        userId: t.userId,
+        ...lite(t.user),
+        typeCode: 'TRAINING',
+        typeName: t.session.title ?? t.session.training.title,
+        color: cat('TRAINING').color,
+        startDate: dayKey(start),
+        endDate: dayKey(end < start ? start : end),
+        partial: false,
+        startTime: null,
+        endTime: null,
+      });
+    }
+    for (const ev of events) {
+      entries.push({
+        id: `E-${ev.id}`,
+        category: 'EVENT',
+        userId: ev.userId,
+        ...lite(ev.user),
+        typeCode: 'EVENT',
+        typeName: ev.event.title,
+        color: cat('EVENT').color,
+        startDate: dayKey(ev.event.startAt),
+        endDate: dayKey(ev.event.endAt),
+        partial: false,
+        startTime: null,
+        endTime: null,
+      });
+    }
+    for (const sh of shifts) {
+      const u = userById.get(sh.userId);
+      if (!u) continue;
+      const tpl = sh.templateId ? templateById.get(sh.templateId) : undefined;
+      const category: CalendarCategory = tpl ? 'SHIFT' : 'DAY_OFF';
+      entries.push({
+        id: `S-${sh.id}`,
+        category,
+        userId: sh.userId,
+        ...lite(u),
+        typeCode: category,
+        typeName: tpl ? tpl.name : cat('DAY_OFF').name,
+        color: cat(category).color,
+        startDate: dayKey(sh.date),
+        endDate: dayKey(sh.date),
+        partial: !!tpl,
+        startTime: tpl?.startTime ?? null,
+        endTime: tpl?.endTime ?? null,
+      });
+    }
+    // Só as categorias pedidas (filtro «Categoria»); sem filtro, todas as nove.
+    if (filters.category) {
+      for (let i = entries.length - 1; i >= 0; i--)
+        if (entries[i].category !== filters.category) entries.splice(i, 1);
     }
 
     // ── Cobertura e sobreposições (só dias úteis, descontados os feriados)
@@ -236,6 +460,8 @@ export class LeaveAbsenceCalendarService {
 
     const absentByDay = new Map<string, Map<number | null, Set<number>>>();
     for (const e of entries) {
+      // Formação, eventos, folga e turno não são ausência: não contam na cobertura.
+      if (!CALENDAR_CATEGORIES[e.category].absence) continue;
       let cur = dayUtc(e.startDate) < from ? from : dayUtc(e.startDate);
       const last = dayUtc(e.endDate) > to ? to : dayUtc(e.endDate);
       for (; cur <= last; cur = addDays(cur, 1)) {
