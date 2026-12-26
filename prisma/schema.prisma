@@ -15829,6 +15829,16 @@ enum RecruitmentRequisitionReason {
   NEW_POSITION
 }
 
+enum RecruitmentExperienceLevel {
+  NONE
+  INTERNSHIP
+  JUNIOR
+  MID
+  SENIOR
+  SPECIALIST
+  EXECUTIVE
+}
+
 enum RecruitmentPriority {
   LOW
   MEDIUM
@@ -16096,6 +16106,7 @@ model JobRequisition {
   deadline           DateTime?
   priority           RecruitmentPriority          @default(MEDIUM)
   justification      String?                      @db.Text
+  desiredSkills      Json?
   attachments        Json?
   status             RecruitmentRequisitionStatus @default(DRAFT)
   currentStep        Int                          @default(0)
@@ -16137,53 +16148,89 @@ model RequisitionApproval {
 
 // ─── 2.2 Gestão de vagas ───
 model Vacancy {
-  id                    String                       @id @default(cuid())
-  tenantId              String
-  code                  String
-  slug                  String?
-  requisitionId         String?
-  title                 String
-  description           String?                      @db.Text
-  mission               String?                      @db.Text
-  responsibilities      String?                      @db.Text
-  mandatoryRequirements Json?
-  desirableRequirements Json?
-  technicalSkills       Json?
-  behavioralSkills      Json?
-  languages             Json?
-  education             String?
-  experience            String?
-  benefits              String?                      @db.Text
-  salaryMin             Decimal?                     @db.Decimal(14, 2)
-  salaryMax             Decimal?                     @db.Decimal(14, 2)
-  salaryVisible         Boolean                      @default(false)
-  currency              String                       @default("AOA")
-  location              String?
-  workMode              WorkMode?
-  contractType          ContractType?
-  openingDate           DateTime?
-  closingDate           DateTime?
-  departmentId          Int?
-  positionId            Int?
-  recruiterId           Int?
-  hiringManagerId       Int?
-  headcount             Int                          @default(1)
-  visibility            RecruitmentVacancyVisibility @default(EXTERNAL)
-  status                RecruitmentVacancyStatus     @default(DRAFT)
+  id                        String                       @id @default(cuid())
+  tenantId                  String
+  code                      String
+  slug                      String?
+  requisitionId             String?
+  title                     String
+  description               String?                      @db.Text
+  mission                   String?                      @db.Text
+  responsibilities          String?                      @db.Text
+  mandatoryRequirements     Json?
+  desirableRequirements     Json?
+  technicalSkills           Json?
+  behavioralSkills          Json?
+  languages                 Json?
+  education                 String?
+  experience                String?
+  benefits                  String?                      @db.Text
+  // Classificação, descrição estruturada, requisitos obrigatórios/preferenciais e condições
+  professionalArea          String?
+  professionalCategory      String?
+  educationField            String?
+  minExperienceYears        Int?
+  desiredExperienceYears    Int?
+  summary                   String?                      @db.Text
+  dailyActivities           String?                      @db.Text
+  expectedResults           String?                      @db.Text
+  challenges                String?                      @db.Text
+  teamInfo                  String?                      @db.Text
+  companyOffer              String?                      @db.Text
+  careerProgression         String?                      @db.Text
+  preferredTechnicalSkills  Json?
+  preferredBehavioralSkills Json?
+  preferredLanguages        Json?
+  certifications            Json?
+  preferredCertifications   Json?
+  subsidies                 Json?
+  additionalBenefits        Json?
+  // Motivo/prioridade, conhecimentos, localização detalhada, condições e remuneração
+  hiringReason              RecruitmentRequisitionReason?
+  priority                  RecruitmentPriority          @default(MEDIUM)
+  specificKnowledge         Json?
+  country                   String?
+  province                  String?
+  municipality              String?
+  workAddress               String?
+  workSchedule              String?
+  workRegime                String?
+  travelAvailability        Boolean?
+  commuteAvailability       Boolean?
+  relocationAvailability    Boolean?
+  salaryPeriod              String?
+  salaryNegotiable          Boolean                      @default(false)
+  compensationRegime        String?
+  salaryMin                 Decimal?                     @db.Decimal(14, 2)
+  salaryMax                 Decimal?                     @db.Decimal(14, 2)
+  salaryVisible             Boolean                      @default(false)
+  currency                  String                       @default("AOA")
+  location                  String?
+  workMode                  WorkMode?
+  contractType              ContractType?
+  openingDate               DateTime?
+  closingDate               DateTime?
+  departmentId              Int?
+  positionId                Int?
+  recruiterId               Int?
+  hiringManagerId           Int?
+  headcount                 Int                          @default(1)
+  visibility                RecruitmentVacancyVisibility @default(EXTERNAL)
+  status                    RecruitmentVacancyStatus     @default(DRAFT)
   // Perguntas eliminatórias + formulário de candidatura + critérios do scorecard
-  knockoutQuestions     Json?
-  applicationForm       Json?
-  scorecardCriteria     Json?
-  publishedAt           DateTime?
-  closedAt              DateTime?
-  createdById           Int
-  createdAt             DateTime                     @default(now())
-  updatedAt             DateTime                     @updatedAt
-  tenant                TenantConfig                 @relation(fields: [tenantId], references: [id])
-  requisition           JobRequisition?              @relation(fields: [requisitionId], references: [id])
-  channels              VacancyChannel[]
-  stages                ApplicationStage[]
-  applications          JobApplication[]
+  knockoutQuestions         Json?
+  applicationForm           Json?
+  scorecardCriteria         Json?
+  publishedAt               DateTime?
+  closedAt                  DateTime?
+  createdById               Int
+  createdAt                 DateTime                     @default(now())
+  updatedAt                 DateTime                     @updatedAt
+  tenant                    TenantConfig                 @relation(fields: [tenantId], references: [id])
+  requisition               JobRequisition?              @relation(fields: [requisitionId], references: [id])
+  channels                  VacancyChannel[]
+  stages                    ApplicationStage[]
+  applications              JobApplication[]
 
   @@unique([tenantId, code])
   @@unique([tenantId, slug])
@@ -16236,6 +16283,18 @@ model Candidate {
   currency           String                     @default("AOA")
   availability       String?
   mobility           String?
+  // Ficha de registo manual: fotografia (data URL redimensionado), contactos e perfil
+  photoUrl           String?                    @db.Text
+  country            String?
+  linkedinUrl        String?
+  portfolioUrl       String?
+  currentCompany     String?
+  professionalArea   String?
+  experienceLevel    RecruitmentExperienceLevel?
+  yearsOfExperience  Int?
+  academicLevel      String?
+  academicBackground String?
+  initialRating      Int?
   source             RecruitmentSource          @default(PORTAL)
   sourceDetail       String?
   // Candidato interno (colaborador) e quem o indicou
@@ -16334,6 +16393,9 @@ model JobApplication {
   score             Decimal?                      @db.Decimal(5, 2)
   rejectionReason   String?
   rejectionNote     String?                       @db.Text
+  // Atribuição no registo manual: recrutador responsável e prioridade
+  recruiterId       Int?
+  priority          RecruitmentPriority?
   // Link seguro da área do candidato (guarda-se só o hash SHA-256)
   accessTokenHash   String?                       @unique
   appliedAt         DateTime                      @default(now())

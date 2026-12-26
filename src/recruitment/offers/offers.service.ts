@@ -14,7 +14,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
-import { Prisma, RecruitmentApprovalRole } from '@prisma/client';
+import { ContractType, Prisma, RecruitmentApprovalRole } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { MailService } from '../../mail/mail.service';
 import { NotificationsService } from '../../notifications/notifications.service';
@@ -49,7 +49,7 @@ const INCLUDE = {
       status: true,
       candidateId: true,
       vacancyId: true,
-      candidate: { select: { id: true, fullName: true, email: true } },
+      candidate: { select: { id: true, fullName: true, email: true, photoUrl: true } },
       vacancy: {
         select: {
           id: true,
@@ -66,6 +66,17 @@ const INCLUDE = {
 } satisfies Prisma.JobOfferInclude;
 
 type OfferRow = Prisma.JobOfferGetPayload<{ include: typeof INCLUDE }>;
+/** Como o contrato aparece escrito na carta PDF. */
+const CONTRACT_PHRASE: Record<ContractType, string> = {
+  INDEFINITE: 'contrato por tempo indeterminado',
+  FIXED_TERM: 'contrato por prazo certo',
+  UNCERTAIN_TERM: 'contrato por prazo incerto',
+  APPRENTICESHIP: 'contrato de aprendizagem',
+  INTERNSHIP: 'contrato de estágio',
+  SERVICE_PROVISION: 'contrato de prestação de serviços',
+  TEMPORARY_PLACEMENT: 'contrato de trabalho temporário',
+  PART_TIME: 'contrato a tempo parcial',
+};
 const EDITABLE: readonly string[] = ['DRAFT', 'NEGOTIATING'];
 const LIVE: readonly string[] = ['SENT', 'NEGOTIATING'];
 
@@ -380,7 +391,7 @@ export class OffersService {
       salary: money(o.salary),
       allowances,
       benefits: Array.isArray(o.benefits) ? (o.benefits as unknown[]).map(String) : [],
-      contractType: o.contractType ?? undefined,
+      contractType: o.contractType ? CONTRACT_PHRASE[o.contractType] : undefined,
       startDate: o.startDate?.toLocaleDateString('pt-PT'),
       validUntil: o.validUntil?.toLocaleDateString('pt-PT'),
       specialConditions: o.specialConditions ?? undefined,

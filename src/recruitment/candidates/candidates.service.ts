@@ -3,6 +3,7 @@
 // deteção de duplicados, fusão de perfis, anonimização e exportação (portabilidade).
 import { createHash } from 'crypto';
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   Injectable,
@@ -16,13 +17,16 @@ import { decryptPii, encryptPii } from '../../common/security/pii-crypto';
 import { RecruitmentAuditService } from '../recruitment-audit.service';
 import { RecruitmentSettingsService } from '../settings/recruitment-settings.service';
 import { RECRUITMENT_AUDIT } from '../recruitment.constants';
+import { ApplicationsService } from '../applications/applications.service';
+import { extractCvText } from '../cv-screening/cv-text.extractor';
+import { CvPrefill, prefillFromCvText } from './cv-prefill';
 import { assertCanWrite, isRecruitmentAdmin, pageParams, roleNameOf } from '../recruitment-access';
 import {
   AddConsentDto,
   AddDocumentDto,
   AnonymizeCandidateDto,
   CandidateQueryDto,
-  CreateCandidateDto,
+  RegisterCandidateDto,
   UpdateCandidateDto,
 } from './candidates.dto';
 
@@ -40,15 +44,37 @@ export class CandidatesService {
     private readonly prisma: PrismaService,
     private readonly settings: RecruitmentSettingsService,
     private readonly audit: RecruitmentAuditService,
+    private readonly applications: ApplicationsService,
   ) {}
 
   // ─── Criação e consulta ──────────────────────────────────────────────────
 
-  async create(user: CurrentUserData, dto: CreateCandidateDto) {
+  async create(user: CurrentUserData, dto: RegisterCandidateDto) {
     this.assertAdmin(user);
     const tenantId = await this.settings.resolveTenantId();
-    const { consentObtained: _c, retentionDays, documentNumber, birthDate, ...fields } = dto;
+    const {
+      consentObtained: _c,
+      retentionDays,
+      documentNumber,
+      birthDate,
+      vacancyId,
+      stageId,
+      recruiterId,
+      priority,
+      internalNote,
+      cv,
+      cvFileName,
+      ...fields
+    } = dto;
     const email = dto.email.trim().toLowerCase();
+
+    if (!vacancyId && (stageId || recruiterId || priority || internalNote)) {
+      throw new BadRequestException(
+        'Escolha a vaga para atribuir recrutador, prioridade, etapa ou nota interna.',
+      );
+    }
+    // Valida a vaga antes de criar o candidato, para não deixar um perfil órfão.
+    if (vacancyId) await this.assertVacancyAcceptsApplications(tenantId, vacancyId, stageId);
 
     await this.assertNoDuplicate(tenantId, email, documentNumber);
     const cfg = await this.settings.get();
@@ -72,13 +98,99 @@ export class CandidatesService {
             retentionUntil: new Date(Date.now() + days * DAY_MS),
           },
         },
+        documents: cv
+          ? {
+              create: {
+                tenantId,
+                type: 'CV',
+                fileName: cvFileName ?? 'CV',
+                fileUrl: cv,
+                mimeType: cv.slice(5, cv.indexOf(';')) || null,
+              },
+            }
+          : undefined,
       },
       include: { documents: true, consents: true },
     });
     await this.audit.log(user.id, 'CREATE', RECRUITMENT_AUDIT.candidate, created.id, {
       source: created.source,
     });
-    return this.present(created, user);
+
+    let applicationId: string | undefined;
+    if (vacancyId) {
+      const app = await this.applications.create(user, {
+        candidateId: created.id,
+        vacancyId,
+        stageId,
+        recruiterId,
+        priority,
+      });
+      applicationId = app.id;
+      if (internalNote?.trim()) {
+        await this.applications.addNote(user, app.id, {
+          body: internalNote.trim(),
+          isPrivate: true,
+        });
+      }
+    }
+    return { ...this.present(created, user), applicationId };
+  }
+
+  /** CV → sugestões para pré-preencher o formulário (regras locais; nada sai para IA externa). */
+  async parseCv(user: CurrentUserData, cv: string): Promise<CvPrefill> {
+    this.assertAdmin(user);
+    let text: string;
+    try {
+      text = await extractCvText(cv);
+    } catch (e) {
+      throw new BadRequestException(e instanceof Error ? e.message : 'Não foi possível ler o CV.');
+    }
+    if (text.length < 30) {
+      throw new BadRequestException(
+        'Não foi possível extrair texto deste CV (ficheiro digitalizado?). Preencha os campos manualmente.',
+      );
+    }
+    return prefillFromCvText(text);
+  }
+
+  /** Aviso prévio de duplicado (e-mail ou telefone) enquanto o recrutador preenche o formulário. */
+  async checkDuplicate(user: CurrentUserData, email?: string, phone?: string) {
+    this.assertAdmin(user);
+    const tenantId = await this.settings.resolveTenantId();
+    const or: Prisma.CandidateWhereInput[] = [];
+    if (email?.trim()) or.push({ email: email.trim().toLowerCase() });
+    if (phone?.trim()) or.push({ phone: phone.trim() });
+    if (or.length === 0) return { duplicate: null };
+    const found = await this.prisma.candidate.findFirst({
+      where: { tenantId, anonymizedAt: null, mergedIntoId: null, OR: or },
+      select: { id: true, fullName: true, email: true, phone: true },
+    });
+    if (!found) return { duplicate: null };
+    return {
+      duplicate: {
+        id: found.id,
+        fullName: found.fullName,
+        field: found.email === email?.trim().toLowerCase() ? 'email' : 'phone',
+      },
+    };
+  }
+
+  private async assertVacancyAcceptsApplications(
+    tenantId: string,
+    vacancyId: string,
+    stageId?: string,
+  ): Promise<void> {
+    const vacancy = await this.prisma.vacancy.findFirst({
+      where: { id: vacancyId, tenantId },
+      select: { status: true, stages: { select: { id: true } } },
+    });
+    if (!vacancy) throw new NotFoundException('Vaga não encontrada.');
+    if (vacancy.status !== 'PUBLISHED' && vacancy.status !== 'PAUSED') {
+      throw new ConflictException('Só é possível candidatar a vagas publicadas ou pausadas.');
+    }
+    if (stageId && !vacancy.stages.some(st => st.id === stageId)) {
+      throw new NotFoundException('Etapa não encontrada nesta vaga.');
+    }
   }
 
   async list(user: CurrentUserData, query: CandidateQueryDto) {

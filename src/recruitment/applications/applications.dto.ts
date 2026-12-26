@@ -16,7 +16,7 @@ import {
   Min,
   ValidateNested,
 } from 'class-validator';
-import { RecruitmentApplicationStatus } from '@prisma/client';
+import { RecruitmentApplicationStatus, RecruitmentPriority } from '@prisma/client';
 import { BaseFilterDto } from '../../common/dtos/pagination.dto';
 
 export class ApplicationAnswerDto {
@@ -55,6 +55,23 @@ export class CreateApplicationDto {
   @ValidateNested({ each: true })
   @Type(() => ApplicationAnswerDto)
   answers?: ApplicationAnswerDto[];
+
+  @ApiPropertyOptional({ description: 'Etapa inicial (omissão: a primeira da vaga).' })
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  stageId?: string;
+
+  @ApiPropertyOptional({ description: 'Recrutador responsável (utilizador).' })
+  @IsOptional()
+  @IsInt()
+  @Type(() => Number)
+  recruiterId?: number;
+
+  @ApiPropertyOptional({ enum: RecruitmentPriority })
+  @IsOptional()
+  @IsEnum(RecruitmentPriority)
+  priority?: RecruitmentPriority;
 }
 
 export class ApplicationQueryDto extends BaseFilterDto {

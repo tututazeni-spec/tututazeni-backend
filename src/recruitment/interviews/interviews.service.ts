@@ -37,7 +37,7 @@ const INCLUDE = {
     select: {
       id: true,
       vacancyId: true,
-      candidate: { select: { id: true, fullName: true, email: true } },
+      candidate: { select: { id: true, fullName: true, email: true, photoUrl: true } },
       vacancy: { select: { id: true, code: true, title: true, scorecardCriteria: true } },
     },
   },

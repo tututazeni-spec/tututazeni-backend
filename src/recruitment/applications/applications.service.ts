@@ -69,7 +69,7 @@ export class ApplicationsService {
       this.prisma.candidate.findFirst({ where: { id: dto.candidateId, tenantId } }),
       this.prisma.vacancy.findFirst({
         where: { id: dto.vacancyId, tenantId },
-        include: { stages: { orderBy: { order: 'asc' }, take: 1 } },
+        include: { stages: { orderBy: { order: 'asc' } } },
       }),
     ]);
     if (!candidate || candidate.anonymizedAt)
@@ -81,7 +81,10 @@ export class ApplicationsService {
     await this.assertValidConsent(tenantId, candidate.id);
 
     const knockoutPassed = this.evaluateKnockout(vacancy.knockoutQuestions, dto.answers);
-    const first = vacancy.stages[0];
+    const first = dto.stageId
+      ? vacancy.stages.find(st => st.id === dto.stageId)
+      : vacancy.stages[0];
+    if (dto.stageId && !first) throw new NotFoundException('Etapa não encontrada nesta vaga.');
     try {
       const created = await this.prisma.jobApplication.create({
         data: {
@@ -89,6 +92,8 @@ export class ApplicationsService {
           vacancyId: vacancy.id,
           candidateId: candidate.id,
           stageId: first?.id,
+          recruiterId: dto.recruiterId,
+          priority: dto.priority,
           coverLetter: dto.coverLetter,
           answers: dto.answers ? (dto.answers as unknown as Prisma.InputJsonValue) : undefined,
           knockoutPassed,

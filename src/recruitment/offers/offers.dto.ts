@@ -73,7 +73,7 @@ export class CreateOfferDto {
   @ApiPropertyOptional({ type: [String] })
   @IsOptional()
   @IsArray()
-  @ArrayMaxSize(20)
+  @ArrayMaxSize(60)
   @IsString({ each: true })
   @MaxLength(200, { each: true })
   benefits?: string[];

@@ -6,6 +6,8 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  forwardRef,
+  Inject,
   Injectable,
   Logger,
   NotFoundException,
@@ -52,6 +54,8 @@ export class TalentPoolService {
     private readonly audit: RecruitmentAuditService,
     private readonly mail: MailService,
     private readonly notifications: NotificationsService,
+    // Ciclo candidatos → candidaturas → banco de talentos: resolvido em diferido.
+    @Inject(forwardRef(() => CandidatesService))
     private readonly candidates: CandidatesService,
   ) {}
 
@@ -131,6 +135,7 @@ export class TalentPoolService {
               fullName: true,
               email: true,
               headline: true,
+              photoUrl: true,
               skills: true,
               residence: true,
             },
@@ -143,6 +148,30 @@ export class TalentPoolService {
       this.prisma.talentPoolMember.count({ where }),
     ]);
     return buildPaginatedResponse(rows, total, page, limit);
+  }
+
+  /** Opções do filtro: catálogo de competências da plataforma + as escritas nos candidatos. */
+  async listSkills(user: CurrentUserData, poolId: string) {
+    this.assertAdmin(user);
+    const pool = await this.findPool(poolId);
+    const [catalog, rows] = await Promise.all([
+      this.prisma.competency.findMany({
+        where: {
+          isActive: true,
+          status: 'ACTIVE',
+          OR: [{ isGlobal: true }, { tenantId: pool.tenantId }],
+        },
+        select: { name: true },
+      }),
+      this.prisma.talentPoolMember.findMany({
+        where: { tenantId: pool.tenantId, poolId, candidate: { anonymizedAt: null } },
+        select: { candidate: { select: { skills: true } } },
+      }),
+    ]);
+    // Sem repetidos por maiúsculas; fica a grafia do candidato, que é a que o filtro compara.
+    const names = [...catalog.map(c => c.name), ...rows.flatMap(r => r.candidate.skills)];
+    const unique = new Map(names.map(n => [n.toLocaleLowerCase('pt'), n]));
+    return [...unique.values()].sort((a, b) => a.localeCompare(b, 'pt'));
   }
 
   async addMember(user: CurrentUserData, poolId: string, dto: AddMemberDto) {
@@ -313,12 +342,27 @@ export class TalentPoolService {
         id: true,
         referralStatus: true,
         addedAt: true,
-        candidate: { select: { fullName: true } },
+        retentionUntil: true,
+        candidate: {
+          select: { fullName: true, email: true, sourceDetail: true, referredById: true },
+        },
       },
       orderBy: { addedAt: 'desc' },
       take: 100,
     });
-    return rows;
+    // Só devolve o que o próprio indicou: após uma fusão de fichas, o candidato
+    // pode passar a ser um registo alheio e o e-mail/nota não lhe pertencem.
+    return rows.map(({ candidate, ...r }) => {
+      const own = candidate.referredById === user.id;
+      return {
+        ...r,
+        candidate: {
+          fullName: candidate.fullName,
+          email: own ? candidate.email : null,
+          note: own ? candidate.sourceDetail : null,
+        },
+      };
+    });
   }
 
   /** Atualiza o estado das indicações de um candidato (ex.: HIRED quando é contratado). */

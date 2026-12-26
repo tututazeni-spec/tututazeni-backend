@@ -182,7 +182,7 @@ export class PdfService {
       .text(
         `Temos o prazer de lhe propor a função de ${data.positionTitle}` +
           `${data.department ? ` no departamento de ${data.department}` : ''}` +
-          `${data.contractType ? `, em regime de contrato ${data.contractType}` : ''}` +
+          `${data.contractType ? `, com ${data.contractType}` : ''}` +
           `${data.startDate ? `, com início previsto em ${data.startDate}` : ''}.`,
         { align: 'justify', lineGap: 6 },
       )
