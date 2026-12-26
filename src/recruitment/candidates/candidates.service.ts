@@ -225,6 +225,7 @@ export class CandidatesService {
           fullName: true,
           email: true,
           phone: true,
+          photoUrl: true,
           headline: true,
           residence: true,
           skills: true,
