@@ -90,10 +90,14 @@ export const PROTECTED_ATTRIBUTES: readonly string[] = [
 /** Fornecedores e limites por omissão. */
 /**
  * Funcionalidades activas por defeito num tenant sem configuração. Excepção deliberada ao opt-in
- * geral (1.4), decidida pelo cliente: 16.9 Documentos já arranca activa — continua sob o
- * interruptor de emergência e o administrador pode desligá-la. As restantes começam desactivadas.
+ * geral (1.4), decidida pelo cliente: 16.9 Documentos e Recrutamento já arrancam activas —
+ * continuam sob o interruptor de emergência e o administrador pode desligá-las. As restantes
+ * começam desactivadas.
  */
-export const DEFAULT_ENABLED_FEATURES: ReadonlySet<AiFeature> = new Set([AiFeature.DOCUMENTS]);
+export const DEFAULT_ENABLED_FEATURES: ReadonlySet<AiFeature> = new Set([
+  AiFeature.DOCUMENTS,
+  AiFeature.RECRUITMENT,
+]);
 
 export const AI_DEFAULTS = {
   providerTimeoutMs: 30_000,

@@ -109,7 +109,9 @@ export class RecruitmentSettingsService {
   ): Record<string, unknown> {
     const out: Record<string, unknown> = {};
     for (const key of Object.keys(dto) as (keyof RecruitmentSettingsView)[]) {
-      out[key] = view[key];
+      const value = view[key];
+      // O AuditLog é append-only: regista que há imagem, nunca o base64 inteiro.
+      out[key] = typeof value === 'string' && value.startsWith('data:') ? '[imagem]' : value;
     }
     return out;
   }

@@ -1,0 +1,21 @@
+-- AlterTable: campos estruturados da vaga (classificação, descrição, requisitos obrigatórios/preferenciais, condições)
+ALTER TABLE "recruitment_vacancies"
+  ADD COLUMN "professionalArea" TEXT,
+  ADD COLUMN "professionalCategory" TEXT,
+  ADD COLUMN "educationField" TEXT,
+  ADD COLUMN "minExperienceYears" INTEGER,
+  ADD COLUMN "desiredExperienceYears" INTEGER,
+  ADD COLUMN "summary" TEXT,
+  ADD COLUMN "dailyActivities" TEXT,
+  ADD COLUMN "expectedResults" TEXT,
+  ADD COLUMN "challenges" TEXT,
+  ADD COLUMN "teamInfo" TEXT,
+  ADD COLUMN "companyOffer" TEXT,
+  ADD COLUMN "careerProgression" TEXT,
+  ADD COLUMN "preferredTechnicalSkills" JSONB,
+  ADD COLUMN "preferredBehavioralSkills" JSONB,
+  ADD COLUMN "preferredLanguages" JSONB,
+  ADD COLUMN "certifications" JSONB,
+  ADD COLUMN "preferredCertifications" JSONB,
+  ADD COLUMN "subsidies" JSONB,
+  ADD COLUMN "additionalBenefits" JSONB;

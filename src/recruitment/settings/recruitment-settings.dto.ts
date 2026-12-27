@@ -15,6 +15,7 @@ import {
   Min,
 } from 'class-validator';
 import { RecruitmentApprovalRole } from '@prisma/client';
+import { FILE_POLICIES } from '../../common/files/file-policies';
 import { IsAllowedFileUrl } from '../../common/validators/is-allowed-file-url.validator';
 
 export class UpdateRecruitmentSettingsDto {
@@ -34,7 +35,7 @@ export class UpdateRecruitmentSettingsDto {
 
   @ApiPropertyOptional()
   @IsOptional()
-  @IsAllowedFileUrl()
+  @IsAllowedFileUrl(undefined, { inline: FILE_POLICIES.CARD_IMAGE })
   portalLogoUrl?: string;
 
   @ApiPropertyOptional({ example: '#0F1F3D' })
@@ -47,7 +48,7 @@ export class UpdateRecruitmentSettingsDto {
 
   @ApiPropertyOptional()
   @IsOptional()
-  @IsAllowedFileUrl()
+  @IsAllowedFileUrl(undefined, { inline: FILE_POLICIES.IMAGE })
   portalBannerUrl?: string;
 
   @ApiPropertyOptional()

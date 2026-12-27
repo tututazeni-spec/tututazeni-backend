@@ -55,6 +55,10 @@ export const LARGE_BODY_PREFIXES: readonly string[] = [
   '/leave',
   // Importação em lote (§20.10 Administração): CSV/XLSX inline (XLSX em base64).
   '/administration/data-transfer',
+  // Registo manual de candidatos: foto + CV (≤ 3 MB) e documentos (≤ 5 MB) em data URL base64.
+  '/recruitment/candidates',
+  // Logótipo (≤ 512 KB) e banner (≤ 2 MB) do portal de carreiras em data URL base64.
+  '/recruitment/settings',
 ];
 
 export function applyLargeBodyLimits(

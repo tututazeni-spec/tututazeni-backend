@@ -25,8 +25,9 @@ import {
   AddDocumentDto,
   AnonymizeCandidateDto,
   CandidateQueryDto,
-  CreateCandidateDto,
   MergeCandidatesDto,
+  ParseCvDto,
+  RegisterCandidateDto,
   UpdateCandidateDto,
 } from './candidates.dto';
 
@@ -44,6 +45,25 @@ export class CandidatesController {
     return this.candidates.list(user, query);
   }
 
+  @Get('check-duplicate')
+  @Roles(...RECRUITMENT_ADMIN_ROLES)
+  @ApiOperation({ summary: 'Verificar se já existe candidato com este e-mail ou telefone' })
+  checkDuplicate(
+    @CurrentUser() user: CurrentUserData,
+    @Query('email') email?: string,
+    @Query('phone') phone?: string,
+  ) {
+    return this.candidates.checkDuplicate(user, email, phone);
+  }
+
+  @Post('parse-cv')
+  @HttpCode(HttpStatus.OK)
+  @Roles(...RECRUITMENT_ADMIN_ROLES)
+  @ApiOperation({ summary: 'Ler um CV e sugerir os campos do formulário (revisão obrigatória)' })
+  parseCv(@CurrentUser() user: CurrentUserData, @Body() dto: ParseCvDto) {
+    return this.candidates.parseCv(user, dto.cv);
+  }
+
   @Get(':id')
   @Roles(...RECRUITMENT_READ_ROLES)
   @ApiOperation({ summary: 'Perfil do candidato (regista o acesso a dados pessoais)' })
@@ -54,7 +74,7 @@ export class CandidatesController {
   @Post()
   @Roles(...RECRUITMENT_ADMIN_ROLES)
   @ApiOperation({ summary: 'Registar candidato manualmente (exige confirmação de consentimento)' })
-  create(@CurrentUser() user: CurrentUserData, @Body() dto: CreateCandidateDto) {
+  create(@CurrentUser() user: CurrentUserData, @Body() dto: RegisterCandidateDto) {
     return this.candidates.create(user, dto);
   }
 

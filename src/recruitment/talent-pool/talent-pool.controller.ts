@@ -120,6 +120,13 @@ export class TalentPoolController {
     return this.pool.deletePool(user, id);
   }
 
+  @Get(':id/skills')
+  @Roles(...RECRUITMENT_ADMIN_ROLES)
+  @ApiOperation({ summary: 'Competências dos membros do banco (opções do filtro)' })
+  skills(@CurrentUser() user: CurrentUserData, @Param('id') id: string) {
+    return this.pool.listSkills(user, id);
+  }
+
   @Get(':id/members')
   @Roles(...RECRUITMENT_ADMIN_ROLES)
   @ApiOperation({ summary: 'Membros (pesquisa por competências, local, nome)' })

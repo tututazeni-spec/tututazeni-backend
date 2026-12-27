@@ -2,12 +2,12 @@ import { AiFeature } from '@prisma/client';
 import { AiSettingsService } from './ai-settings.service';
 
 describe('AiSettingsService.listFeatures — activação por defeito', () => {
-  it('só a 16.9 Documentos arranca activa num tenant sem configuração', async () => {
+  it('só Documentos e Recrutamento arrancam activas num tenant sem configuração', async () => {
     const prisma = { aiFeatureConfig: { findMany: jest.fn(async () => []) } };
     const svc = new AiSettingsService(prisma as never, {} as never);
     const all = await svc.listFeatures('t1');
     const on = all.filter(f => f.enabled).map(f => f.feature);
-    expect(on).toEqual([AiFeature.DOCUMENTS]);
+    expect(on.sort()).toEqual([AiFeature.DOCUMENTS, AiFeature.RECRUITMENT].sort());
   });
 
   it('uma configuração gravada manda sobre o defeito (o admin pode desligar)', async () => {

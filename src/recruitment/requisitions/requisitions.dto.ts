@@ -2,6 +2,7 @@
 import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
   IsArray,
   IsDateString,
   IsEnum,
@@ -121,6 +122,17 @@ export class CreateRequisitionDto {
   @IsString()
   @MaxLength(5000)
   justification?: string;
+
+  @ApiPropertyOptional({
+    type: [String],
+    description: 'Competências pretendidas (perfil desejado).',
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(40)
+  @IsString({ each: true })
+  @MaxLength(120, { each: true })
+  desiredSkills?: string[];
 
   @ApiPropertyOptional({
     description: 'URLs de anexos já carregados (validados pela política de ficheiros).',
