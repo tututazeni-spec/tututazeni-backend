@@ -128,12 +128,12 @@ export class WfpReportService {
       this.headcount.movements(scope),
     ]);
     return {
-      title: 'Headcount',
+      title: 'Efetivo',
       subtitle: `Situação em ${new Date().toLocaleDateString('pt-PT')}`,
-      filename: 'headcount',
+      filename: 'efetivo',
       kpis: [
-        { label: 'Headcount atual', value: int(k.headcount) },
-        { label: 'FTE', value: int(k.fte) },
+        { label: 'Efetivo atual', value: int(k.headcount) },
+        { label: 'FTE (Equivalente a Tempo Inteiro)', value: int(k.fte) },
         { label: 'Taxa de ocupação', value: pct(k.occupancyPct) },
         { label: 'Vagas abertas', value: int(k.openVacancies) },
         { label: 'Rotatividade (12 meses)', value: pct(k.turnoverPct12m) },
@@ -161,7 +161,7 @@ export class WfpReportService {
         },
         {
           title: 'Efetivo por departamento',
-          headers: ['Departamento', 'Pessoas', 'FTE'],
+          headers: ['Departamento', 'Pessoas', 'FTE (Equivalente a Tempo Inteiro)'],
           rows: cur.rows.map(r => [
             r.label,
             r.count == null ? '< mín.' : int(r.count),

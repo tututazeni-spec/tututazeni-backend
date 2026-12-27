@@ -18,6 +18,7 @@ import {
   TopInitiativesReportFilterDto,
   RoiAnalysisStatus,
 } from './roi-impact.dto';
+import { formatKz } from './roi-money';
 
 function groupAvgRoi<T extends { roiPercent: number | null }>(
   rows: T[],
@@ -561,8 +562,8 @@ export class RoiReportsService {
       period,
       metrics: [
         { label: 'ROI global', value: `${dashboard.headline.overallRoi}%` },
-        { label: 'Benefício total', value: `$${dashboard.headline.totalBenefit.toLocaleString()}` },
-        { label: 'Custo total', value: `$${dashboard.headline.totalCost.toLocaleString()}` },
+        { label: 'Benefício total', value: formatKz(dashboard.headline.totalBenefit) },
+        { label: 'Custo total', value: formatKz(dashboard.headline.totalCost) },
         { label: 'Colaboradores impactados', value: dashboard.headline.impactedEmployees },
         { label: 'Iniciativas com ROI positivo', value: dashboard.headline.positiveRoiInitiatives },
         {

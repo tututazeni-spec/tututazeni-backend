@@ -475,7 +475,10 @@ function flatRow(item: Record<string, unknown>): Record<string, Cell> {
 }
 
 export function section(title: string, items: unknown[]): TabularSection | null {
-  const rows = items.map(i => (isRecord(i) ? flatRow(i) : { name: cell(i) }));
+  // Listas de frases (ex.: conclusões) chegam com ícones à cabeça: na tabela não.
+  const plain = (v: unknown): Cell =>
+    cell(typeof v === 'string' ? v.replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, '') : v);
+  const rows = items.map(i => (isRecord(i) ? flatRow(i) : { name: plain(i) }));
   const keys = [...new Set(rows.flatMap(r => Object.keys(r)))];
   if (!rows.length || !keys.length) return null;
   return { title, columns: keys.map(k => ({ key: k, label: labelFor(k) })), rows };

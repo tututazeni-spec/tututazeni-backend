@@ -5,17 +5,18 @@ import { PrismaService } from '../prisma/prisma.service';
 import { RoiFilterDto, CalculateRoiDto, WhatIfDto, RoiConfidence } from './roi-impact.dto';
 import { MetricsAggregationService } from '../metrics-aggregation/metrics-aggregation.service';
 import { RoiAnalysisService } from './roi-analysis.service';
+import { formatKz } from './roi-money';
 
 // ─────────────────────────────────────────────────────────────────
 // CONSTANTS & HELPERS
 // ─────────────────────────────────────────────────────────────────
 
 const DEFAULTS = {
-  costPerEnrollment: 200, // USD per enrollment (training cost)
-  benefitPerCompletion: 500, // USD estimated value per completion
-  avgSalaryPerDay: 200, // USD avg daily salary
-  turnoverCost: 15000, // USD avg cost to replace an employee
-  avgWorkdayValue: 300, // USD value of a productive workday
+  costPerEnrollment: 200, // AOA per enrollment (training cost)
+  benefitPerCompletion: 500, // AOA estimated value per completion
+  avgSalaryPerDay: 200, // AOA avg daily salary
+  turnoverCost: 15000, // AOA avg cost to replace an employee
+  avgWorkdayValue: 300, // AOA value of a productive workday
 };
 
 function pct(num: number, den: number): number {
@@ -65,13 +66,18 @@ function confidenceLevel(sampleSize: number, dataPoints: number): RoiConfidence 
 }
 
 function buildNarrative(roi: number, benefit: number, cost: number, completions: number): string {
-  if (completions === 0) return 'Dados insuficientes para gerar narrativa de impacto.';
-  const label =
-    roi >= 200 ? 'excepcional' : roi >= 100 ? 'muito positivo' : roi >= 0 ? 'positivo' : 'negativo';
+  if (completions === 0)
+    return 'Ainda não há conclusões no período, por isso não é possível calcular o resultado.';
+  const diff = benefit - cost;
+  const result =
+    diff < 0
+      ? `um prejuízo de ${formatKz(-diff)}`
+      : diff > 0
+        ? `um lucro de ${formatKz(diff)}`
+        : 'sem lucro nem prejuízo';
   return (
-    `O programa de aprendizagem gerou um retorno ${label} de ${roi}% sobre o investimento. ` +
-    `Com ${completions} conclusões no período, o benefício estimado de $${benefit.toLocaleString()} ` +
-    `superou o custo de $${cost.toLocaleString()} em $${(benefit - cost).toLocaleString()}.`
+    `Gastou-se ${formatKz(cost)} e o benefício estimado foi de ${formatKz(benefit)}: ${result}. ` +
+    `Conclusões no período: ${completions}.`
   );
 }
 
@@ -575,7 +581,7 @@ export class RoiImpactService {
       insights:
         turnoverRate < prevTurnoverRate
           ? [
-              `✅ A rotatividade reduziu ${(prevTurnoverRate - turnoverRate).toFixed(1)}% — economia estimada: $${savedValue.toLocaleString()}`,
+              `✅ A rotatividade reduziu ${(prevTurnoverRate - turnoverRate).toFixed(1)}% — economia estimada: ${formatKz(savedValue)}`,
             ]
           : turnoverRate > prevTurnoverRate
             ? [
@@ -656,7 +662,7 @@ export class RoiImpactService {
       insights:
         lift && lift > 0
           ? [
-              `✅ Performance melhorou ${lift} pts (${liftPct}%) — benefício estimado: $${prodBenefit.toLocaleString()}`,
+              `✅ Performance melhorou ${lift} pts (${liftPct}%) — benefício estimado: ${formatKz(prodBenefit)}`,
             ]
           : lift && lift < 0
             ? [`⚠️ Performance diminuiu ${Math.abs(lift)} pts face ao período anterior`]
@@ -849,7 +855,7 @@ export class RoiImpactService {
       },
       narrative:
         roiLift > 0
-          ? `Aumentar a taxa de conclusão para ${dto.targetCompletionRate}% geraria um ROI de ${projectedRoi}% (+${roiLift}pts), com benefício adicional estimado de $${benefitDelta.toLocaleString()}.`
+          ? `Aumentar a taxa de conclusão para ${dto.targetCompletionRate}% geraria um ROI de ${projectedRoi}% (+${roiLift}pts), com benefício adicional estimado de ${formatKz(benefitDelta)}.`
           : `A alteração projectada resultaria numa redução de ROI para ${projectedRoi}% (${roiLift}pts).`,
     };
   }
