@@ -15,6 +15,7 @@ import {
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { ReportsService } from './reports.service';
 import { reportScope } from './report-scope';
+import { cell } from './catalog/tabular';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { CurrentUser, Roles, CurrentUserData } from '../common/decorators';
@@ -29,6 +30,34 @@ import { ADMIN_RH_LEADERSHIP_ROLES, ADMIN_RH_ROLES } from '../auth/enums/role-gr
 // Mesmo padrão já encontrado em dashboard/dashboard-rh/engagement.
 const ALL_MGMT = ADMIN_RH_LEADERSHIP_ROLES;
 const ADMIN = ADMIN_RH_ROLES;
+
+const TURNOVER_HEADERS = [
+  'Total',
+  'Inativos',
+  'Admissões no período',
+  'Saídas no período',
+  'Rotatividade (%)',
+  'Retenção (%)',
+];
+
+function turnoverRow(s: {
+  total: number;
+  inactive: number;
+  newInPeriod: number;
+  leftInPeriod: number;
+  turnoverRate: number;
+  retentionRate: number;
+}): Record<string, number> {
+  const values = [
+    s.total,
+    s.inactive,
+    s.newInPeriod,
+    s.leftInPeriod,
+    s.turnoverRate,
+    s.retentionRate,
+  ];
+  return Object.fromEntries(TURNOVER_HEADERS.map((h, i) => [h, values[i]]));
+}
 
 @ApiTags('Reports')
 @ApiBearerAuth()
@@ -225,57 +254,54 @@ export class ReportsController {
   @Get('export/headcount-csv')
   @Roles(...ALL_MGMT)
   @Header('Content-Type', 'text/csv')
-  @Header('Content-Disposition', 'attachment; filename="headcount.csv"')
+  @Header('Content-Disposition', 'attachment; filename="colaboradores.csv"')
   @ApiOperation({ summary: 'Exportar headcount como CSV' })
   async exportHeadcountCsv(@Query() filter: ReportFilterDto, @CurrentUser() user: CurrentUserData) {
     const data = await this.svc.headcountReport(filter, reportScope(user));
     const rows = [
-      ...data.byDepartment.map(d => ({ grupo: 'Departamento', nome: d.name, quantidade: d.count })),
-      ...data.byPosition.map(p => ({ grupo: 'Cargo', nome: p.name, quantidade: p.count })),
+      ...data.byDepartment.map(d => ({ Grupo: 'Departamento', Nome: d.name, Quantidade: d.count })),
+      ...data.byPosition.map(p => ({ Grupo: 'Cargo', Nome: p.name, Quantidade: p.count })),
     ];
-    return this.svc.exportToCsv(rows, ['grupo', 'nome', 'quantidade']);
+    return this.svc.exportToCsv(rows, ['Grupo', 'Nome', 'Quantidade']);
   }
 
   @Get('export/turnover-csv')
   @Roles(...ALL_MGMT)
   @Header('Content-Type', 'text/csv')
-  @Header('Content-Disposition', 'attachment; filename="turnover.csv"')
+  @Header('Content-Disposition', 'attachment; filename="rotatividade.csv"')
   @ApiOperation({ summary: 'Exportar turnover como CSV' })
   async exportTurnoverCsv(@Query() filter: ReportFilterDto, @CurrentUser() user: CurrentUserData) {
     const data = await this.svc.turnoverReport(filter, reportScope(user));
-    return this.svc.exportToCsv(
-      [data.summary],
-      ['total', 'inactive', 'newInPeriod', 'leftInPeriod', 'turnoverRate', 'retentionRate'],
-    );
+    return this.svc.exportToCsv([turnoverRow(data.summary)], TURNOVER_HEADERS);
   }
 
   @Get('export/training-csv')
   @Roles(...ALL_MGMT)
   @Header('Content-Type', 'text/csv')
-  @Header('Content-Disposition', 'attachment; filename="training.csv"')
+  @Header('Content-Disposition', 'attachment; filename="formacao.csv"')
   @ApiOperation({ summary: 'Exportar relatório de formação como CSV' })
   async exportTrainingCsv(@Query() filter: ReportFilterDto, @CurrentUser() user: CurrentUserData) {
     const data = await this.svc.trainingReportFull(filter, reportScope(user));
     const rows = data.topCourses.map(c => ({
-      curso: c.course?.title,
-      categoria: c.course?.category,
-      inscricoes: c.enrollments,
-      conclusoes: c.completions,
-      taxaConclusao: c.completionRate,
+      Curso: c.course?.title,
+      Categoria: cell(c.course?.category),
+      Inscrições: c.enrollments,
+      Conclusões: c.completions,
+      'Taxa de conclusão (%)': c.completionRate,
     }));
     return this.svc.exportToCsv(rows, [
-      'curso',
-      'categoria',
-      'inscricoes',
-      'conclusoes',
-      'taxaConclusao',
+      'Curso',
+      'Categoria',
+      'Inscrições',
+      'Conclusões',
+      'Taxa de conclusão (%)',
     ]);
   }
 
   @Get('export/engagement-csv')
   @Roles(...ALL_MGMT)
   @Header('Content-Type', 'text/csv')
-  @Header('Content-Disposition', 'attachment; filename="engagement.csv"')
+  @Header('Content-Disposition', 'attachment; filename="envolvimento.csv"')
   @ApiOperation({ summary: 'Exportar relatório de envolvimento como CSV' })
   async exportEngagementCsv(
     @Query() filter: ReportFilterDto,
@@ -283,119 +309,125 @@ export class ReportsController {
   ) {
     const data = await this.svc.engagementReport(filter, reportScope(user));
     const rows = data.surveys.map(s => ({
-      titulo: s.title,
-      tipo: s.type,
-      respostas: s.responses,
-      scoreMedio: s.avgScore,
+      Título: s.title,
+      Tipo: cell(s.type),
+      Respostas: s.responses,
+      'Pontuação média': s.avgScore,
     }));
-    return this.svc.exportToCsv(rows, ['titulo', 'tipo', 'respostas', 'scoreMedio']);
+    return this.svc.exportToCsv(rows, ['Título', 'Tipo', 'Respostas', 'Pontuação média']);
   }
 
   @Get('export/talent-csv')
   @Roles(...ALL_MGMT)
   @Header('Content-Type', 'text/csv')
-  @Header('Content-Disposition', 'attachment; filename="talent.csv"')
+  @Header('Content-Disposition', 'attachment; filename="talento.csv"')
   @ApiOperation({ summary: 'Exportar relatório de talento como CSV' })
   async exportTalentCsv(@Query() filter: ReportFilterDto, @CurrentUser() user: CurrentUserData) {
     const data = await this.svc.talentReport(filter, reportScope(user));
     const rows = data.successionPlans.map(sp => ({
-      cargo: sp.position?.name,
-      nivel: sp.position?.level,
-      candidato: sp.candidate?.fullName,
-      preparacao: sp.readiness,
+      Cargo: sp.position?.name,
+      Nível: cell(sp.position?.level),
+      Candidato: sp.candidate?.fullName,
+      Preparação: cell(sp.readiness),
     }));
-    return this.svc.exportToCsv(rows, ['cargo', 'nivel', 'candidato', 'preparacao']);
+    return this.svc.exportToCsv(rows, ['Cargo', 'Nível', 'Candidato', 'Preparação']);
   }
 
   @Get('export/compliance-csv')
   @Roles(...ADMIN)
   @Header('Content-Type', 'text/csv')
-  @Header('Content-Disposition', 'attachment; filename="compliance.csv"')
+  @Header('Content-Disposition', 'attachment; filename="conformidade.csv"')
   @ApiOperation({ summary: 'Exportar relatório de compliance como CSV' })
   async exportComplianceCsv(@Query() filter: ReportFilterDto) {
     const data = await this.svc.complianceReport(filter);
     const rows = data.recentCertifications.map(c => ({
-      colaborador: c.user?.fullName,
-      departamento: c.user?.department?.name,
-      tipo: c.type,
-      codigo: c.code,
-      emitidoEm: c.issuedAt,
+      Colaborador: c.user?.fullName,
+      Departamento: c.user?.department?.name,
+      Tipo: cell(c.type),
+      Código: c.code,
+      'Emitido em': cell(c.issuedAt),
     }));
     return this.svc.exportToCsv(rows, [
-      'colaborador',
-      'departamento',
-      'tipo',
-      'codigo',
-      'emitidoEm',
+      'Colaborador',
+      'Departamento',
+      'Tipo',
+      'Código',
+      'Emitido em',
     ]);
   }
 
   @Get('export/usage-csv')
   @Roles(...ADMIN)
   @Header('Content-Type', 'text/csv')
-  @Header('Content-Disposition', 'attachment; filename="usage.csv"')
+  @Header('Content-Disposition', 'attachment; filename="utilizacao.csv"')
   @ApiOperation({ summary: 'Exportar relatório de uso da plataforma como CSV' })
   async exportUsageCsv(@Query() filter: ReportFilterDto) {
     const data = await this.svc.platformUsageReport(filter);
     const rows = data.topContent.map(tc => ({
-      conteudo: tc.content?.title,
-      tipo: tc.content?.type,
-      visualizacoes: tc.views,
+      Conteúdo: tc.content?.title,
+      Tipo: cell(tc.content?.type),
+      Visualizações: tc.views,
     }));
-    return this.svc.exportToCsv(rows, ['conteudo', 'tipo', 'visualizacoes']);
+    return this.svc.exportToCsv(rows, ['Conteúdo', 'Tipo', 'Visualizações']);
   }
 
   @Get('export/skill-gap-csv')
   @Roles(...ALL_MGMT)
   @Header('Content-Type', 'text/csv')
-  @Header('Content-Disposition', 'attachment; filename="skill-gap.csv"')
+  @Header('Content-Disposition', 'attachment; filename="lacunas-competencias.csv"')
   @ApiOperation({ summary: 'Exportar gaps de competências como CSV' })
   async exportSkillGapCsv(@Query() filter: ReportFilterDto, @CurrentUser() user: CurrentUserData) {
     const data = await this.svc.skillGapReport(filter, reportScope(user));
     const rows = data.skills.map(s => ({
-      skill: s.competency?.name,
-      type: s.competency?.type,
-      users: s.count,
-      usersWithGap: s.usersWithGap,
-      avgGap: s.avgGap,
+      Competência: s.competency?.name,
+      Tipo: cell(s.competency?.type),
+      Colaboradores: s.count,
+      'Colaboradores com lacuna': s.usersWithGap,
+      'Lacuna média': s.avgGap,
     }));
-    return this.svc.exportToCsv(rows, ['skill', 'type', 'users', 'usersWithGap', 'avgGap']);
+    return this.svc.exportToCsv(rows, [
+      'Competência',
+      'Tipo',
+      'Colaboradores',
+      'Colaboradores com lacuna',
+      'Lacuna média',
+    ]);
   }
 
   @Get('export/performance-csv')
   @Roles(...ALL_MGMT)
   @Header('Content-Type', 'text/csv')
-  @Header('Content-Disposition', 'attachment; filename="performance.csv"')
+  @Header('Content-Disposition', 'attachment; filename="desempenho.csv"')
   @ApiOperation({ summary: 'Exportar relatório de performance como CSV' })
   async exportPerfCsv(@Query() filter: ReportFilterDto, @CurrentUser() user: CurrentUserData) {
     const data = await this.svc.performanceReportFull(filter, reportScope(user));
     const rows = data.topPerformers.map(r => ({
-      name: r.user?.fullName,
-      department: r.user?.department?.name,
-      position: r.user?.position?.name,
-      score: r.score,
-      type: r.type,
+      Nome: r.user?.fullName,
+      Departamento: r.user?.department?.name,
+      Cargo: r.user?.position?.name,
+      Pontuação: r.score,
+      Tipo: cell(r.type),
     }));
-    return this.svc.exportToCsv(rows, ['name', 'department', 'position', 'score', 'type']);
+    return this.svc.exportToCsv(rows, ['Nome', 'Departamento', 'Cargo', 'Pontuação', 'Tipo']);
   }
 
   @Get('export/evaluations-csv')
   @Roles(...ALL_MGMT)
   @Header('Content-Type', 'text/csv')
-  @Header('Content-Disposition', 'attachment; filename="evaluations.csv"')
+  @Header('Content-Disposition', 'attachment; filename="avaliacoes.csv"')
   @ApiOperation({ summary: 'Exportar relatório de avaliações como CSV' })
   async exportEvaluationsCsv(
     @Query() filter: ReportFilterDto,
     @CurrentUser() user: CurrentUserData,
   ) {
     const rows = await this.evaluationRows(filter, user);
-    return this.svc.exportToCsv(rows, ['colaborador', 'departamento', 'nota']);
+    return this.svc.exportToCsv(rows, ['Colaborador', 'Departamento', 'Nota']);
   }
 
   @Get('export/evaluations-xlsx')
   @Roles(...ALL_MGMT)
   @Header('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-  @Header('Content-Disposition', 'attachment; filename="evaluations.xlsx"')
+  @Header('Content-Disposition', 'attachment; filename="avaliacoes.xlsx"')
   @ApiOperation({ summary: 'Exportar relatório de avaliações como XLSX' })
   async exportEvaluationsXlsx(
     @Query() filter: ReportFilterDto,
@@ -404,7 +436,7 @@ export class ReportsController {
     const rows = await this.evaluationRows(filter, user);
     const buffer = await this.svc.exportToXlsx(
       rows,
-      ['colaborador', 'departamento', 'nota'],
+      ['Colaborador', 'Departamento', 'Nota'],
       'Avaliações',
     );
     return new StreamableFile(buffer);
@@ -413,9 +445,9 @@ export class ReportsController {
   private async evaluationRows(filter: ReportFilterDto, user: CurrentUserData) {
     const data = await this.svc.evaluationsReportFull(filter, reportScope(user));
     return data.topPerformers.map(r => ({
-      colaborador: r.user?.fullName,
-      departamento: r.user?.department?.name,
-      nota: r.score,
+      Colaborador: r.user?.fullName,
+      Departamento: r.user?.department?.name,
+      Nota: r.score,
     }));
   }
 
@@ -424,7 +456,7 @@ export class ReportsController {
   @Get('export/headcount-xlsx')
   @Roles(...ALL_MGMT)
   @Header('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-  @Header('Content-Disposition', 'attachment; filename="headcount.xlsx"')
+  @Header('Content-Disposition', 'attachment; filename="colaboradores.xlsx"')
   @ApiOperation({ summary: 'Exportar headcount como XLSX' })
   async exportHeadcountXlsx(
     @Query() filter: ReportFilterDto,
@@ -432,23 +464,27 @@ export class ReportsController {
   ) {
     const data = await this.svc.headcountReport(filter, reportScope(user));
     const rows = [
-      ...data.byDepartment.map(d => ({ grupo: 'Departamento', nome: d.name, quantidade: d.count })),
-      ...data.byPosition.map(p => ({ grupo: 'Cargo', nome: p.name, quantidade: p.count })),
+      ...data.byDepartment.map(d => ({ Grupo: 'Departamento', Nome: d.name, Quantidade: d.count })),
+      ...data.byPosition.map(p => ({ Grupo: 'Cargo', Nome: p.name, Quantidade: p.count })),
     ];
-    const buffer = await this.svc.exportToXlsx(rows, ['grupo', 'nome', 'quantidade'], 'Headcount');
+    const buffer = await this.svc.exportToXlsx(
+      rows,
+      ['Grupo', 'Nome', 'Quantidade'],
+      'Colaboradores',
+    );
     return new StreamableFile(buffer);
   }
 
   @Get('export/turnover-xlsx')
   @Roles(...ALL_MGMT)
   @Header('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-  @Header('Content-Disposition', 'attachment; filename="turnover.xlsx"')
+  @Header('Content-Disposition', 'attachment; filename="rotatividade.xlsx"')
   @ApiOperation({ summary: 'Exportar turnover como XLSX' })
   async exportTurnoverXlsx(@Query() filter: ReportFilterDto, @CurrentUser() user: CurrentUserData) {
     const data = await this.svc.turnoverReport(filter, reportScope(user));
     const buffer = await this.svc.exportToXlsx(
-      [data.summary],
-      ['total', 'inactive', 'newInPeriod', 'leftInPeriod', 'turnoverRate', 'retentionRate'],
+      [turnoverRow(data.summary)],
+      TURNOVER_HEADERS,
       'Rotatividade',
     );
     return new StreamableFile(buffer);
@@ -457,20 +493,20 @@ export class ReportsController {
   @Get('export/training-xlsx')
   @Roles(...ALL_MGMT)
   @Header('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-  @Header('Content-Disposition', 'attachment; filename="training.xlsx"')
+  @Header('Content-Disposition', 'attachment; filename="formacao.xlsx"')
   @ApiOperation({ summary: 'Exportar relatório de formação como XLSX' })
   async exportTrainingXlsx(@Query() filter: ReportFilterDto, @CurrentUser() user: CurrentUserData) {
     const data = await this.svc.trainingReportFull(filter, reportScope(user));
     const rows = data.topCourses.map(c => ({
-      curso: c.course?.title,
-      categoria: c.course?.category,
-      inscricoes: c.enrollments,
-      conclusoes: c.completions,
-      taxaConclusao: c.completionRate,
+      Curso: c.course?.title,
+      Categoria: cell(c.course?.category),
+      Inscrições: c.enrollments,
+      Conclusões: c.completions,
+      'Taxa de conclusão (%)': c.completionRate,
     }));
     const buffer = await this.svc.exportToXlsx(
       rows,
-      ['curso', 'categoria', 'inscricoes', 'conclusoes', 'taxaConclusao'],
+      ['Curso', 'Categoria', 'Inscrições', 'Conclusões', 'Taxa de conclusão (%)'],
       'Formação',
     );
     return new StreamableFile(buffer);
@@ -479,7 +515,7 @@ export class ReportsController {
   @Get('export/engagement-xlsx')
   @Roles(...ALL_MGMT)
   @Header('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-  @Header('Content-Disposition', 'attachment; filename="engagement.xlsx"')
+  @Header('Content-Disposition', 'attachment; filename="envolvimento.xlsx"')
   @ApiOperation({ summary: 'Exportar relatório de envolvimento como XLSX' })
   async exportEngagementXlsx(
     @Query() filter: ReportFilterDto,
@@ -487,14 +523,14 @@ export class ReportsController {
   ) {
     const data = await this.svc.engagementReport(filter, reportScope(user));
     const rows = data.surveys.map(s => ({
-      titulo: s.title,
-      tipo: s.type,
-      respostas: s.responses,
-      scoreMedio: s.avgScore,
+      Título: s.title,
+      Tipo: cell(s.type),
+      Respostas: s.responses,
+      'Pontuação média': s.avgScore,
     }));
     const buffer = await this.svc.exportToXlsx(
       rows,
-      ['titulo', 'tipo', 'respostas', 'scoreMedio'],
+      ['Título', 'Tipo', 'Respostas', 'Pontuação média'],
       'Envolvimento',
     );
     return new StreamableFile(buffer);
@@ -503,19 +539,19 @@ export class ReportsController {
   @Get('export/talent-xlsx')
   @Roles(...ALL_MGMT)
   @Header('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-  @Header('Content-Disposition', 'attachment; filename="talent.xlsx"')
+  @Header('Content-Disposition', 'attachment; filename="talento.xlsx"')
   @ApiOperation({ summary: 'Exportar relatório de talento como XLSX' })
   async exportTalentXlsx(@Query() filter: ReportFilterDto, @CurrentUser() user: CurrentUserData) {
     const data = await this.svc.talentReport(filter, reportScope(user));
     const rows = data.successionPlans.map(sp => ({
-      cargo: sp.position?.name,
-      nivel: sp.position?.level,
-      candidato: sp.candidate?.fullName,
-      preparacao: sp.readiness,
+      Cargo: sp.position?.name,
+      Nível: cell(sp.position?.level),
+      Candidato: sp.candidate?.fullName,
+      Preparação: cell(sp.readiness),
     }));
     const buffer = await this.svc.exportToXlsx(
       rows,
-      ['cargo', 'nivel', 'candidato', 'preparacao'],
+      ['Cargo', 'Nível', 'Candidato', 'Preparação'],
       'Talento',
     );
     return new StreamableFile(buffer);
@@ -524,21 +560,21 @@ export class ReportsController {
   @Get('export/compliance-xlsx')
   @Roles(...ADMIN)
   @Header('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-  @Header('Content-Disposition', 'attachment; filename="compliance.xlsx"')
+  @Header('Content-Disposition', 'attachment; filename="conformidade.xlsx"')
   @ApiOperation({ summary: 'Exportar relatório de compliance como XLSX' })
   async exportComplianceXlsx(@Query() filter: ReportFilterDto) {
     const data = await this.svc.complianceReport(filter);
     const rows = data.recentCertifications.map(c => ({
-      colaborador: c.user?.fullName,
-      departamento: c.user?.department?.name,
-      tipo: c.type,
-      codigo: c.code,
-      emitidoEm: c.issuedAt,
+      Colaborador: c.user?.fullName,
+      Departamento: c.user?.department?.name,
+      Tipo: cell(c.type),
+      Código: c.code,
+      'Emitido em': cell(c.issuedAt),
     }));
     const buffer = await this.svc.exportToXlsx(
       rows,
-      ['colaborador', 'departamento', 'tipo', 'codigo', 'emitidoEm'],
-      'Compliance',
+      ['Colaborador', 'Departamento', 'Tipo', 'Código', 'Emitido em'],
+      'Conformidade',
     );
     return new StreamableFile(buffer);
   }
@@ -546,18 +582,18 @@ export class ReportsController {
   @Get('export/usage-xlsx')
   @Roles(...ADMIN)
   @Header('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-  @Header('Content-Disposition', 'attachment; filename="usage.xlsx"')
+  @Header('Content-Disposition', 'attachment; filename="utilizacao.xlsx"')
   @ApiOperation({ summary: 'Exportar relatório de uso da plataforma como XLSX' })
   async exportUsageXlsx(@Query() filter: ReportFilterDto) {
     const data = await this.svc.platformUsageReport(filter);
     const rows = data.topContent.map(tc => ({
-      conteudo: tc.content?.title,
-      tipo: tc.content?.type,
-      visualizacoes: tc.views,
+      Conteúdo: tc.content?.title,
+      Tipo: cell(tc.content?.type),
+      Visualizações: tc.views,
     }));
     const buffer = await this.svc.exportToXlsx(
       rows,
-      ['conteudo', 'tipo', 'visualizacoes'],
+      ['Conteúdo', 'Tipo', 'Visualizações'],
       'Uso da Plataforma',
     );
     return new StreamableFile(buffer);
@@ -566,20 +602,20 @@ export class ReportsController {
   @Get('export/skill-gap-xlsx')
   @Roles(...ALL_MGMT)
   @Header('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-  @Header('Content-Disposition', 'attachment; filename="skill-gap.xlsx"')
+  @Header('Content-Disposition', 'attachment; filename="lacunas-competencias.xlsx"')
   @ApiOperation({ summary: 'Exportar gaps de competências como XLSX' })
   async exportSkillGapXlsx(@Query() filter: ReportFilterDto, @CurrentUser() user: CurrentUserData) {
     const data = await this.svc.skillGapReport(filter, reportScope(user));
     const rows = data.skills.map(s => ({
-      skill: s.competency?.name,
-      type: s.competency?.type,
-      users: s.count,
-      usersWithGap: s.usersWithGap,
-      avgGap: s.avgGap,
+      Competência: s.competency?.name,
+      Tipo: cell(s.competency?.type),
+      Colaboradores: s.count,
+      'Colaboradores com lacuna': s.usersWithGap,
+      'Lacuna média': s.avgGap,
     }));
     const buffer = await this.svc.exportToXlsx(
       rows,
-      ['skill', 'type', 'users', 'usersWithGap', 'avgGap'],
+      ['Competência', 'Tipo', 'Colaboradores', 'Colaboradores com lacuna', 'Lacuna média'],
       'Lacunas de Competências',
     );
     return new StreamableFile(buffer);
@@ -588,21 +624,21 @@ export class ReportsController {
   @Get('export/performance-xlsx')
   @Roles(...ALL_MGMT)
   @Header('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-  @Header('Content-Disposition', 'attachment; filename="performance.xlsx"')
+  @Header('Content-Disposition', 'attachment; filename="desempenho.xlsx"')
   @ApiOperation({ summary: 'Exportar relatório de performance como XLSX' })
   async exportPerfXlsx(@Query() filter: ReportFilterDto, @CurrentUser() user: CurrentUserData) {
     const data = await this.svc.performanceReportFull(filter, reportScope(user));
     const rows = data.topPerformers.map(r => ({
-      name: r.user?.fullName,
-      department: r.user?.department?.name,
-      position: r.user?.position?.name,
-      score: r.score,
-      type: r.type,
+      Nome: r.user?.fullName,
+      Departamento: r.user?.department?.name,
+      Cargo: r.user?.position?.name,
+      Pontuação: r.score,
+      Tipo: cell(r.type),
     }));
     const buffer = await this.svc.exportToXlsx(
       rows,
-      ['name', 'department', 'position', 'score', 'type'],
-      'Performance',
+      ['Nome', 'Departamento', 'Cargo', 'Pontuação', 'Tipo'],
+      'Desempenho',
     );
     return new StreamableFile(buffer);
   }

@@ -526,9 +526,9 @@ export class MetricsAggregationService {
   // sub-total de 3 meses, o que não se aplica a esta janela configurável.
   private buildTurnoverInsights(rate: number, leavers: number): string[] {
     const out: string[] = [];
-    if (rate > 20) out.push(`🚨 Turnover crítico: ${rate}% — investigar causas urgentemente`);
-    else if (rate > 10) out.push(`⚠️ Turnover acima da média: ${rate}%`);
-    else out.push(`✅ Turnover saudável: ${rate}%`);
+    if (rate > 20) out.push(`🚨 Rotatividade crítica: ${rate}% — investigar causas urgentemente`);
+    else if (rate > 10) out.push(`⚠️ Rotatividade acima da média: ${rate}%`);
+    else out.push(`✅ Rotatividade saudável: ${rate}%`);
     if (leavers > 0) out.push(`${leavers} saída(s) no período`);
     return out;
   }

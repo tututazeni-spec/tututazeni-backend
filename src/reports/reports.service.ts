@@ -639,7 +639,7 @@ export class ReportsService {
       insights:
         participationRate < 50
           ? ['Taxa de participação abaixo de 50% — considerar incentivos']
-          : ['Boa taxa de participação nos surveys'],
+          : ['Boa taxa de participação nos inquéritos'],
       generatedAt: new Date(),
     };
   }
@@ -1198,8 +1198,8 @@ export class ReportsService {
       insights.push({
         type: 'PERFORMANCE',
         severity: 'HIGH',
-        message: `${atRiskCount} colaborador(es) com performance abaixo de 2.5`,
-        recommendation: 'Agendar 1:1 e criar PDI de melhoria urgente',
+        message: `${atRiskCount} colaborador(es) com desempenho abaixo de 2.5`,
+        recommendation: 'Agendar reunião individual e criar PDI de melhoria urgente',
       });
 
     if ((performance.summary.avgScore ?? 0) < 3)
@@ -1250,17 +1250,17 @@ export class ReportsService {
       out.push(`Taxa de conclusão aceitável: ${completionRate}% — há margem de melhoria`);
     else out.push(`Taxa de conclusão baixa: ${completionRate}% — rever conteúdo e metodologia`);
     if (abandonment > 25)
-      out.push(`Alta taxa de abandono (${abandonment}%) — considerar microlearning`);
+      out.push(`Alta taxa de abandono (${abandonment}%) — considerar microformação`);
     return out;
   }
 
   private buildPerformanceInsights(avg: number, atRisk: number, total: number): string[] {
     const out = [];
-    if (avg >= 4) out.push(`Excelente performance média da organização: ${avg}/5`);
-    else if (avg >= 3) out.push(`Score médio na faixa aceitável: ${avg}/5`);
-    else out.push(`Score médio abaixo do esperado: ${avg}/5 — acção necessária`);
+    if (avg >= 4) out.push(`Excelente desempenho médio da organização: ${avg}/5`);
+    else if (avg >= 3) out.push(`Pontuação média na faixa aceitável: ${avg}/5`);
+    else out.push(`Pontuação média abaixo do esperado: ${avg}/5 — acção necessária`);
     if (atRisk > 0)
-      out.push(`${atRisk} colaborador(es) (${pct(atRisk, total)}%) com performance crítica`);
+      out.push(`${atRisk} colaborador(es) (${pct(atRisk, total)}%) com desempenho crítico`);
     return out;
   }
 
@@ -1273,10 +1273,11 @@ export class ReportsService {
     const out = [];
     const hiPoRatio = pct(hiPos, total);
     if (hiPoRatio >= 15)
-      out.push(`Alto índice de High Potentials: ${hiPoRatio}% da força de trabalho`);
-    else if (hiPoRatio > 0) out.push(`${hiPos} High Potential(s) identificados (${hiPoRatio}%)`);
+      out.push(`Alto índice de talentos de alto potencial: ${hiPoRatio}% da força de trabalho`);
+    else if (hiPoRatio > 0)
+      out.push(`${hiPos} talento(s) de alto potencial identificado(s) (${hiPoRatio}%)`);
     if (pdpCoverage < 40) out.push(`Baixa cobertura de PDI: ${pdpCoverage}%`);
-    if (succession < 3) out.push(`Pipeline de sucessão insuficiente: ${succession} plano(s)`);
+    if (succession < 3) out.push(`Reserva de sucessão insuficiente: ${succession} plano(s)`);
     return out;
   }
 
@@ -1326,7 +1327,7 @@ export class ReportsService {
       },
       {
         id: 'TPL_COMPLIANCE',
-        name: 'Relatório de Compliance',
+        name: 'Relatório de Conformidade',
         category: 'COMPLIANCE',
         reportKey: 'compliance',
       },

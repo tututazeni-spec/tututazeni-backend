@@ -66,7 +66,7 @@ export class ReportCatalogController {
         format === 'csv'
           ? 'text/csv; charset=utf-8'
           : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      'Content-Disposition': `attachment; filename="${key}.${format}"`,
+      'Content-Disposition': `attachment; filename="${this.catalog.fileName(key)}.${format}"`,
     });
     // BOM para o Excel reconhecer UTF-8.
     return new StreamableFile(typeof out === 'string' ? Buffer.from(`\uFEFF${out}`, 'utf8') : out);

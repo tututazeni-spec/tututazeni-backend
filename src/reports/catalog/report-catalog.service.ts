@@ -106,6 +106,17 @@ export class ReportCatalogService {
     return { title: entry.name, ...body, generatedAt: new Date() };
   }
 
+  /** Nome do ficheiro exportado: o título do relatório, sem acentos. */
+  fileName(key: string): string {
+    const name = this.entries.find(e => e.key === key)?.name ?? 'relatorio';
+    return name
+      .normalize('NFD')
+      .replace(/\p{Diacritic}/gu, '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '');
+  }
+
   async export(
     user: CurrentUserData,
     key: string,
