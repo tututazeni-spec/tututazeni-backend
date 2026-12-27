@@ -575,13 +575,13 @@ export class RoiImpactService {
       insights:
         turnoverRate < prevTurnoverRate
           ? [
-              `✅ Turnover reduziu ${(prevTurnoverRate - turnoverRate).toFixed(1)}% — economia estimada: $${savedValue.toLocaleString()}`,
+              `✅ A rotatividade reduziu ${(prevTurnoverRate - turnoverRate).toFixed(1)}% — economia estimada: $${savedValue.toLocaleString()}`,
             ]
           : turnoverRate > prevTurnoverRate
             ? [
-                `⚠️ Turnover aumentou ${(turnoverRate - prevTurnoverRate).toFixed(1)}% face ao período anterior`,
+                `⚠️ A rotatividade aumentou ${(turnoverRate - prevTurnoverRate).toFixed(1)}% face ao período anterior`,
               ]
-            : ['Turnover estável'],
+            : ['Rotatividade estável'],
     };
   }
 
@@ -884,7 +884,10 @@ export class RoiImpactService {
     if (roi.financial.roi < 0)
       alerts.push({ severity: 'HIGH', message: 'ROI de formação negativo — rever investimento' });
     if (retention.turnoverRate > 15)
-      alerts.push({ severity: 'HIGH', message: `Turnover elevado: ${retention.turnoverRate}%` });
+      alerts.push({
+        severity: 'HIGH',
+        message: `Rotatividade elevada: ${retention.turnoverRate}%`,
+      });
     if (performance.lift !== null && performance.lift < 0)
       alerts.push({ severity: 'MEDIUM', message: 'Performance organizacional a deteriorar' });
 
