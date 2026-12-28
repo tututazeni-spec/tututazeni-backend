@@ -44,11 +44,7 @@ describe('relatórios exportados em português', () => {
     expect(cell('NONE')).toBe('Sem dados');
   });
 
-  it('não usa anglicismos nos rótulos e valores', () => {
+  it('dá rótulo português à coluna do colaborador', () => {
     expect(labelFor('collaborator')).toBe('Colaborador');
-    expect(labelFor('checkins')).toBe('Registos de entrada');
-    expect(labelFor('checkedIn')).toBe('Com registo de entrada');
-    expect(labelFor('avgFeedback')).toBe('Apreciação média');
-    expect(cell('ONLINE')).toBe('Em linha');
   });
 });

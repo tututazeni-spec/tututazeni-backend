@@ -662,10 +662,10 @@ export class RoiImpactService {
       insights:
         lift && lift > 0
           ? [
-              `✅ Desempenho melhorou ${lift} pts (${liftPct}%) — benefício estimado: ${formatKz(prodBenefit)}`,
+              `✅ Performance melhorou ${lift} pts (${liftPct}%) — benefício estimado: ${formatKz(prodBenefit)}`,
             ]
           : lift && lift < 0
-            ? [`⚠️ Desempenho diminuiu ${Math.abs(lift)} pts face ao período anterior`]
+            ? [`⚠️ Performance diminuiu ${Math.abs(lift)} pts face ao período anterior`]
             : ['Sem dados comparativos suficientes'],
     };
   }
@@ -895,7 +895,7 @@ export class RoiImpactService {
         message: `Rotatividade elevada: ${retention.turnoverRate}%`,
       });
     if (performance.lift !== null && performance.lift < 0)
-      alerts.push({ severity: 'MEDIUM', message: 'Desempenho organizacional a deteriorar' });
+      alerts.push({ severity: 'MEDIUM', message: 'Performance organizacional a deteriorar' });
 
     return {
       period:

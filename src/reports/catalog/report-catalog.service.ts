@@ -363,7 +363,7 @@ export class ReportCatalogService {
       this.entry(
         'events',
         'Eventos corporativos',
-        'Participação, registos de entrada, custos, satisfação e NPS.',
+        'Participação, check-ins, custos, satisfação e NPS.',
         'ENGAGEMENT',
         ReportCategory.ENGAGEMENT,
         hr,
@@ -372,7 +372,7 @@ export class ReportCatalogService {
       ),
       this.entry(
         'onboarding',
-        'Integração de colaboradores',
+        'Onboarding',
         'Planos de integração, tarefas e documentos.',
         'HR',
         ReportCategory.HR,
