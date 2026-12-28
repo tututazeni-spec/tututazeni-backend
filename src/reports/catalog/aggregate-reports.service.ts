@@ -244,7 +244,7 @@ export class AggregateReportsService {
         section('Retenção por trimestre de admissão', retentionCohorts(members)),
       ),
       notes: [
-        `Percentagens só para coortes com pelo menos ${MIN_GROUP} pessoas que já completaram o marco.`,
+        `Percentagens só para cortes com pelo menos ${MIN_GROUP} pessoas que já completaram o marco.`,
       ],
     };
   }

@@ -453,7 +453,7 @@ export class ReportCatalogService {
       ),
       this.entry(
         'retention',
-        'Retenção por coorte',
+        'Retenção por corte',
         'Retenção aos 6, 12 e 24 meses por trimestre de admissão.',
         'HR',
         ReportCategory.HR,
