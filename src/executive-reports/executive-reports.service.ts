@@ -197,7 +197,9 @@ export class ExecutiveReportsService {
 
   async getDepartmentCharts(user: CurrentUserData, filters: ExecutiveFiltersDto) {
     const f = await this.scopeFilters(user, filters);
-    return { context: this.contextOf(f), ...(await this.charts.departments(f)) };
+    const role = user.role?.name ?? '';
+    const restricted = role === 'ADMIN' || role === 'DIRECTOR';
+    return { context: this.contextOf(f), ...(await this.charts.departments(f, restricted)) };
   }
 
   async getGoalCharts(user: CurrentUserData, filters: ExecutiveFiltersDto) {
