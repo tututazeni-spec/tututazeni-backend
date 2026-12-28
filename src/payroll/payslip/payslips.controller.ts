@@ -1,4 +1,6 @@
 // src/payslips/payslips.controller.ts
+import { csvCell } from '../../common/utils/csv-safe.util';
+import { formatAmount } from '../../common/utils/money-format.util';
 import { AnyAuthenticated } from '../../common/decorators/authz.decorators';
 import {
   Controller,
@@ -339,17 +341,19 @@ function annualCsv(data: AnnualExport): string {
   const header = ['Período', ...ANNUAL_CSV_COLUMNS.map(([label]) => label)];
   const monthly = data.rows.map(r => [
     r.period,
-    ...ANNUAL_CSV_COLUMNS.map(([, key]) => r[key].toFixed(2)),
+    ...ANNUAL_CSV_COLUMNS.map(([, key]) => csvCell(formatAmount(r[key]))),
   ]);
-  const totalRow = ['TOTAL', ...ANNUAL_CSV_COLUMNS.map(([, key]) => data.totals[key].toFixed(2))];
+  const totalRow = [
+    'TOTAL',
+    ...ANNUAL_CSV_COLUMNS.map(([, key]) => csvCell(formatAmount(data.totals[key]))),
+  ];
   const lines = [header, ...monthly, totalRow];
   // Prefixo BOM (U+FEFF) para o Excel interpretar o ficheiro como UTF-8 (acentos).
   return '\uFEFF' + lines.map(cols => cols.join(',')).join('\r\n') + '\r\n';
 }
 
 function annualReportInput(data: AnnualExport) {
-  const kz = (n: number) =>
-    `${n.toLocaleString('pt-AO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} AOA`;
+  const kz = (n: number) => `${formatAmount(n)} AOA`;
   const t = data.totals;
   const title = data.month
     ? `Resumo de Recibos ${data.year}-${data.month.padStart(2, '0')}`

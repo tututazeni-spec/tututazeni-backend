@@ -566,10 +566,65 @@ export function toTabular(data: unknown, rootTitle = 'Detalhe'): TabularBody {
   return { summary, sections };
 }
 
-/** Todas as tabelas num só conjunto de linhas, para CSV/XLSX. */
-export function toRows(report: TabularReport): {
+// Valores em dinheiro: colunas de orçamento/ROI valem em qualquer relatório; as
+// salariais só nos recibos (noutros, «overtime» são horas).
+const MONEY_KEYS = new Set([
+  'plannedBudget',
+  'realizedBudget',
+  'variance',
+  'computedBenefit',
+  'computedCost',
+  'totalBenefit',
+  'totalCost',
+  'budget',
+  'actualCost',
+  'cost',
+]);
+const PAYROLL_KEYS = new Set([
+  'totalGross',
+  'totalDeductions',
+  'totalNet',
+  'totalEmployerCost',
+  'baseSalary',
+  'allowances',
+  'overtime',
+  'bonuses',
+  'totalEarnings',
+  'inss',
+  'irt',
+  'other',
+  'totalAmount',
+]);
+const MONEY_LABELS = new Set([
+  'Indicadores reativos — Custo',
+  'Orçamento total previsto',
+  'Orçamento total realizado',
+  'Principais indicadores — Benefício total',
+  'Principais indicadores — Custo total',
+  'Principais indicadores — Custo por formando',
+  'Principais indicadores — Custo por hora',
+  'Custos — Total',
+  'Custos — Custo por participante',
+  'Custos — Custo por hora',
+  'Custos — Orçamento previsto',
+  'Custos — Orçamento',
+  'Custos — Custo real',
+  'Custo por contratação',
+  'Custo total',
+]);
+const PAYROLL_LABELS = new Set([...PAYROLL_KEYS].map(labelFor));
+
+/**
+ * Todas as tabelas num só conjunto de linhas, para CSV/XLSX. `money` diz, por
+ * linha, que colunas são dinheiro (o valor fica numérico).
+ */
+export function toRows(
+  report: TabularReport,
+  payroll = false,
+): {
   headers: string[];
   rows: Array<Record<string, Cell>>;
+  money: Array<Set<string>>;
 } {
   const all: TabularSection[] = [...report.sections];
   if (report.summary.length) {
@@ -583,12 +638,26 @@ export function toRows(report: TabularReport): {
     });
   }
   const headers = ['Secção', ...new Set(all.flatMap(s => s.columns.map(c => c.label)))];
+  const money: Array<Set<string>> = [];
+  const isMoneyKey = (key: string) => MONEY_KEYS.has(key) || (payroll && PAYROLL_KEYS.has(key));
   const rows = all.flatMap(s =>
     s.rows.map(r => {
       const out: Record<string, Cell> = { Secção: s.title };
-      for (const c of s.columns) out[c.label] = r[c.key] ?? null;
+      const moneyHeaders = new Set<string>();
+      for (const c of s.columns) {
+        let v = r[c.key] ?? null;
+        const label = String(r.label);
+        const summaryMoney =
+          c.key === 'value' && (MONEY_LABELS.has(label) || (payroll && PAYROLL_LABELS.has(label)));
+        if ((summaryMoney || isMoneyKey(c.key)) && v !== null && Number.isFinite(Number(v))) {
+          v = Number(v);
+          moneyHeaders.add(c.label);
+        }
+        out[c.label] = v;
+      }
+      money.push(moneyHeaders);
       return out;
     }),
   );
-  return { headers, rows };
+  return { headers, rows, money };
 }

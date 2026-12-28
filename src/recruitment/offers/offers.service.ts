@@ -4,6 +4,7 @@
 // «Contratado» e os dados seguem para o Core HR (utilizador convidado) e Onboarding (plano
 // automático por cargo) sem recadastro. A aceitação é do candidato; a decisão de contratar,
 // da empresa (aprovações) — nada é automático antes da aprovação.
+import { formatAmount } from '../../common/utils/money-format.util';
 import { createHash, randomBytes } from 'crypto';
 import {
   BadRequestException,
@@ -367,8 +368,7 @@ export class OffersService {
   async letterPdf(user: CurrentUserData, id: string): Promise<Buffer> {
     this.assertCanRead(user);
     const o = await this.findOrThrow(id);
-    const money = (n: Prisma.Decimal | number) =>
-      `${Number(n).toLocaleString('pt-PT', { minimumFractionDigits: 2 })} ${o.currency}`;
+    const money = (n: Prisma.Decimal | number) => `${formatAmount(Number(n))} ${o.currency}`;
     const allowances = Array.isArray(o.allowances)
       ? (o.allowances as unknown as { name: string; amount: number }[]).map(a => ({
           name: a.name,
@@ -639,7 +639,7 @@ export class OffersService {
   ) {
     if (req?.salaryMax && salary > Number(req.salaryMax)) {
       throw new BadRequestException(
-        `O salário proposto excede o máximo aprovado na requisição (${Number(req.salaryMax)}).`,
+        `O salário proposto excede o máximo aprovado na requisição (${formatAmount(Number(req.salaryMax))}).`,
       );
     }
   }

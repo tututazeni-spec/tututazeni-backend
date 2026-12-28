@@ -6,6 +6,7 @@
 // Capacity Planning e previsão de infraestrutura. Exportação CSV / XLSX / PDF;
 // cada exportação é registada no Audit com autor, relatório e formato.
 
+import { formatAmount } from '../common/utils/money-format.util';
 import { BadRequestException, Injectable, Logger, Optional } from '@nestjs/common';
 import ExcelJS from 'exceljs';
 import PDFDocument from 'pdfkit';
@@ -108,6 +109,7 @@ const round = (n: number, d = 1) => {
   const f = 10 ** d;
   return Math.round(n * f) / f;
 };
+const amount = (v: number | null | undefined) => (v == null ? null : formatAmount(v));
 const fmtDt = (d: Date) =>
   d.toLocaleString('pt-PT', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Europe/Lisbon' });
 
@@ -306,11 +308,11 @@ export class ScalabilityReportsService {
         return {
           summary: [
             { label: 'Mês', value: c.month },
-            { label: `Custo total (${c.currency})`, value: c.current.total },
-            { label: `Custo por utilizador (${c.currency})`, value: c.current.perUser },
+            { label: `Custo total (${c.currency})`, value: amount(c.current.total) },
+            { label: `Custo por utilizador (${c.currency})`, value: amount(c.current.perUser) },
             {
               label: `Custo por utilizador activo (${c.currency})`,
-              value: c.current.perActiveUser,
+              value: amount(c.current.perActiveUser),
             },
             { label: 'Variação vs. mês anterior (%)', value: c.current.changePercent },
           ],
@@ -320,7 +322,7 @@ export class ScalabilityReportsService {
               columns: ['Categoria', `Valor (${c.currency})`, 'Peso (%)', 'Nota'],
               rows: c.categories.map(x => ({
                 Categoria: x.category,
-                [`Valor (${c.currency})`]: x.amount,
+                [`Valor (${c.currency})`]: amount(x.amount),
                 'Peso (%)': x.percent,
                 Nota: x.note,
               })),
@@ -328,14 +330,17 @@ export class ScalabilityReportsService {
             {
               title: 'Histórico mensal',
               columns: ['Mês', `Total (${c.currency})`],
-              rows: c.history.map(h => ({ Mês: h.month, [`Total (${c.currency})`]: h.total })),
+              rows: c.history.map(h => ({
+                Mês: h.month,
+                [`Total (${c.currency})`]: amount(h.total),
+              })),
             },
             {
               title: 'Previsão por escalão',
               columns: ['Utilizadores', `Custo estimado (${c.currency})`],
               rows: c.projection.map(p => ({
                 Utilizadores: p.users,
-                [`Custo estimado (${c.currency})`]: p.estimated,
+                [`Custo estimado (${c.currency})`]: amount(p.estimated),
               })),
             },
           ],

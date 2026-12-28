@@ -1,3 +1,4 @@
+import { formatAmount } from '../common/utils/money-format.util';
 import {
   BadRequestException,
   ConflictException,
@@ -102,7 +103,7 @@ export class BillingInvoicesService {
       total,
     });
     await this.notifier?.notify(`Fatura ${invoice.fullNumber} emitida`, [
-      `A fatura ${invoice.fullNumber} (${invoice.total} ${invoice.currency}) foi emitida e vence em ${invoice.dueDate.toISOString().slice(0, 10)}.`,
+      `A fatura ${invoice.fullNumber} (${formatAmount(Number(invoice.total))} ${invoice.currency}) foi emitida e vence em ${invoice.dueDate.toISOString().slice(0, 10)}.`,
       `Período: ${p.periodStart.toISOString().slice(0, 10)} a ${p.periodEnd.toISOString().slice(0, 10)}.`,
     ]);
     return invoice;
@@ -178,7 +179,7 @@ export class BillingInvoicesService {
         ? `Pagamento da fatura ${inv.fullNumber} confirmado`
         : `Pagamento parcial da fatura ${inv.fullNumber}`,
       [
-        `Recebemos ${dto.amount} ${inv.currency} referentes à fatura ${inv.fullNumber}.`,
+        `Recebemos ${formatAmount(Number(dto.amount))} ${inv.currency} referentes à fatura ${inv.fullNumber}.`,
         fullyPaid
           ? 'A fatura está liquidada e a subscrição segue activa. Obrigado.'
           : 'Ainda falta liquidar o restante valor da fatura.',
@@ -212,7 +213,7 @@ export class BillingInvoicesService {
     this.limits.invalidate();
     await this.audit('BILLING_PAYMENT_FAILED', id, actorId, { reason: dto.reason });
     await this.notifier?.notify(`Falha na cobrança da fatura ${inv.fullNumber}`, [
-      `Não foi possível cobrar a fatura ${inv.fullNumber} (${inv.total} ${inv.currency}).`,
+      `Não foi possível cobrar a fatura ${inv.fullNumber} (${formatAmount(Number(inv.total))} ${inv.currency}).`,
       ...(dto.reason ? [`Motivo: ${dto.reason}`] : []),
       'Regularize o pagamento para evitar a passagem da plataforma a modo só de leitura.',
     ]);

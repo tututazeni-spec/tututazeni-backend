@@ -1,3 +1,4 @@
+import { formatAmount } from '../common/utils/money-format.util';
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { PrismaService } from '../prisma/prisma.service';
@@ -86,7 +87,7 @@ export class BillingSchedulerService {
       issued++;
       await this.notify(
         `Fatura ${inv.fullNumber} emitida`,
-        `A fatura ${inv.fullNumber} (${inv.total} ${inv.currency}) da renovação da subscrição vence em ${inv.dueDate.toISOString().slice(0, 10)}.`,
+        `A fatura ${inv.fullNumber} (${formatAmount(Number(inv.total))} ${inv.currency}) da renovação da subscrição vence em ${inv.dueDate.toISOString().slice(0, 10)}.`,
       );
     }
     return issued;
@@ -145,7 +146,7 @@ export class BillingSchedulerService {
       if (nextAt !== undefined && daysOver >= nextAt) {
         await this.notify(
           `Fatura ${inv.fullNumber} em atraso`,
-          `A fatura ${inv.fullNumber} (${inv.total} ${inv.currency}) está em atraso há ${daysOver} dia(s). Após ${GRACE_DAYS} dias a plataforma passa a modo só de leitura.`,
+          `A fatura ${inv.fullNumber} (${formatAmount(Number(inv.total))} ${inv.currency}) está em atraso há ${daysOver} dia(s). Após ${GRACE_DAYS} dias a plataforma passa a modo só de leitura.`,
         );
         await this.prisma.billingInvoice.update({
           where: { id: inv.id },

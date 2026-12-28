@@ -2,6 +2,7 @@
 // Motor de cálculo paramétrico — sem hardcode fiscal.
 // As tabelas fiscais vêm da base de dados (CountryConfig).
 // ─────────────────────────────────────────────────────────────────────────────
+import { formatAmount } from '../../common/utils/money-format.util';
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { fromJson } from '../../common/helpers/prisma-json';
@@ -360,7 +361,7 @@ export class PayrollEngineService {
         const excess = base - bracket.min;
         const baseTax = bracket.deduction ?? 0; // pré-calculado para o escalão
         const tax = baseTax + excess * bracket.rate;
-        const label = `${(bracket.rate * 100).toFixed(0)}% (${bracket.min.toLocaleString('pt-AO')} – ${max === Infinity ? '∞' : max.toLocaleString('pt-AO')} AOA)`;
+        const label = `${(bracket.rate * 100).toFixed(0)}% (${formatAmount(bracket.min)} – ${max === Infinity ? '∞' : formatAmount(max)} AOA)`;
         return {
           irt: Math.max(0, tax),
           bracketLabel: label,
@@ -380,7 +381,7 @@ export class PayrollEngineService {
     const tax = (last.deduction ?? 0) + excess * last.rate;
     return {
       irt: Math.max(0, tax),
-      bracketLabel: `${(last.rate * 100).toFixed(0)}% (acima de ${last.min.toLocaleString('pt-AO')} AOA)`,
+      bracketLabel: `${(last.rate * 100).toFixed(0)}% (acima de ${formatAmount(last.min)} AOA)`,
       bracket: {
         min: last.min,
         max: last.max ?? null,
