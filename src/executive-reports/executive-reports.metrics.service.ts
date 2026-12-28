@@ -417,6 +417,7 @@ export class ExecutiveReportsMetricsService {
       activePlans,
       overdueMandatory,
       overdueActions,
+      departments,
     ] = await Promise.all([
       this.hiresBetween(scope, range),
       this.exitsBetween(scope, range),
@@ -526,11 +527,24 @@ export class ExecutiveReportsMetricsService {
           dueDate: { lt: now },
         },
       }),
+      // Todos os departamentos activos do âmbito, mesmo os sem colaboradores
+      this.prisma.read.department.findMany({
+        where: {
+          active: true,
+          ...(f.departmentId ? { id: f.departmentId } : {}),
+          ...(f.unitId ? { unitId: f.unitId } : {}),
+        },
+        select: { name: true },
+        orderBy: { name: 'asc' },
+      }),
     ]);
 
     // Distribuições (por departamento, cargo, vínculo)
-    const tally = (keyOf: (u: (typeof activeUsersForDist)[number]) => string | null) => {
-      const m = new Map<string, number>();
+    const tally = (
+      keyOf: (u: (typeof activeUsersForDist)[number]) => string | null,
+      seed: string[] = [],
+    ) => {
+      const m = new Map<string, number>(seed.map(k => [k, 0]));
       for (const u of activeUsersForDist) {
         const k = keyOf(u) ?? 'Sem classificação';
         m.set(k, (m.get(k) ?? 0) + 1);
@@ -551,7 +565,10 @@ export class ExecutiveReportsMetricsService {
         exits,
         netBalance: hires - exits,
         turnoverLast12Months: avgHc12 > 0 ? round1((exits12 / avgHc12) * 100) : null,
-        byDepartment: tally(u => u.department?.name ?? null),
+        byDepartment: tally(
+          u => u.department?.name ?? null,
+          departments.map(d => d.name),
+        ),
         byPosition: tally(u => u.position?.name ?? null).slice(0, 10),
         byContractType: tally(u => u.contractType),
       },

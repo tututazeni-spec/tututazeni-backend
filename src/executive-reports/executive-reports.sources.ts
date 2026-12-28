@@ -131,7 +131,7 @@ export const SOURCE_MATRIX: SourceDefinition[] = [
     module: 'performance',
     consumes: 'Resultados das avaliações, objectivos, metas e ciclos de desempenho',
     status: 'INTEGRATED',
-    usedBy: ['Desempenho — metas alcançadas', 'Avaliações concluídas'],
+    usedBy: ['Desempenho — progresso médio das metas', 'Avaliações concluídas'],
     counter: 'performance',
   },
   {

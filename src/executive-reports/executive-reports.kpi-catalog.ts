@@ -49,7 +49,7 @@ export const KPI_CATALOG: Record<KpiCode, KpiDefinition> = {
   },
   PERFORMANCE: {
     code: 'PERFORMANCE',
-    name: 'Desempenho — metas alcançadas',
+    name: 'Desempenho — progresso médio das metas',
     shortLabel: 'Desempenho',
     description:
       'Progresso médio das metas de desempenho dos ciclos que intersectam o período (realizado vs. objectivo).',
