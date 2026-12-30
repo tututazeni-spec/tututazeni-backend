@@ -6,7 +6,7 @@
 // campos de custo que já existem em Training (instructorCost/materialCost/
 // transportCost/foodCost/lodgingCost/otherCosts/cost) quando a iniciativa é
 // uma FORMACAO — nunca copia esses valores para CostEntry.
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { RoiAnalysisService } from './roi-analysis.service';
 import {
@@ -19,9 +19,12 @@ import {
   RoiInitiativeType,
 } from './roi-impact.dto';
 
-// Deriva `category` de `subCategory` — nunca aceite directamente do
-// cliente, para as duas colunas nunca divergirem uma da outra.
-const CATEGORY_BY_SUBCATEGORY: Record<CostSubCategory, CostCategory> = {
+// Deriva `category` de `subCategory` — para as subcategorias da lista nunca é
+// aceite do cliente, para as duas colunas nunca divergirem uma da outra.
+const CATEGORY_BY_SUBCATEGORY: Record<
+  Exclude<CostSubCategory, typeof CostSubCategory.OUTRA>,
+  CostCategory
+> = {
   FORMADOR_CONSULTOR: CostCategory.DIRETO,
   MATERIAL_DIDATICO: CostCategory.DIRETO,
   PLATAFORMA_LICENCAS: CostCategory.DIRETO,
@@ -49,13 +52,30 @@ export class CostEntryService {
     private readonly analysisSvc: RoiAnalysisService,
   ) {}
 
+  private classify(
+    subCategory: CostSubCategory,
+    category?: CostCategory | null,
+    customSubCategory?: string | null,
+  ) {
+    if (subCategory !== CostSubCategory.OUTRA) {
+      return {
+        subCategory,
+        category: CATEGORY_BY_SUBCATEGORY[subCategory],
+        customSubCategory: null as string | null,
+      };
+    }
+    if (!category || !customSubCategory) {
+      throw new BadRequestException('Indique o nome da subcategoria e a categoria do custo');
+    }
+    return { subCategory, category, customSubCategory };
+  }
+
   async create(dto: CreateCostEntryDto, createdById: number) {
     return this.prisma.costEntry.create({
       data: {
         initiativeType: dto.initiativeType,
         initiativeId: dto.initiativeId ?? null,
-        subCategory: dto.subCategory,
-        category: CATEGORY_BY_SUBCATEGORY[dto.subCategory],
+        ...this.classify(dto.subCategory, dto.category, dto.customSubCategory),
         description: dto.description ?? null,
         amount: dto.amount,
         source: dto.source ?? null,
@@ -66,15 +86,20 @@ export class CostEntryService {
   }
 
   async update(id: number, dto: UpdateCostEntryDto) {
-    await this.findOrThrow(id);
-    const { incurredAt, ...rest } = dto;
+    const existing = await this.findOrThrow(id);
+    const { incurredAt, subCategory, category, customSubCategory, ...rest } = dto;
+    const next = subCategory ?? existing.subCategory;
+    // A categoria antiga só se herda se já era uma linha manual
+    const wasCustom = existing.subCategory === CostSubCategory.OUTRA;
     return this.prisma.costEntry.update({
       where: { id },
       data: {
         ...rest,
-        ...(rest.subCategory !== undefined
-          ? { category: CATEGORY_BY_SUBCATEGORY[rest.subCategory] }
-          : {}),
+        ...this.classify(
+          next,
+          category ?? (wasCustom ? existing.category : null),
+          customSubCategory ?? existing.customSubCategory,
+        ),
         ...(incurredAt !== undefined
           ? { incurredAt: incurredAt ? new Date(incurredAt) : null }
           : {}),
