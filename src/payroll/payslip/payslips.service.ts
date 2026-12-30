@@ -1,4 +1,5 @@
 ﻿// src/payslips/payslips.service.ts
+import { formatAmount } from '../../common/utils/money-format.util';
 import {
   Injectable,
   NotFoundException,
@@ -124,7 +125,7 @@ export class PayslipsService {
       b => grossSalary >= b.min && (b.max === null || grossSalary <= b.max),
     );
     const tax = Math.max(0, grossSalary * bracket.rate - bracket.deduction);
-    const formula = `${grossSalary.toLocaleString('pt-AO')} × ${(bracket.rate * 100).toFixed(0)}% − ${bracket.deduction.toLocaleString('pt-AO')} = ${tax.toLocaleString('pt-AO')} AOA`;
+    const formula = `${formatAmount(grossSalary)} × ${(bracket.rate * 100).toFixed(0)}% − ${formatAmount(bracket.deduction)} = ${formatAmount(tax)} AOA`;
     return { tax, bracket, formula };
   }
 

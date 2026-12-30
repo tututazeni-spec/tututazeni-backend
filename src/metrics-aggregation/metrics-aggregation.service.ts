@@ -75,6 +75,7 @@ function scopeWhere(f: MetricScopeFilter): Prisma.UserWhereInput {
   if (f.departmentId != null) where.departmentId = f.departmentId;
   if (f.managerId != null) where.managerId = f.managerId;
   if (f.positionId != null) where.positionId = f.positionId;
+  if (f.userWhere) where.AND = [f.userWhere];
   return where;
 }
 
@@ -233,12 +234,17 @@ export class MetricsAggregationService {
       }),
     ]);
 
+    // Com âmbito de equipa, as contagens por departamento/cargo também têm de o respeitar.
+    const countWhere: Prisma.UserWhereInput = params.userWhere
+      ? { ...where, active: true }
+      : { active: true };
+
     const [deptRows, posRows, tenureUsers] = await Promise.all([
       this.prisma.read.department.findMany({
         select: {
           id: true,
           name: true,
-          _count: { select: { users: { where: { active: true } } } },
+          _count: { select: { users: { where: countWhere } } },
         },
       }),
       this.prisma.read.position.findMany({
@@ -246,7 +252,7 @@ export class MetricsAggregationService {
           id: true,
           name: true,
           level: true,
-          _count: { select: { users: { where: { active: true } } } },
+          _count: { select: { users: { where: countWhere } } },
         },
         orderBy: { users: { _count: 'desc' } },
         take: 10,
@@ -276,9 +282,11 @@ export class MetricsAggregationService {
           avgTenureYears: t ? round(t.sum / t.n / 12, 1) : 0,
         };
       })
+      .filter(d => !params.userWhere || d.count > 0)
       .sort((a, b) => b.count - a.count);
 
-    const byPosition: HeadcountBreakdownEntry[] = posRows.map(p => {
+    const scopedPositions = params.userWhere ? posRows.filter(p => p._count.users > 0) : posRows;
+    const byPosition: HeadcountBreakdownEntry[] = scopedPositions.map(p => {
       const entry: HeadcountBreakdownEntry = { id: p.id, name: p.name, count: p._count.users };
       if (p.level != null) entry.level = p.level as string;
       return entry;
@@ -518,9 +526,9 @@ export class MetricsAggregationService {
   // sub-total de 3 meses, o que não se aplica a esta janela configurável.
   private buildTurnoverInsights(rate: number, leavers: number): string[] {
     const out: string[] = [];
-    if (rate > 20) out.push(`🚨 Turnover crítico: ${rate}% — investigar causas urgentemente`);
-    else if (rate > 10) out.push(`⚠️ Turnover acima da média: ${rate}%`);
-    else out.push(`✅ Turnover saudável: ${rate}%`);
+    if (rate > 20) out.push(`🚨 Rotatividade crítica: ${rate}% — investigar causas urgentemente`);
+    else if (rate > 10) out.push(`⚠️ Rotatividade acima da média: ${rate}%`);
+    else out.push(`✅ Rotatividade saudável: ${rate}%`);
     if (leavers > 0) out.push(`${leavers} saída(s) no período`);
     return out;
   }

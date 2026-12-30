@@ -1,6 +1,7 @@
 // src/payroll/payslip/payslip-simulation.service.ts
 // Simulador salarial: usa o MESMO motor e as MESMAS regras fiscais (BD) que os
 // processamentos reais, para o líquido simulado coincidir com o do recibo.
+import { formatAmount } from '../../common/utils/money-format.util';
 import { Injectable } from '@nestjs/common';
 import { PayrollContext, PayrollEngineService } from '../taxes/payroll-engine.service';
 import { SimulatePayslipDto } from './payslips.dto';
@@ -64,8 +65,8 @@ export class PayslipSimulationService {
     const bracket = result.taxBracket ?? { min: 0, max: null, rate: 0, deduction: 0 };
     const irtBase = result.irtBase ?? 0;
     const formula = result.taxBracket
-      ? `${bracket.deduction.toLocaleString('pt-AO')} + (${irtBase.toLocaleString('pt-AO')} − ${bracket.min.toLocaleString('pt-AO')}) × ${(bracket.rate * 100).toFixed(0)}% = ${result.incomeTax.toLocaleString('pt-AO')} AOA`
-      : `Isento (${irtBase.toLocaleString('pt-AO')} AOA)`;
+      ? `${formatAmount(bracket.deduction)} + (${formatAmount(irtBase)} − ${formatAmount(bracket.min)}) × ${(bracket.rate * 100).toFixed(0)}% = ${formatAmount(result.incomeTax)} AOA`
+      : `Isento (${formatAmount(irtBase)} AOA)`;
 
     return {
       input: dto,

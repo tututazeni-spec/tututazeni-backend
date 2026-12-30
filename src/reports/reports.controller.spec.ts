@@ -23,7 +23,6 @@ const mockSvc = {
   listSavedReports: jest.fn().mockResolvedValue([]),
   saveReport: jest.fn().mockResolvedValue({ id: 1 }),
   deleteReport: jest.fn().mockResolvedValue({}),
-  getTemplates: jest.fn().mockResolvedValue([]),
   createSchedule: jest.fn().mockResolvedValue({ id: 1 }),
   listSchedules: jest.fn().mockResolvedValue([]),
   deleteSchedule: jest.fn().mockResolvedValue({}),
@@ -51,19 +50,24 @@ describe('ReportsController', () => {
 
   it('headcount → headcountReport(filter)', async () => {
     const filter = {} as any;
-    await controller.headcount(filter);
-    expect(mockSvc.headcountReport).toHaveBeenCalledWith(filter);
+    await controller.headcount(filter, mockUser as any);
+    expect(mockSvc.headcountReport).toHaveBeenCalledWith(filter, undefined);
   });
 
   it('turnover → turnoverReport(filter)', async () => {
     const filter = {} as any;
-    await controller.turnover(filter);
-    expect(mockSvc.turnoverReport).toHaveBeenCalledWith(filter);
+    await controller.turnover(filter, mockUser as any);
+    expect(mockSvc.turnoverReport).toHaveBeenCalledWith(filter, undefined);
   });
 
   it('attendance → attendanceReport(from, to)', async () => {
-    await controller.attendance('2024-01-01', '2024-12-31');
-    expect(mockSvc.attendanceReport).toHaveBeenCalledWith('2024-01-01', '2024-12-31', undefined);
+    await controller.attendance('2024-01-01', '2024-12-31', mockUser as any);
+    expect(mockSvc.attendanceReport).toHaveBeenCalledWith(
+      '2024-01-01',
+      '2024-12-31',
+      undefined,
+      undefined,
+    );
   });
 
   it('payroll → payrollSummary(period)', async () => {
@@ -73,43 +77,43 @@ describe('ReportsController', () => {
 
   it('training → trainingReportFull(filter)', async () => {
     const filter = {} as any;
-    await controller.training(filter);
-    expect(mockSvc.trainingReportFull).toHaveBeenCalledWith(filter);
+    await controller.training(filter, mockUser as any);
+    expect(mockSvc.trainingReportFull).toHaveBeenCalledWith(filter, undefined);
   });
 
   it('skillGap → skillGapReport(filter)', async () => {
     const filter = {} as any;
-    await controller.skillGap(filter);
-    expect(mockSvc.skillGapReport).toHaveBeenCalledWith(filter);
+    await controller.skillGap(filter, mockUser as any);
+    expect(mockSvc.skillGapReport).toHaveBeenCalledWith(filter, undefined);
   });
 
   it('performance → performanceReportFull(filter)', async () => {
     const filter = {} as any;
-    await controller.performance(filter);
-    expect(mockSvc.performanceReportFull).toHaveBeenCalledWith(filter);
+    await controller.performance(filter, mockUser as any);
+    expect(mockSvc.performanceReportFull).toHaveBeenCalledWith(filter, undefined);
   });
 
   it('evaluations → evaluationsReportFull(filter)', async () => {
     const filter = {} as any;
-    await controller.evaluations(filter);
-    expect(mockSvc.evaluationsReportFull).toHaveBeenCalledWith(filter);
+    await controller.evaluations(filter, mockUser as any);
+    expect(mockSvc.evaluationsReportFull).toHaveBeenCalledWith(filter, undefined);
   });
 
   it('performanceLegacy sem deptId → performanceReport(period, undefined)', async () => {
-    await controller.performanceLegacy('2024');
-    expect(mockSvc.performanceReport).toHaveBeenCalledWith('2024', undefined);
+    await controller.performanceLegacy('2024', mockUser as any);
+    expect(mockSvc.performanceReport).toHaveBeenCalledWith('2024', undefined, undefined);
   });
 
   it('engagement → engagementReport(filter)', async () => {
     const filter = {} as any;
-    await controller.engagement(filter);
-    expect(mockSvc.engagementReport).toHaveBeenCalledWith(filter);
+    await controller.engagement(filter, mockUser as any);
+    expect(mockSvc.engagementReport).toHaveBeenCalledWith(filter, undefined);
   });
 
   it('talent → talentReport(filter)', async () => {
     const filter = {} as any;
-    await controller.talent(filter);
-    expect(mockSvc.talentReport).toHaveBeenCalledWith(filter);
+    await controller.talent(filter, mockUser as any);
+    expect(mockSvc.talentReport).toHaveBeenCalledWith(filter, undefined);
   });
 
   it('compliance → complianceReport(filter)', async () => {
@@ -119,8 +123,8 @@ describe('ReportsController', () => {
   });
 
   it('competencyGap sem deptId → competencyGapReport(undefined)', async () => {
-    await controller.competencyGap();
-    expect(mockSvc.competencyGapReport).toHaveBeenCalledWith(undefined);
+    await controller.competencyGap(mockUser as any);
+    expect(mockSvc.competencyGapReport).toHaveBeenCalledWith(undefined, undefined);
   });
 
   it('usage → platformUsageReport(filter)', async () => {
@@ -131,8 +135,8 @@ describe('ReportsController', () => {
 
   it('insights → getInsights(filter)', async () => {
     const filter = {} as any;
-    await controller.insights(filter);
-    expect(mockSvc.getInsights).toHaveBeenCalledWith(filter);
+    await controller.insights(filter, mockUser as any);
+    expect(mockSvc.getInsights).toHaveBeenCalledWith(filter, undefined);
   });
 
   it('listSaved → listSavedReports(userId)', async () => {
@@ -149,11 +153,6 @@ describe('ReportsController', () => {
   it('deleteReport → deleteReport(id, user)', async () => {
     await controller.deleteReport(3, mockUser as any);
     expect(mockSvc.deleteReport).toHaveBeenCalledWith(3, mockUser);
-  });
-
-  it('templates → getTemplates', async () => {
-    await controller.templates();
-    expect(mockSvc.getTemplates).toHaveBeenCalled();
   });
 
   it('createSchedule → createSchedule(userId, dto)', async () => {

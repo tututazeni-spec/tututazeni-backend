@@ -447,14 +447,16 @@ describe('MetricsAggregationService', () => {
 
       expect(result.turnoverRate).toBe(60); // 30 / 50 * 100
       expect(result.insights.length).toBeGreaterThan(0);
-      expect(result.insights[0]).toBe('🚨 Turnover crítico: 60% — investigar causas urgentemente');
+      expect(result.insights[0]).toBe(
+        '🚨 Rotatividade crítica: 60% — investigar causas urgentemente',
+      );
       expect(result.insights[1]).toBe('30 saída(s) no período');
     });
 
     it('insights: turnover saudável quando taxa <= 10%', async () => {
       mockPrisma.user.count = scenario();
       const result = await service.turnover({});
-      expect(result.insights[0]).toBe('✅ Turnover saudável: 10%');
+      expect(result.insights[0]).toBe('✅ Rotatividade saudável: 10%');
     });
 
     it('avgTenureMonths: média sobre activos, base hireDate ?? createdAt', async () => {

@@ -3,6 +3,7 @@
 // secção é uma tabela normalizada (colunas + linhas) calculada a partir dos
 // serviços de KPI/gráficos já existentes — nunca com fórmulas próprias — para
 // que PDF/Excel/CSV e a pré-visualização partilhem exactamente os mesmos dados.
+import { formatAmount } from '../common/utils/money-format.util';
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import {
@@ -452,7 +453,7 @@ export class ExecutiveReportsBuilderService {
       ...base,
       columns,
       rows,
-      note: `Custo médio por colaborador no período: ${people > 0 ? round1(totalCost / people) : NO_DATA}`,
+      note: `Custo médio por colaborador no período: ${people > 0 ? formatAmount(totalCost / people) : NO_DATA}`,
     };
   }
 

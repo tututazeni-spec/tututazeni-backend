@@ -125,8 +125,9 @@ export const REPORT_CATALOG: Array<{
   {
     kind: LeaveReportKind.PAYROLL_IMPACT,
     title: 'Impacto no processamento salarial',
-    description: 'Ausências aprovadas não remuneradas ou que exigem validação do Payroll.',
-    indicators: 'Registos que necessitam de validação do Payroll',
+    description:
+      'Ausências aprovadas não remuneradas ou que exigem validação no processamento salarial.',
+    indicators: 'Registos que necessitam de validação salarial',
   },
   {
     kind: LeaveReportKind.REQUEST_AUDIT,
@@ -781,7 +782,7 @@ export class LeaveReportsService {
         startDate: dayKey(l.startDate),
         endDate: dayKey(l.endDate),
         days: l.workDays ?? 0,
-        regime: !t!.isPaid ? 'Não remunerada' : 'Validação do Payroll',
+        regime: !t!.isPaid ? 'Não remunerada' : 'Validação salarial',
       }));
     return {
       columns: [

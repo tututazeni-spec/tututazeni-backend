@@ -6,13 +6,15 @@
 
 const FORMULA_START = /^[=+\-@\t\r]/;
 const PLAIN_NUMBER = /^[+-]?\d+(\.\d+)?$/;
+// Montante formatado ("-45 200,00"): só algarismos, também não é fórmula.
+const AMOUNT = /^[+-]?\d{1,3}(\u00a0\d{3})*,\d{2}$/;
 const NEEDS_QUOTES = /[",;\n\r]/;
 
 /** Prefixa com apóstrofo o texto que o Excel interpretaria como fórmula. */
 export function neutralizeFormula(text: string): string {
   if (!FORMULA_START.test(text)) return text;
   // "-5" ou "+244923000000" são números, não fórmulas: ficam como estão.
-  if (PLAIN_NUMBER.test(text)) return text;
+  if (PLAIN_NUMBER.test(text) || AMOUNT.test(text)) return text;
   return `'${text}`;
 }
 

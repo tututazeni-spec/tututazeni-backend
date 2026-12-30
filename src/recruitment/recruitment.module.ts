@@ -85,6 +85,7 @@ import { CareersPortalService } from './careers-portal/careers-portal.service';
     AnalyticsService,
   ],
   exports: [
+    AnalyticsService,
     RecruitmentAuditService,
     RecruitmentSettingsService,
     RequisitionsService,

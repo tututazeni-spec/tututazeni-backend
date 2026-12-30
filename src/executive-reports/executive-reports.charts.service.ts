@@ -3,6 +3,7 @@
 // comparação entre departamentos, distribuição/composição, metas vs. resultados
 // e riscos/anomalias. Reutiliza as definições únicas de KPI do metrics service —
 // o gráfico nunca recalcula uma fórmula diferente da do cartão (§12.1).
+import { loadDepartmentExtras } from './executive-reports.department-metrics';
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
@@ -140,8 +141,16 @@ export class ExecutiveReportsChartsService {
 
   // ─── §6.2 + §6.3 — comparação e composição ────────────────────────────────
 
-  async departments(f: ResolvedFilters) {
-    const [rows, composition] = await Promise.all([this.perDepartment(f), this.composition(f)]);
+  async departments(f: ResolvedFilters, canSeeRestricted = false) {
+    const [base, composition] = await Promise.all([this.perDepartment(f), this.composition(f)]);
+    const extras = await loadDepartmentExtras(
+      this.prisma,
+      this.metrics.userScope(f),
+      base.map(r => r.id),
+      f.current,
+      canSeeRestricted,
+    );
+    const rows = base.map(r => ({ ...r, ...extras.get(r.id) }));
     return {
       departments: rows,
       targets: {

@@ -1,4 +1,5 @@
 // src/pdf/pdf.service.ts
+import { formatAmount } from '../common/utils/money-format.util';
 import { Injectable, Optional } from '@nestjs/common';
 import PDFDocument from 'pdfkit';
 import { PrismaService } from '../prisma/prisma.service';
@@ -317,22 +318,26 @@ export class PdfService {
       .font('Helvetica-Bold')
       .text('VENCIMENTOS')
       .font('Helvetica')
-      .text(`Salário Base: ${data.baseSalary.toFixed(2)} ${cur}`);
+      .text(`Salário Base: ${formatAmount(data.baseSalary)} ${cur}`);
 
     data.allowances.forEach(a => {
-      doc.text(`${a.label}: ${a.amount.toFixed(2)} ${cur}`);
+      doc.text(`${a.label}: ${formatAmount(a.amount)} ${cur}`);
     });
     if (data.allowances.length > 0) {
-      doc.font('Helvetica-Oblique').text(`Total Subsídios: ${totalAllowances.toFixed(2)} ${cur}`);
+      doc
+        .font('Helvetica-Oblique')
+        .text(`Total Subsídios: ${formatAmount(totalAllowances)} ${cur}`);
     }
 
     doc.moveDown().font('Helvetica-Bold').text('DESCONTOS').font('Helvetica');
 
     data.deductions.forEach(d => {
-      doc.text(`${d.label}: ${d.amount.toFixed(2)} ${cur}`);
+      doc.text(`${d.label}: ${formatAmount(d.amount)} ${cur}`);
     });
     if (data.deductions.length > 0) {
-      doc.font('Helvetica-Oblique').text(`Total Descontos: ${totalDeductions.toFixed(2)} ${cur}`);
+      doc
+        .font('Helvetica-Oblique')
+        .text(`Total Descontos: ${formatAmount(totalDeductions)} ${cur}`);
     }
 
     doc
@@ -343,7 +348,7 @@ export class PdfService {
       .moveDown()
       .font('Helvetica-Bold')
       .fontSize(13)
-      .text(`LÍQUIDO A RECEBER: ${data.netSalary.toFixed(2)} ${cur}`, { align: 'right' });
+      .text(`LÍQUIDO A RECEBER: ${formatAmount(data.netSalary)} ${cur}`, { align: 'right' });
 
     if (data.receiptCode) {
       doc

@@ -13,6 +13,8 @@
 // ─────────────────────────────────────────────────────────────
 
 /** Janela temporal fechada. Default de cada método: trailing 12 meses até `to`. */
+import type { Prisma } from '@prisma/client';
+
 export interface MetricPeriod {
   from: Date;
   to: Date;
@@ -23,6 +25,8 @@ export interface MetricScopeFilter {
   departmentId?: number;
   managerId?: number;
   positionId?: number;
+  /** Restrição de âmbito adicional (ex.: só a equipa de quem pede o relatório). */
+  userWhere?: Prisma.UserWhereInput;
 }
 
 export type DashboardPeriodKey = 'WEEK' | 'MONTH' | 'QUARTER' | 'YEAR';

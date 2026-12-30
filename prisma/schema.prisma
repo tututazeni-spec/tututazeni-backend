@@ -13119,6 +13119,7 @@ model ReportSchedule {
   formats       ExportFormat[]    @default([])
   createdById   Int
   active        Boolean           @default(true)
+  lastRunAt     DateTime?
   createdAt     DateTime          @default(now())
   updatedAt     DateTime          @updatedAt
   savedReport   SavedReport       @relation(fields: [savedReportId], references: [id], onDelete: Cascade)

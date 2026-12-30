@@ -2,6 +2,8 @@
 // Exportação de relatórios executivos em PDF, Excel e CSV (docs §7). Exporta
 // sempre o conteúdo já guardado no relatório — o ficheiro reflecte exactamente
 // o que foi gerado, com data, autor, filtros e versões.
+import { neutralizeFormula } from '../common/utils/csv-safe.util';
+import { formatAmount } from '../common/utils/money-format.util';
 import { Injectable, Optional } from '@nestjs/common';
 import ExcelJS from 'exceljs';
 import PDFDocument from 'pdfkit';
@@ -35,6 +37,13 @@ export interface ExportedFile {
 }
 
 const cell = (v: unknown) => (v === null || v === undefined ? '' : String(v));
+
+// Colunas em dinheiro da secção de custos de pessoal.
+const MONEY_COLUMNS = new Set(['gross', 'net', 'employerCost']);
+const isMoney = (section: string, column: string) =>
+  section === 'costs' && MONEY_COLUMNS.has(column);
+const text = (section: string, column: string, v: unknown) =>
+  isMoney(section, column) && typeof v === 'number' ? formatAmount(v) : cell(v);
 
 function filterLines(filters: Record<string, unknown>): string[] {
   return Object.entries(filters)
@@ -74,7 +83,7 @@ export class ExecutiveReportsExportService {
   private csvField(v: unknown): string {
     const s = cell(v);
     // Mitiga injecção de fórmulas ao abrir o CSV no Excel.
-    const safe = /^[=+\-@]/.test(s) && Number.isNaN(Number(s)) ? `'${s}` : s;
+    const safe = neutralizeFormula(s);
     return /[",\n;]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
   }
 
@@ -93,7 +102,7 @@ export class ExecutiveReportsExportService {
       push(s.title);
       push(...s.columns.map(x => x.label));
       if (s.rows.length === 0) push(s.note ?? 'Sem dados');
-      for (const r of s.rows) push(...s.columns.map(x => r[x.key]));
+      for (const r of s.rows) push(...s.columns.map(x => text(s.key, x.key, r[x.key])));
     }
     return `\uFEFF${lines.join('\r\n')}\r\n`;
   }
@@ -133,6 +142,7 @@ export class ExecutiveReportsExportService {
       ws.columns = s.columns.map(x => ({ header: x.label, key: x.key, width: 24 }));
       ws.getRow(1).font = { bold: true };
       for (const r of s.rows) ws.addRow(s.columns.map(x => r[x.key] ?? ''));
+      for (const x of s.columns) if (isMoney(s.key, x.key)) ws.getColumn(x.key).numFmt = '#,##0.00';
       if (s.rows.length === 0) ws.addRow([s.note ?? 'Sem dados']);
     }
     return Buffer.from(await wb.xlsx.writeBuffer());
@@ -200,7 +210,7 @@ export class ExecutiveReportsExportService {
         }
         for (const r of s.rows)
           row(
-            s.columns.map(x => cell(r[x.key])),
+            s.columns.map(x => text(s.key, x.key, r[x.key])),
             false,
           );
         if (s.note && s.rows.length > 0) {

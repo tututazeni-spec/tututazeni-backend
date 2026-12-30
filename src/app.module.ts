@@ -81,6 +81,7 @@ import { Evaluation360Module } from './evaluation360/evaluation360.module';
 import { DashboardModule } from './dashboard/dashboard.module';
 import { DashboardRhModule } from './dashboard-rh/dashboard-rh.module';
 import { ReportsModule } from './reports/reports.module';
+import { ReportCatalogModule } from './reports/catalog/report-catalog.module';
 import { RoiImpactModule } from './roi-impact/roi-impact.module';
 import { HistoryModule } from './history/history.module';
 
@@ -248,6 +249,7 @@ const accessPath = (url = ''): string => url.split('?')[0];
     DashboardModule,
     DashboardRhModule,
     ReportsModule,
+    ReportCatalogModule,
     RoiImpactModule,
     HistoryModule,
     AclModule,

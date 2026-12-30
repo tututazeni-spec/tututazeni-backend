@@ -14,6 +14,8 @@ import {
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { ReportsService } from './reports.service';
+import { reportScope } from './report-scope';
+import { cell } from './catalog/tabular';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { CurrentUser, Roles, CurrentUserData } from '../common/decorators';
@@ -29,6 +31,34 @@ import { ADMIN_RH_LEADERSHIP_ROLES, ADMIN_RH_ROLES } from '../auth/enums/role-gr
 const ALL_MGMT = ADMIN_RH_LEADERSHIP_ROLES;
 const ADMIN = ADMIN_RH_ROLES;
 
+const TURNOVER_HEADERS = [
+  'Total',
+  'Inativos',
+  'Admissões no período',
+  'Saídas no período',
+  'Rotatividade (%)',
+  'Retenção (%)',
+];
+
+function turnoverRow(s: {
+  total: number;
+  inactive: number;
+  newInPeriod: number;
+  leftInPeriod: number;
+  turnoverRate: number;
+  retentionRate: number;
+}): Record<string, number> {
+  const values = [
+    s.total,
+    s.inactive,
+    s.newInPeriod,
+    s.leftInPeriod,
+    s.turnoverRate,
+    s.retentionRate,
+  ];
+  return Object.fromEntries(TURNOVER_HEADERS.map((h, i) => [h, values[i]]));
+}
+
 @ApiTags('Reports')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -41,15 +71,15 @@ export class ReportsController {
   @Get('hr/headcount')
   @Roles(...ALL_MGMT)
   @ApiOperation({ summary: 'Headcount por período, departamento e cargo' })
-  headcount(@Query() filter: ReportFilterDto) {
-    return this.svc.headcountReport(filter);
+  headcount(@Query() filter: ReportFilterDto, @CurrentUser() user: CurrentUserData) {
+    return this.svc.headcountReport(filter, reportScope(user));
   }
 
   @Get('hr/turnover')
   @Roles(...ALL_MGMT)
   @ApiOperation({ summary: 'Turnover, retenção e admissões/saídas' })
-  turnover(@Query() filter: ReportFilterDto) {
-    return this.svc.turnoverReport(filter);
+  turnover(@Query() filter: ReportFilterDto, @CurrentUser() user: CurrentUserData) {
+    return this.svc.turnoverReport(filter, reportScope(user));
   }
 
   @Get('hr/attendance')
@@ -58,9 +88,10 @@ export class ReportsController {
   attendance(
     @Query('from') from: string,
     @Query('to') to: string,
+    @CurrentUser() user: CurrentUserData,
     @Query('departmentId') deptId?: string,
   ) {
-    return this.svc.attendanceReport(from, to, deptId ? +deptId : undefined);
+    return this.svc.attendanceReport(from, to, deptId ? +deptId : undefined, reportScope(user));
   }
 
   @Get('hr/payroll')
@@ -75,15 +106,15 @@ export class ReportsController {
   @Get('learning/training')
   @Roles(...ALL_MGMT)
   @ApiOperation({ summary: 'Relatório de formação — conclusões, abandono, top cursos' })
-  training(@Query() filter: ReportFilterDto) {
-    return this.svc.trainingReportFull(filter);
+  training(@Query() filter: ReportFilterDto, @CurrentUser() user: CurrentUserData) {
+    return this.svc.trainingReportFull(filter, reportScope(user));
   }
 
   @Get('learning/skill-gap')
   @Roles(...ALL_MGMT)
   @ApiOperation({ summary: 'Gaps de competências por departamento e skill' })
-  skillGap(@Query() filter: ReportFilterDto) {
-    return this.svc.skillGapReport(filter);
+  skillGap(@Query() filter: ReportFilterDto, @CurrentUser() user: CurrentUserData) {
+    return this.svc.skillGapReport(filter, reportScope(user));
   }
 
   // ─── Performance Reports ──────────────────────────────────────
@@ -91,16 +122,20 @@ export class ReportsController {
   @Get('performance')
   @Roles(...ALL_MGMT)
   @ApiOperation({ summary: 'Performance — avaliações, distribuição, top performers, em risco' })
-  performance(@Query() filter: ReportFilterDto) {
-    return this.svc.performanceReportFull(filter);
+  performance(@Query() filter: ReportFilterDto, @CurrentUser() user: CurrentUserData) {
+    return this.svc.performanceReportFull(filter, reportScope(user));
   }
 
   // Legacy endpoint compatibility
   @Get('performance/by-period')
   @Roles(...ALL_MGMT)
   @ApiOperation({ summary: '[Legacy] Performance por período' })
-  performanceLegacy(@Query('period') period: string, @Query('departmentId') deptId?: string) {
-    return this.svc.performanceReport(period, deptId ? +deptId : undefined);
+  performanceLegacy(
+    @Query('period') period: string,
+    @CurrentUser() user: CurrentUserData,
+    @Query('departmentId') deptId?: string,
+  ) {
+    return this.svc.performanceReport(period, deptId ? +deptId : undefined, reportScope(user));
   }
 
   @Get('evaluations')
@@ -108,8 +143,8 @@ export class ReportsController {
   @ApiOperation({
     summary: 'Relatório de avaliações formais (EXAM) — notas, aprovação, departamento',
   })
-  evaluations(@Query() filter: ReportFilterDto) {
-    return this.svc.evaluationsReportFull(filter);
+  evaluations(@Query() filter: ReportFilterDto, @CurrentUser() user: CurrentUserData) {
+    return this.svc.evaluationsReportFull(filter, reportScope(user));
   }
 
   // ─── Engagement Reports ───────────────────────────────────────
@@ -117,8 +152,8 @@ export class ReportsController {
   @Get('engagement')
   @Roles(...ALL_MGMT)
   @ApiOperation({ summary: 'Engagement — surveys, eNPS, reconhecimento, humor' })
-  engagement(@Query() filter: ReportFilterDto) {
-    return this.svc.engagementReport(filter);
+  engagement(@Query() filter: ReportFilterDto, @CurrentUser() user: CurrentUserData) {
+    return this.svc.engagementReport(filter, reportScope(user));
   }
 
   // ─── Talent Reports ───────────────────────────────────────────
@@ -126,8 +161,8 @@ export class ReportsController {
   @Get('talent')
   @Roles(...ALL_MGMT)
   @ApiOperation({ summary: 'Talent intelligence — HiPos, PDI, sucessão, competências' })
-  talent(@Query() filter: ReportFilterDto) {
-    return this.svc.talentReport(filter);
+  talent(@Query() filter: ReportFilterDto, @CurrentUser() user: CurrentUserData) {
+    return this.svc.talentReport(filter, reportScope(user));
   }
 
   // ─── Compliance ───────────────────────────────────────────────
@@ -144,8 +179,8 @@ export class ReportsController {
   @Get('competency-gap')
   @Roles(...ALL_MGMT)
   @ApiOperation({ summary: 'Gaps de competências (legacy)' })
-  competencyGap(@Query('departmentId') deptId?: string) {
-    return this.svc.competencyGapReport(deptId ? +deptId : undefined);
+  competencyGap(@CurrentUser() user: CurrentUserData, @Query('departmentId') deptId?: string) {
+    return this.svc.competencyGapReport(deptId ? +deptId : undefined, reportScope(user));
   }
 
   // ─── Platform Usage ───────────────────────────────────────────
@@ -164,8 +199,8 @@ export class ReportsController {
   @ApiOperation({
     summary: 'Insights inteligentes — padrões, riscos e recomendações de toda a plataforma',
   })
-  insights(@Query() filter: ReportFilterDto) {
-    return this.svc.getInsights(filter);
+  insights(@Query() filter: ReportFilterDto, @CurrentUser() user: CurrentUserData) {
+    return this.svc.getInsights(filter, reportScope(user));
   }
 
   // ─── Saved Reports ────────────────────────────────────────────
@@ -189,15 +224,6 @@ export class ReportsController {
   @ApiOperation({ summary: 'Remover relatório guardado' })
   deleteReport(@Param('id', ParseIntPipe) id: number, @CurrentUser() user: CurrentUserData) {
     return this.svc.deleteReport(id, user);
-  }
-
-  // ─── Templates ────────────────────────────────────────────────
-
-  @Get('templates')
-  @Roles(...ALL_MGMT)
-  @ApiOperation({ summary: 'Biblioteca de templates pré-configurados (9 templates built-in)' })
-  templates() {
-    return this.svc.getTemplates();
   }
 
   // ─── Schedules ────────────────────────────────────────────────
@@ -228,155 +254,201 @@ export class ReportsController {
   @Get('export/headcount-csv')
   @Roles(...ALL_MGMT)
   @Header('Content-Type', 'text/csv')
-  @Header('Content-Disposition', 'attachment; filename="headcount.csv"')
+  @Header('Content-Disposition', 'attachment; filename="colaboradores.csv"')
   @ApiOperation({ summary: 'Exportar headcount como CSV' })
-  async exportHeadcountCsv(@Query() filter: ReportFilterDto) {
-    const data = await this.svc.headcountReport(filter);
+  async exportHeadcountCsv(@Query() filter: ReportFilterDto, @CurrentUser() user: CurrentUserData) {
+    const data = await this.svc.headcountReport(filter, reportScope(user));
     const rows = [
-      ...data.byDepartment.map(d => ({ grupo: 'Departamento', nome: d.name, quantidade: d.count })),
-      ...data.byPosition.map(p => ({ grupo: 'Cargo', nome: p.name, quantidade: p.count })),
+      ...data.byDepartment.map(d => ({ Grupo: 'Departamento', Nome: d.name, Quantidade: d.count })),
+      ...data.byPosition.map(p => ({ Grupo: 'Cargo', Nome: p.name, Quantidade: p.count })),
     ];
-    return this.svc.exportToCsv(rows, ['grupo', 'nome', 'quantidade']);
+    return this.svc.exportToCsv(rows, ['Grupo', 'Nome', 'Quantidade']);
   }
 
   @Get('export/turnover-csv')
   @Roles(...ALL_MGMT)
   @Header('Content-Type', 'text/csv')
-  @Header('Content-Disposition', 'attachment; filename="turnover.csv"')
+  @Header('Content-Disposition', 'attachment; filename="rotatividade.csv"')
   @ApiOperation({ summary: 'Exportar turnover como CSV' })
-  async exportTurnoverCsv(@Query() filter: ReportFilterDto) {
-    const data = await this.svc.turnoverReport(filter);
-    return this.svc.exportToCsv(
-      [data.summary],
-      ['total', 'inactive', 'newInPeriod', 'leftInPeriod', 'turnoverRate', 'retentionRate'],
-    );
+  async exportTurnoverCsv(@Query() filter: ReportFilterDto, @CurrentUser() user: CurrentUserData) {
+    const data = await this.svc.turnoverReport(filter, reportScope(user));
+    return this.svc.exportToCsv([turnoverRow(data.summary)], TURNOVER_HEADERS);
   }
 
   @Get('export/training-csv')
   @Roles(...ALL_MGMT)
   @Header('Content-Type', 'text/csv')
-  @Header('Content-Disposition', 'attachment; filename="training.csv"')
+  @Header('Content-Disposition', 'attachment; filename="formacao.csv"')
   @ApiOperation({ summary: 'Exportar relatório de formação como CSV' })
-  async exportTrainingCsv(@Query() filter: ReportFilterDto) {
-    const data = await this.svc.trainingReportFull(filter);
+  async exportTrainingCsv(@Query() filter: ReportFilterDto, @CurrentUser() user: CurrentUserData) {
+    const data = await this.svc.trainingReportFull(filter, reportScope(user));
     const rows = data.topCourses.map(c => ({
-      curso: c.course?.title,
-      categoria: c.course?.category,
-      inscricoes: c.enrollments,
-      conclusoes: c.completions,
-      taxaConclusao: c.completionRate,
+      Curso: c.course?.title,
+      Categoria: cell(c.course?.category),
+      Inscrições: c.enrollments,
+      Conclusões: c.completions,
+      'Taxa de conclusão (%)': c.completionRate,
     }));
     return this.svc.exportToCsv(rows, [
-      'curso',
-      'categoria',
-      'inscricoes',
-      'conclusoes',
-      'taxaConclusao',
+      'Curso',
+      'Categoria',
+      'Inscrições',
+      'Conclusões',
+      'Taxa de conclusão (%)',
     ]);
   }
 
   @Get('export/engagement-csv')
   @Roles(...ALL_MGMT)
   @Header('Content-Type', 'text/csv')
-  @Header('Content-Disposition', 'attachment; filename="engagement.csv"')
+  @Header('Content-Disposition', 'attachment; filename="envolvimento.csv"')
   @ApiOperation({ summary: 'Exportar relatório de envolvimento como CSV' })
-  async exportEngagementCsv(@Query() filter: ReportFilterDto) {
-    const data = await this.svc.engagementReport(filter);
+  async exportEngagementCsv(
+    @Query() filter: ReportFilterDto,
+    @CurrentUser() user: CurrentUserData,
+  ) {
+    const data = await this.svc.engagementReport(filter, reportScope(user));
     const rows = data.surveys.map(s => ({
-      titulo: s.title,
-      tipo: s.type,
-      respostas: s.responses,
-      scoreMedio: s.avgScore,
+      Título: s.title,
+      Tipo: cell(s.type),
+      Respostas: s.responses,
+      'Pontuação média': s.avgScore,
     }));
-    return this.svc.exportToCsv(rows, ['titulo', 'tipo', 'respostas', 'scoreMedio']);
+    return this.svc.exportToCsv(rows, ['Título', 'Tipo', 'Respostas', 'Pontuação média']);
   }
 
   @Get('export/talent-csv')
   @Roles(...ALL_MGMT)
   @Header('Content-Type', 'text/csv')
-  @Header('Content-Disposition', 'attachment; filename="talent.csv"')
+  @Header('Content-Disposition', 'attachment; filename="talento.csv"')
   @ApiOperation({ summary: 'Exportar relatório de talento como CSV' })
-  async exportTalentCsv(@Query() filter: ReportFilterDto) {
-    const data = await this.svc.talentReport(filter);
+  async exportTalentCsv(@Query() filter: ReportFilterDto, @CurrentUser() user: CurrentUserData) {
+    const data = await this.svc.talentReport(filter, reportScope(user));
     const rows = data.successionPlans.map(sp => ({
-      cargo: sp.position?.name,
-      nivel: sp.position?.level,
-      candidato: sp.candidate?.fullName,
-      preparacao: sp.readiness,
+      Cargo: sp.position?.name,
+      Nível: cell(sp.position?.level),
+      Candidato: sp.candidate?.fullName,
+      Preparação: cell(sp.readiness),
     }));
-    return this.svc.exportToCsv(rows, ['cargo', 'nivel', 'candidato', 'preparacao']);
+    return this.svc.exportToCsv(rows, ['Cargo', 'Nível', 'Candidato', 'Preparação']);
   }
 
   @Get('export/compliance-csv')
   @Roles(...ADMIN)
   @Header('Content-Type', 'text/csv')
-  @Header('Content-Disposition', 'attachment; filename="compliance.csv"')
+  @Header('Content-Disposition', 'attachment; filename="conformidade.csv"')
   @ApiOperation({ summary: 'Exportar relatório de compliance como CSV' })
   async exportComplianceCsv(@Query() filter: ReportFilterDto) {
     const data = await this.svc.complianceReport(filter);
     const rows = data.recentCertifications.map(c => ({
-      colaborador: c.user?.fullName,
-      departamento: c.user?.department?.name,
-      tipo: c.type,
-      codigo: c.code,
-      emitidoEm: c.issuedAt,
+      Colaborador: c.user?.fullName,
+      Departamento: c.user?.department?.name,
+      Tipo: cell(c.type),
+      Código: c.code,
+      'Emitido em': cell(c.issuedAt),
     }));
     return this.svc.exportToCsv(rows, [
-      'colaborador',
-      'departamento',
-      'tipo',
-      'codigo',
-      'emitidoEm',
+      'Colaborador',
+      'Departamento',
+      'Tipo',
+      'Código',
+      'Emitido em',
     ]);
   }
 
   @Get('export/usage-csv')
   @Roles(...ADMIN)
   @Header('Content-Type', 'text/csv')
-  @Header('Content-Disposition', 'attachment; filename="usage.csv"')
+  @Header('Content-Disposition', 'attachment; filename="utilizacao.csv"')
   @ApiOperation({ summary: 'Exportar relatório de uso da plataforma como CSV' })
   async exportUsageCsv(@Query() filter: ReportFilterDto) {
     const data = await this.svc.platformUsageReport(filter);
     const rows = data.topContent.map(tc => ({
-      conteudo: tc.content?.title,
-      tipo: tc.content?.type,
-      visualizacoes: tc.views,
+      Conteúdo: tc.content?.title,
+      Tipo: cell(tc.content?.type),
+      Visualizações: tc.views,
     }));
-    return this.svc.exportToCsv(rows, ['conteudo', 'tipo', 'visualizacoes']);
+    return this.svc.exportToCsv(rows, ['Conteúdo', 'Tipo', 'Visualizações']);
   }
 
   @Get('export/skill-gap-csv')
   @Roles(...ALL_MGMT)
   @Header('Content-Type', 'text/csv')
-  @Header('Content-Disposition', 'attachment; filename="skill-gap.csv"')
+  @Header('Content-Disposition', 'attachment; filename="lacunas-competencias.csv"')
   @ApiOperation({ summary: 'Exportar gaps de competências como CSV' })
-  async exportSkillGapCsv(@Query() filter: ReportFilterDto) {
-    const data = await this.svc.skillGapReport(filter);
+  async exportSkillGapCsv(@Query() filter: ReportFilterDto, @CurrentUser() user: CurrentUserData) {
+    const data = await this.svc.skillGapReport(filter, reportScope(user));
     const rows = data.skills.map(s => ({
-      skill: s.competency?.name,
-      type: s.competency?.type,
-      users: s.count,
-      usersWithGap: s.usersWithGap,
-      avgGap: s.avgGap,
+      Competência: s.competency?.name,
+      Tipo: cell(s.competency?.type),
+      Colaboradores: s.count,
+      'Colaboradores com lacuna': s.usersWithGap,
+      'Lacuna média': s.avgGap,
     }));
-    return this.svc.exportToCsv(rows, ['skill', 'type', 'users', 'usersWithGap', 'avgGap']);
+    return this.svc.exportToCsv(rows, [
+      'Competência',
+      'Tipo',
+      'Colaboradores',
+      'Colaboradores com lacuna',
+      'Lacuna média',
+    ]);
   }
 
   @Get('export/performance-csv')
   @Roles(...ALL_MGMT)
   @Header('Content-Type', 'text/csv')
-  @Header('Content-Disposition', 'attachment; filename="performance.csv"')
+  @Header('Content-Disposition', 'attachment; filename="desempenho.csv"')
   @ApiOperation({ summary: 'Exportar relatório de performance como CSV' })
-  async exportPerfCsv(@Query() filter: ReportFilterDto) {
-    const data = await this.svc.performanceReportFull(filter);
+  async exportPerfCsv(@Query() filter: ReportFilterDto, @CurrentUser() user: CurrentUserData) {
+    const data = await this.svc.performanceReportFull(filter, reportScope(user));
     const rows = data.topPerformers.map(r => ({
-      name: r.user?.fullName,
-      department: r.user?.department?.name,
-      position: r.user?.position?.name,
-      score: r.score,
-      type: r.type,
+      Nome: r.user?.fullName,
+      Departamento: r.user?.department?.name,
+      Cargo: r.user?.position?.name,
+      Pontuação: r.score,
+      Tipo: cell(r.type),
     }));
-    return this.svc.exportToCsv(rows, ['name', 'department', 'position', 'score', 'type']);
+    return this.svc.exportToCsv(rows, ['Nome', 'Departamento', 'Cargo', 'Pontuação', 'Tipo']);
+  }
+
+  @Get('export/evaluations-csv')
+  @Roles(...ALL_MGMT)
+  @Header('Content-Type', 'text/csv')
+  @Header('Content-Disposition', 'attachment; filename="avaliacoes.csv"')
+  @ApiOperation({ summary: 'Exportar relatório de avaliações como CSV' })
+  async exportEvaluationsCsv(
+    @Query() filter: ReportFilterDto,
+    @CurrentUser() user: CurrentUserData,
+  ) {
+    const rows = await this.evaluationRows(filter, user);
+    return this.svc.exportToCsv(rows, ['Colaborador', 'Departamento', 'Nota']);
+  }
+
+  @Get('export/evaluations-xlsx')
+  @Roles(...ALL_MGMT)
+  @Header('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+  @Header('Content-Disposition', 'attachment; filename="avaliacoes.xlsx"')
+  @ApiOperation({ summary: 'Exportar relatório de avaliações como XLSX' })
+  async exportEvaluationsXlsx(
+    @Query() filter: ReportFilterDto,
+    @CurrentUser() user: CurrentUserData,
+  ) {
+    const rows = await this.evaluationRows(filter, user);
+    const buffer = await this.svc.exportToXlsx(
+      rows,
+      ['Colaborador', 'Departamento', 'Nota'],
+      'Avaliações',
+    );
+    return new StreamableFile(buffer);
+  }
+
+  private async evaluationRows(filter: ReportFilterDto, user: CurrentUserData) {
+    const data = await this.svc.evaluationsReportFull(filter, reportScope(user));
+    return data.topPerformers.map(r => ({
+      Colaborador: r.user?.fullName,
+      Departamento: r.user?.department?.name,
+      Nota: r.score,
+    }));
   }
 
   // ─── XLSX Export ──────────────────────────────────────────────
@@ -384,28 +456,35 @@ export class ReportsController {
   @Get('export/headcount-xlsx')
   @Roles(...ALL_MGMT)
   @Header('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-  @Header('Content-Disposition', 'attachment; filename="headcount.xlsx"')
+  @Header('Content-Disposition', 'attachment; filename="colaboradores.xlsx"')
   @ApiOperation({ summary: 'Exportar headcount como XLSX' })
-  async exportHeadcountXlsx(@Query() filter: ReportFilterDto) {
-    const data = await this.svc.headcountReport(filter);
+  async exportHeadcountXlsx(
+    @Query() filter: ReportFilterDto,
+    @CurrentUser() user: CurrentUserData,
+  ) {
+    const data = await this.svc.headcountReport(filter, reportScope(user));
     const rows = [
-      ...data.byDepartment.map(d => ({ grupo: 'Departamento', nome: d.name, quantidade: d.count })),
-      ...data.byPosition.map(p => ({ grupo: 'Cargo', nome: p.name, quantidade: p.count })),
+      ...data.byDepartment.map(d => ({ Grupo: 'Departamento', Nome: d.name, Quantidade: d.count })),
+      ...data.byPosition.map(p => ({ Grupo: 'Cargo', Nome: p.name, Quantidade: p.count })),
     ];
-    const buffer = await this.svc.exportToXlsx(rows, ['grupo', 'nome', 'quantidade'], 'Headcount');
+    const buffer = await this.svc.exportToXlsx(
+      rows,
+      ['Grupo', 'Nome', 'Quantidade'],
+      'Colaboradores',
+    );
     return new StreamableFile(buffer);
   }
 
   @Get('export/turnover-xlsx')
   @Roles(...ALL_MGMT)
   @Header('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-  @Header('Content-Disposition', 'attachment; filename="turnover.xlsx"')
+  @Header('Content-Disposition', 'attachment; filename="rotatividade.xlsx"')
   @ApiOperation({ summary: 'Exportar turnover como XLSX' })
-  async exportTurnoverXlsx(@Query() filter: ReportFilterDto) {
-    const data = await this.svc.turnoverReport(filter);
+  async exportTurnoverXlsx(@Query() filter: ReportFilterDto, @CurrentUser() user: CurrentUserData) {
+    const data = await this.svc.turnoverReport(filter, reportScope(user));
     const buffer = await this.svc.exportToXlsx(
-      [data.summary],
-      ['total', 'inactive', 'newInPeriod', 'leftInPeriod', 'turnoverRate', 'retentionRate'],
+      [turnoverRow(data.summary)],
+      TURNOVER_HEADERS,
       'Rotatividade',
     );
     return new StreamableFile(buffer);
@@ -414,20 +493,20 @@ export class ReportsController {
   @Get('export/training-xlsx')
   @Roles(...ALL_MGMT)
   @Header('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-  @Header('Content-Disposition', 'attachment; filename="training.xlsx"')
+  @Header('Content-Disposition', 'attachment; filename="formacao.xlsx"')
   @ApiOperation({ summary: 'Exportar relatório de formação como XLSX' })
-  async exportTrainingXlsx(@Query() filter: ReportFilterDto) {
-    const data = await this.svc.trainingReportFull(filter);
+  async exportTrainingXlsx(@Query() filter: ReportFilterDto, @CurrentUser() user: CurrentUserData) {
+    const data = await this.svc.trainingReportFull(filter, reportScope(user));
     const rows = data.topCourses.map(c => ({
-      curso: c.course?.title,
-      categoria: c.course?.category,
-      inscricoes: c.enrollments,
-      conclusoes: c.completions,
-      taxaConclusao: c.completionRate,
+      Curso: c.course?.title,
+      Categoria: cell(c.course?.category),
+      Inscrições: c.enrollments,
+      Conclusões: c.completions,
+      'Taxa de conclusão (%)': c.completionRate,
     }));
     const buffer = await this.svc.exportToXlsx(
       rows,
-      ['curso', 'categoria', 'inscricoes', 'conclusoes', 'taxaConclusao'],
+      ['Curso', 'Categoria', 'Inscrições', 'Conclusões', 'Taxa de conclusão (%)'],
       'Formação',
     );
     return new StreamableFile(buffer);
@@ -436,19 +515,22 @@ export class ReportsController {
   @Get('export/engagement-xlsx')
   @Roles(...ALL_MGMT)
   @Header('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-  @Header('Content-Disposition', 'attachment; filename="engagement.xlsx"')
+  @Header('Content-Disposition', 'attachment; filename="envolvimento.xlsx"')
   @ApiOperation({ summary: 'Exportar relatório de envolvimento como XLSX' })
-  async exportEngagementXlsx(@Query() filter: ReportFilterDto) {
-    const data = await this.svc.engagementReport(filter);
+  async exportEngagementXlsx(
+    @Query() filter: ReportFilterDto,
+    @CurrentUser() user: CurrentUserData,
+  ) {
+    const data = await this.svc.engagementReport(filter, reportScope(user));
     const rows = data.surveys.map(s => ({
-      titulo: s.title,
-      tipo: s.type,
-      respostas: s.responses,
-      scoreMedio: s.avgScore,
+      Título: s.title,
+      Tipo: cell(s.type),
+      Respostas: s.responses,
+      'Pontuação média': s.avgScore,
     }));
     const buffer = await this.svc.exportToXlsx(
       rows,
-      ['titulo', 'tipo', 'respostas', 'scoreMedio'],
+      ['Título', 'Tipo', 'Respostas', 'Pontuação média'],
       'Envolvimento',
     );
     return new StreamableFile(buffer);
@@ -457,19 +539,19 @@ export class ReportsController {
   @Get('export/talent-xlsx')
   @Roles(...ALL_MGMT)
   @Header('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-  @Header('Content-Disposition', 'attachment; filename="talent.xlsx"')
+  @Header('Content-Disposition', 'attachment; filename="talento.xlsx"')
   @ApiOperation({ summary: 'Exportar relatório de talento como XLSX' })
-  async exportTalentXlsx(@Query() filter: ReportFilterDto) {
-    const data = await this.svc.talentReport(filter);
+  async exportTalentXlsx(@Query() filter: ReportFilterDto, @CurrentUser() user: CurrentUserData) {
+    const data = await this.svc.talentReport(filter, reportScope(user));
     const rows = data.successionPlans.map(sp => ({
-      cargo: sp.position?.name,
-      nivel: sp.position?.level,
-      candidato: sp.candidate?.fullName,
-      preparacao: sp.readiness,
+      Cargo: sp.position?.name,
+      Nível: cell(sp.position?.level),
+      Candidato: sp.candidate?.fullName,
+      Preparação: cell(sp.readiness),
     }));
     const buffer = await this.svc.exportToXlsx(
       rows,
-      ['cargo', 'nivel', 'candidato', 'preparacao'],
+      ['Cargo', 'Nível', 'Candidato', 'Preparação'],
       'Talento',
     );
     return new StreamableFile(buffer);
@@ -478,21 +560,21 @@ export class ReportsController {
   @Get('export/compliance-xlsx')
   @Roles(...ADMIN)
   @Header('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-  @Header('Content-Disposition', 'attachment; filename="compliance.xlsx"')
+  @Header('Content-Disposition', 'attachment; filename="conformidade.xlsx"')
   @ApiOperation({ summary: 'Exportar relatório de compliance como XLSX' })
   async exportComplianceXlsx(@Query() filter: ReportFilterDto) {
     const data = await this.svc.complianceReport(filter);
     const rows = data.recentCertifications.map(c => ({
-      colaborador: c.user?.fullName,
-      departamento: c.user?.department?.name,
-      tipo: c.type,
-      codigo: c.code,
-      emitidoEm: c.issuedAt,
+      Colaborador: c.user?.fullName,
+      Departamento: c.user?.department?.name,
+      Tipo: cell(c.type),
+      Código: c.code,
+      'Emitido em': cell(c.issuedAt),
     }));
     const buffer = await this.svc.exportToXlsx(
       rows,
-      ['colaborador', 'departamento', 'tipo', 'codigo', 'emitidoEm'],
-      'Compliance',
+      ['Colaborador', 'Departamento', 'Tipo', 'Código', 'Emitido em'],
+      'Conformidade',
     );
     return new StreamableFile(buffer);
   }
@@ -500,18 +582,18 @@ export class ReportsController {
   @Get('export/usage-xlsx')
   @Roles(...ADMIN)
   @Header('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-  @Header('Content-Disposition', 'attachment; filename="usage.xlsx"')
+  @Header('Content-Disposition', 'attachment; filename="utilizacao.xlsx"')
   @ApiOperation({ summary: 'Exportar relatório de uso da plataforma como XLSX' })
   async exportUsageXlsx(@Query() filter: ReportFilterDto) {
     const data = await this.svc.platformUsageReport(filter);
     const rows = data.topContent.map(tc => ({
-      conteudo: tc.content?.title,
-      tipo: tc.content?.type,
-      visualizacoes: tc.views,
+      Conteúdo: tc.content?.title,
+      Tipo: cell(tc.content?.type),
+      Visualizações: tc.views,
     }));
     const buffer = await this.svc.exportToXlsx(
       rows,
-      ['conteudo', 'tipo', 'visualizacoes'],
+      ['Conteúdo', 'Tipo', 'Visualizações'],
       'Uso da Plataforma',
     );
     return new StreamableFile(buffer);
@@ -520,20 +602,20 @@ export class ReportsController {
   @Get('export/skill-gap-xlsx')
   @Roles(...ALL_MGMT)
   @Header('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-  @Header('Content-Disposition', 'attachment; filename="skill-gap.xlsx"')
+  @Header('Content-Disposition', 'attachment; filename="lacunas-competencias.xlsx"')
   @ApiOperation({ summary: 'Exportar gaps de competências como XLSX' })
-  async exportSkillGapXlsx(@Query() filter: ReportFilterDto) {
-    const data = await this.svc.skillGapReport(filter);
+  async exportSkillGapXlsx(@Query() filter: ReportFilterDto, @CurrentUser() user: CurrentUserData) {
+    const data = await this.svc.skillGapReport(filter, reportScope(user));
     const rows = data.skills.map(s => ({
-      skill: s.competency?.name,
-      type: s.competency?.type,
-      users: s.count,
-      usersWithGap: s.usersWithGap,
-      avgGap: s.avgGap,
+      Competência: s.competency?.name,
+      Tipo: cell(s.competency?.type),
+      Colaboradores: s.count,
+      'Colaboradores com lacuna': s.usersWithGap,
+      'Lacuna média': s.avgGap,
     }));
     const buffer = await this.svc.exportToXlsx(
       rows,
-      ['skill', 'type', 'users', 'usersWithGap', 'avgGap'],
+      ['Competência', 'Tipo', 'Colaboradores', 'Colaboradores com lacuna', 'Lacuna média'],
       'Lacunas de Competências',
     );
     return new StreamableFile(buffer);
@@ -542,21 +624,21 @@ export class ReportsController {
   @Get('export/performance-xlsx')
   @Roles(...ALL_MGMT)
   @Header('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-  @Header('Content-Disposition', 'attachment; filename="performance.xlsx"')
+  @Header('Content-Disposition', 'attachment; filename="desempenho.xlsx"')
   @ApiOperation({ summary: 'Exportar relatório de performance como XLSX' })
-  async exportPerfXlsx(@Query() filter: ReportFilterDto) {
-    const data = await this.svc.performanceReportFull(filter);
+  async exportPerfXlsx(@Query() filter: ReportFilterDto, @CurrentUser() user: CurrentUserData) {
+    const data = await this.svc.performanceReportFull(filter, reportScope(user));
     const rows = data.topPerformers.map(r => ({
-      name: r.user?.fullName,
-      department: r.user?.department?.name,
-      position: r.user?.position?.name,
-      score: r.score,
-      type: r.type,
+      Nome: r.user?.fullName,
+      Departamento: r.user?.department?.name,
+      Cargo: r.user?.position?.name,
+      Pontuação: r.score,
+      Tipo: cell(r.type),
     }));
     const buffer = await this.svc.exportToXlsx(
       rows,
-      ['name', 'department', 'position', 'score', 'type'],
-      'Performance',
+      ['Nome', 'Departamento', 'Cargo', 'Pontuação', 'Tipo'],
+      'Desempenho',
     );
     return new StreamableFile(buffer);
   }

@@ -3,6 +3,7 @@
 // serviços das abas, por isso herda o âmbito e as restrições de cada perfil (chefias só a sua área;
 // orçamentos e cenários só a quem tem acesso). A IA só recebe agregados (sem nomes de pessoas),
 // passa pelo AI Gateway (consentimento, quota, privacidade, auditoria) e é desativável por tenant.
+import { formatAmount } from '../../common/utils/money-format.util';
 import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common';
 import { AiDataClass } from '@prisma/client';
 import ExcelJS from 'exceljs';
@@ -27,18 +28,8 @@ import {
 } from './wfp-report.constants';
 import { AiSummary, ReportData } from './wfp-report.types';
 
-const money = (v: string | number | null | undefined, cur = 'AOA'): string => {
-  const n = Number(v ?? 0);
-  try {
-    return new Intl.NumberFormat('pt-PT', {
-      style: 'currency',
-      currency: cur,
-      maximumFractionDigits: 0,
-    }).format(n);
-  } catch {
-    return `${n.toLocaleString('pt-PT')} ${cur}`;
-  }
-};
+const money = (v: string | number | null | undefined, cur = 'AOA'): string =>
+  `${formatAmount(Number(v ?? 0))} ${cur === 'AOA' ? 'Kz' : cur}`;
 const int = (v: number | null | undefined): string => (v == null ? '—' : v.toLocaleString('pt-PT'));
 const pct = (v: number | null | undefined): string =>
   v == null ? '—' : `${v.toFixed(1).replace('.', ',')} %`;
@@ -128,12 +119,12 @@ export class WfpReportService {
       this.headcount.movements(scope),
     ]);
     return {
-      title: 'Headcount',
+      title: 'Efetivo',
       subtitle: `Situação em ${new Date().toLocaleDateString('pt-PT')}`,
-      filename: 'headcount',
+      filename: 'efetivo',
       kpis: [
-        { label: 'Headcount atual', value: int(k.headcount) },
-        { label: 'FTE', value: int(k.fte) },
+        { label: 'Efetivo atual', value: int(k.headcount) },
+        { label: 'FTE (Equivalente a Tempo Inteiro)', value: int(k.fte) },
         { label: 'Taxa de ocupação', value: pct(k.occupancyPct) },
         { label: 'Vagas abertas', value: int(k.openVacancies) },
         { label: 'Rotatividade (12 meses)', value: pct(k.turnoverPct12m) },
@@ -161,7 +152,7 @@ export class WfpReportService {
         },
         {
           title: 'Efetivo por departamento',
-          headers: ['Departamento', 'Pessoas', 'FTE'],
+          headers: ['Departamento', 'Pessoas', 'FTE (Equivalente a Tempo Inteiro)'],
           rows: cur.rows.map(r => [
             r.label,
             r.count == null ? '< mín.' : int(r.count),

@@ -1,3 +1,4 @@
+import { formatAmount } from '../common/utils/money-format.util';
 // Documento imprimível da fatura (HTML): lógica pura, sem BD, para ser testável.
 // Não é um documento fiscal enquanto a fatura não estiver CERTIFIED no software certificado AGT.
 
@@ -69,8 +70,7 @@ const ESC: Record<string, string> = {
 };
 const esc = (s: string | null | undefined) => (s ?? '').replace(/[&<>"']/g, c => ESC[c]);
 
-const money = (n: number, currency: string) =>
-  `${n.toLocaleString('pt-PT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${esc(currency)}`;
+const money = (n: number, currency: string) => `${formatAmount(n)} ${esc(currency)}`;
 const day = (d: Date) => d.toISOString().slice(0, 10);
 
 /** Os 4 caracteres do hash que a AGT manda imprimir nos documentos (aqui, do hash interno). */
