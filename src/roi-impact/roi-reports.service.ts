@@ -556,14 +556,19 @@ export class RoiReportsService {
       'label' in dashboard.period
         ? dashboard.period.label
         : `${dashboard.period.from} a ${dashboard.period.to}`;
+    // Sem análises validadas não há valores a reportar (não são zeros).
+    const validated = dashboard.headline.validatedAnalyses > 0;
 
     return this.pdfSvc.generateExecutiveReport({
       title: 'Relatório Executivo — ROI & Impacto',
       period,
       metrics: [
-        { label: 'ROI global', value: `${dashboard.headline.overallRoi}%` },
-        { label: 'Benefício total', value: formatKz(dashboard.headline.totalBenefit) },
-        { label: 'Custo total', value: formatKz(dashboard.headline.totalCost) },
+        { label: 'ROI global', value: validated ? `${dashboard.headline.overallRoi}%` : '—' },
+        {
+          label: 'Benefício total',
+          value: validated ? formatKz(dashboard.headline.totalBenefit) : '—',
+        },
+        { label: 'Custo total', value: validated ? formatKz(dashboard.headline.totalCost) : '—' },
         { label: 'Colaboradores impactados', value: dashboard.headline.impactedEmployees },
         { label: 'Iniciativas com ROI positivo', value: dashboard.headline.positiveRoiInitiatives },
         {

@@ -279,6 +279,112 @@ describe('RoiImpactService (additional)', () => {
     });
   });
 
+  describe('ROI total do card — só análises validadas', () => {
+    const analysis = (id: number, status: string, benefit: number, cost: number) => ({
+      id,
+      status,
+      computedBenefit: benefit,
+      computedCost: cost,
+      roiPercent: 0,
+      initiativeType: 'CURSO',
+      departmentId: 1,
+      unit: 'Luanda',
+      createdAt: new Date('2026-04-01'),
+      initiativeId: id,
+    });
+
+    it('soma custo e benefício das análises VALIDADO e REVISTO, ignorando as restantes', async () => {
+      // A estimativa por inscrições não pode entrar no total.
+      mockMetrics.trainingRoi.mockResolvedValue({
+        ...DEFAULT_TRAINING_ROI,
+        enrollments: 10,
+        completed: 2,
+        totalCost: 2000,
+        grossBenefit: 1000,
+      });
+      mockPrisma.roiAnalysis.findMany.mockResolvedValue([
+        analysis(1, 'VALIDADO', 1500, 1000),
+        analysis(2, 'REVISTO', 500, 1000),
+        analysis(3, 'CALCULADO', 9000, 10),
+        analysis(4, 'ARQUIVADO', 9000, 10),
+      ]);
+
+      const { headline, topInsights } = await service.getExecutiveDashboard({});
+
+      expect(headline.validatedAnalyses).toBe(2);
+      expect(headline.totalBenefit).toBe(2000);
+      expect(headline.totalCost).toBe(2000);
+      expect(headline.overallRoi).toBe(0);
+      expect(headline.narrative).toContain('2 análises de ROI validadas');
+      expect(topInsights[0]).toBe(headline.narrative);
+    });
+
+    it('sem análises validadas não há valores nem alerta de ROI negativo', async () => {
+      mockMetrics.trainingRoi.mockResolvedValue({
+        ...DEFAULT_TRAINING_ROI,
+        enrollments: 10,
+        totalCost: 2000,
+        roiPct: -100,
+      });
+      mockPrisma.roiAnalysis.findMany.mockResolvedValue([]);
+
+      const { headline, alerts } = await service.getExecutiveDashboard({});
+
+      expect(headline.validatedAnalyses).toBe(0);
+      expect(headline.totalBenefit).toBe(0);
+      expect(headline.totalCost).toBe(0);
+      expect(headline.narrative).toContain('Ainda não há análises de ROI validadas');
+      expect(alerts.some(a => a.message.includes('negativo'))).toBe(false);
+    });
+  });
+
+  describe('getPerformanceImpact — dois últimos ciclos, mesmas pessoas', () => {
+    const row = (userId: number, cycleId: number, score: number) => ({ userId, cycleId, score });
+
+    it('compara só quem tem avaliação finalizada nos dois ciclos', async () => {
+      mockPrisma.performanceReview.findMany
+        // ciclos com avaliações finalizadas, do mais recente para o mais antigo
+        .mockResolvedValueOnce([{ cycleId: 2 }, { cycleId: 1 }])
+        .mockResolvedValueOnce([
+          row(1, 1, 3),
+          row(1, 2, 4),
+          row(1, 2, 5), // duas avaliações no mesmo ciclo: média 4,5
+          row(2, 1, 4),
+          row(2, 2, 3.5),
+          row(3, 2, 1), // sem ciclo anterior: fica de fora
+        ]);
+
+      const result = await service.getPerformanceImpact({});
+
+      expect(result.compared).toBe(2);
+      expect(result.before).toBe(3.5);
+      expect(result.after).toBe(4);
+      expect(result.lift).toBe(0.5);
+      expect(result).not.toHaveProperty('monetised');
+      for (const [args] of mockPrisma.performanceReview.findMany.mock.calls)
+        expect(args.where.status).toBe('FINALIZED');
+    });
+
+    it('com um só ciclo não há variação', async () => {
+      mockPrisma.performanceReview.findMany.mockResolvedValueOnce([{ cycleId: 2 }]);
+
+      const result = await service.getPerformanceImpact({});
+
+      expect(result.lift).toBeNull();
+      expect(result.compared).toBe(0);
+    });
+  });
+
+  describe('saídas pela data de saída', () => {
+    it('getRetentionImpact conta saídas por exitDate, não por updatedAt', async () => {
+      await service.getRetentionImpact({ from: '2026-01-01', to: '2026-12-31' });
+
+      const wheres = mockPrisma.user.count.mock.calls.map((c: any[]) => c[0]?.where ?? {});
+      expect(wheres.filter((w: any) => w.exitDate)).toHaveLength(2);
+      expect(wheres.some((w: any) => w.updatedAt)).toBe(false);
+    });
+  });
+
   // ─── getImpactMetrics ─────────────────────────────────────────
 
   describe('getImpactMetrics', () => {

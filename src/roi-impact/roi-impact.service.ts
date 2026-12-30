@@ -1,6 +1,6 @@
 // src/roi-impact/roi-impact.service.ts
 import { Injectable, Logger } from '@nestjs/common';
-import { EnrollmentStatus, Prisma } from '@prisma/client';
+import { EnrollmentStatus, Prisma, ReviewStatus, RoiAnalysisStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { RoiFilterDto, CalculateRoiDto, WhatIfDto, RoiConfidence } from './roi-impact.dto';
 import { MetricsAggregationService } from '../metrics-aggregation/metrics-aggregation.service';
@@ -16,7 +16,6 @@ const DEFAULTS = {
   benefitPerCompletion: 500, // AOA estimated value per completion
   avgSalaryPerDay: 200, // AOA avg daily salary
   turnoverCost: 15000, // AOA avg cost to replace an employee
-  avgWorkdayValue: 300, // AOA value of a productive workday
 };
 
 function pct(num: number, den: number): number {
@@ -78,6 +77,24 @@ function buildNarrative(roi: number, benefit: number, cost: number, completions:
   return (
     `Gastou-se ${formatKz(cost)} e o benefício estimado foi de ${formatKz(benefit)}: ${result}. ` +
     `Conclusões no período: ${completions}.`
+  );
+}
+
+/** Narrativa do ROI total: só com análises aprovadas, nunca com estimativas. */
+function buildValidatedNarrative(benefit: number, cost: number, count: number): string {
+  if (count === 0)
+    return 'Ainda não há análises de ROI validadas no período. Valide uma análise para ver o resultado.';
+  const diff = benefit - cost;
+  const result =
+    diff < 0
+      ? `um prejuízo de ${formatKz(-diff)}`
+      : diff > 0
+        ? `um lucro de ${formatKz(diff)}`
+        : 'sem lucro nem prejuízo';
+  const source = count === 1 ? '1 análise de ROI validada' : `${count} análises de ROI validadas`;
+  return (
+    `Com base em ${source}: investiram-se ${formatKz(cost)} e o benefício foi de ` +
+    `${formatKz(benefit)}: ${result}.`
   );
 }
 
@@ -213,11 +230,16 @@ export class RoiImpactService {
           });
           return { _avg: { score: null as number } };
         }),
-      // Turnover proxy: inactive users created before period
-      this.prisma.read.user.count({ where: { active: false, createdAt: { lt: range.gte } } }),
+      // Saídas antes do período vs. no período (sinal canónico: exitDate).
       this.prisma.read.user.count({
-        where: { active: false, updatedAt: { gte: range.gte, lte: range.lte } },
+        where: {
+          exitDate: {
+            gte: new Date(range.gte.getTime() - (range.lte.getTime() - range.gte.getTime())),
+            lt: range.gte,
+          },
+        },
       }),
+      this.prisma.read.user.count({ where: { exitDate: { gte: range.gte, lte: range.lte } } }),
       // Competency evolution
       this.prisma.userCompetency
         .aggregate({
@@ -548,13 +570,12 @@ export class RoiImpactService {
       this.prisma.read.user.count({ where: uWhere }),
       this.prisma.read.user.count({ where: { ...uWhere, active: true } }),
       this.prisma.read.user.count({
-        where: { ...uWhere, active: false, updatedAt: { gte: range.gte, lte: range.lte } },
+        where: { ...uWhere, exitDate: { gte: range.gte, lte: range.lte } },
       }),
       this.prisma.read.user.count({
         where: {
           ...uWhere,
-          active: false,
-          updatedAt: {
+          exitDate: {
             gte: new Date(range.gte.getTime() - (range.lte.getTime() - range.gte.getTime())),
             lt: range.gte,
           },
@@ -595,78 +616,78 @@ export class RoiImpactService {
   // PERFORMANCE IMPACT
   // ══════════════════════════════════════════════════════
 
+  // Compara os dois últimos ciclos com avaliações finalizadas, só com quem foi
+  // avaliado em ambos. Não é monetizado: o valor em dinheiro vem das análises
+  // de ROI validadas.
   async getPerformanceImpact(filter: RoiFilterDto = {}) {
     const range = dateRange(filter);
     const uWhere = filter.departmentId ? { user: { departmentId: filter.departmentId } } : {};
+    const finalized: Prisma.PerformanceReviewWhereInput = {
+      status: ReviewStatus.FINALIZED,
+      score: { not: null },
+      ...uWhere,
+    };
 
-    const [before, after, highPerformers, atRisk] = await Promise.all([
-      this.prisma.performanceReview
-        .aggregate({
-          where: { createdAt: { lt: range.gte }, ...uWhere },
-          _avg: { score: true },
-        })
-        .catch(e => {
-          this.logger.warn({
-            departmentId: filter.departmentId,
-            metric: 'performanceBefore',
-            err: { message: e instanceof Error ? e.message : String(e) },
-            msg: 'Falha ao calcular performance média anterior para impacto de performance',
-          });
-          return { _avg: { score: null as number } };
-        }),
-      this.prisma.performanceReview
-        .aggregate({
-          where: { createdAt: { gte: range.gte }, ...uWhere },
-          _avg: { score: true },
-        })
-        .catch(e => {
-          this.logger.warn({
-            departmentId: filter.departmentId,
-            metric: 'performanceAfter',
-            err: { message: e instanceof Error ? e.message : String(e) },
-            msg: 'Falha ao calcular performance média actual para impacto de performance',
-          });
-          return { _avg: { score: null as number } };
-        }),
+    const [cycles, highPerformers, atRisk] = await Promise.all([
+      this.prisma.read.performanceReview.findMany({
+        where: { ...finalized, cycle: { startDate: { lte: range.lte } } },
+        select: { cycleId: true },
+        distinct: ['cycleId'],
+        orderBy: [{ cycle: { endDate: 'desc' } }, { cycleId: 'desc' }],
+        take: 2,
+      }),
       this.prisma.read.performanceReview.count({ where: { score: { gte: 4 }, ...uWhere } }),
       this.prisma.read.performanceReview.count({ where: { score: { lt: 2.5 }, ...uWhere } }),
     ]);
 
-    const perfBefore = before._avg.score ?? 0;
-    const perfAfter = after._avg.score ?? 0;
-    const lift = perfBefore > 0 ? +(perfAfter - perfBefore).toFixed(2) : null;
-    const liftPct = perfBefore > 0 && lift !== null ? pct(lift, perfBefore) : null;
+    const [current, previous] = cycles.map(c => c.cycleId);
+    const rows =
+      previous == null
+        ? []
+        : await this.prisma.read.performanceReview.findMany({
+            where: { ...finalized, cycleId: { in: [previous, current] } },
+            select: { userId: true, cycleId: true, score: true },
+          });
 
-    // Monetise lift: each 1pt lift ≈ 2% productivity gain × avg daily value × 250 workdays
-    const totalUsers = await this.prisma.read.user.count({
-      where: {
-        active: true,
-        ...(filter.departmentId ? { departmentId: filter.departmentId } : {}),
-      },
+    // Média de cada pessoa em cada ciclo (pode haver várias avaliações).
+    const byUser = new Map<number, Map<number, number[]>>();
+    for (const r of rows) {
+      const perCycle = byUser.get(r.userId) ?? new Map<number, number[]>();
+      perCycle.set(r.cycleId, [...(perCycle.get(r.cycleId) ?? []), r.score ?? 0]);
+      byUser.set(r.userId, perCycle);
+    }
+    const avg = (v: number[]) => v.reduce((sum, n) => sum + n, 0) / v.length;
+    const pairs = [...byUser.values()].flatMap(perCycle => {
+      const prev = perCycle.get(previous);
+      const curr = perCycle.get(current);
+      return prev && curr ? [{ before: avg(prev), after: avg(curr) }] : [];
     });
-    const prodBenefit =
-      lift && lift > 0
-        ? Math.round(totalUsers * (lift / 5) * 0.02 * DEFAULTS.avgWorkdayValue * 250)
-        : 0;
+
+    const compared = pairs.length;
+    const perfBefore = compared ? +avg(pairs.map(p => p.before)).toFixed(2) : null;
+    const perfAfter = compared ? +avg(pairs.map(p => p.after)).toFixed(2) : null;
+    const lift =
+      perfBefore != null && perfAfter != null ? +(perfAfter - perfBefore).toFixed(2) : null;
+    const liftPct = lift != null && perfBefore > 0 ? pct(lift, perfBefore) : null;
 
     return {
       period: { from: range.gte, to: range.lte },
-      before: perfBefore > 0 ? +perfBefore.toFixed(2) : null,
-      after: perfAfter > 0 ? +perfAfter.toFixed(2) : null,
+      before: perfBefore,
+      after: perfAfter,
       lift,
       liftPct,
+      compared,
       highPerformers,
       atRisk,
-      monetised: { productivityBenefit: prodBenefit },
-      confidence: confidenceLevel(highPerformers + atRisk, lift !== null ? 2 : 0),
+      confidence: confidenceLevel(compared, lift !== null ? 2 : 0),
       insights:
-        lift && lift > 0
-          ? [
-              `✅ Performance melhorou ${lift} pts (${liftPct}%) — benefício estimado: ${formatKz(prodBenefit)}`,
-            ]
-          : lift && lift < 0
-            ? [`⚠️ Performance diminuiu ${Math.abs(lift)} pts face ao período anterior`]
-            : ['Sem dados comparativos suficientes'],
+        lift === null
+          ? ['Sem dados comparativos suficientes']
+          : lift > 0
+            ? [`✅ Performance melhorou ${lift} pts (${liftPct}%) em ${compared} colaborador(es)`]
+            : lift < 0
+              ? [`⚠️ Performance diminuiu ${Math.abs(lift)} pts face ao ciclo anterior`]
+              : ['Performance estável face ao ciclo anterior'],
     };
   }
 
@@ -873,22 +894,27 @@ export class RoiImpactService {
       this.getRoiAnalysisOverview(filter),
     ]);
 
-    const totalBenefit =
-      (roi.financial.totalBenefit ?? 0) +
-      (retention.savedValue ?? 0) +
-      (performance.monetised?.productivityBenefit ?? 0);
-    const totalCost = roi.financial.totalCost ?? 0;
-    // Sem benefício medido (ex.: inscrições mas nenhuma conclusão) não há ROI
-    // a reportar: 0 em vez de -100%.
-    const overallRoi = totalBenefit > 0 ? roiFormula(totalBenefit, totalCost) : 0;
+    // O ROI total vem só das análises aprovadas; a estimativa por inscrições
+    // (`roi.financial`) fica nos cartões de formação.
+    const {
+      count: validatedAnalyses,
+      benefit: totalBenefit,
+      cost: totalCost,
+    } = analysisOverview.validated;
+    const overallRoi = roiFormula(totalBenefit, totalCost);
+    const narrative = buildValidatedNarrative(totalBenefit, totalCost, validatedAnalyses);
+    const trainingCost = roi.financial.totalCost ?? 0;
     const costPerLearner =
-      roi.volume.uniqueLearners > 0 ? +(totalCost / roi.volume.uniqueLearners).toFixed(2) : null;
+      roi.volume.uniqueLearners > 0 ? +(trainingCost / roi.volume.uniqueLearners).toFixed(2) : null;
     const costPerHour =
-      roi.volume.totalHours > 0 ? +(totalCost / roi.volume.totalHours).toFixed(2) : null;
+      roi.volume.totalHours > 0 ? +(trainingCost / roi.volume.totalHours).toFixed(2) : null;
 
     const alerts = [...analysisOverview.alerts];
-    if (roi.financial.roi < 0)
-      alerts.push({ severity: 'HIGH', message: 'ROI de formação negativo — rever investimento' });
+    if (validatedAnalyses > 0 && overallRoi < 0)
+      alerts.push({
+        severity: 'HIGH',
+        message: 'ROI das análises validadas negativo — rever investimento',
+      });
     if (retention.turnoverRate > 15)
       alerts.push({
         severity: 'HIGH',
@@ -901,6 +927,7 @@ export class RoiImpactService {
       period:
         filter.from && filter.to ? { from: filter.from, to: filter.to } : { label: 'Último ano' },
       headline: {
+        validatedAnalyses,
         overallRoi,
         totalBenefit,
         totalCost,
@@ -911,7 +938,7 @@ export class RoiImpactService {
         positiveRoiInitiatives: analysisOverview.positive,
         negativeOrIndeterminateInitiatives: analysisOverview.negativeOrInsufficient,
         status: overallRoi >= 100 ? '🟢' : overallRoi >= 0 ? '🟡' : '🔴',
-        narrative: buildNarrative(overallRoi, totalBenefit, totalCost, roi.volume.completed),
+        narrative,
       },
       domains: {
         learning: {
@@ -922,7 +949,7 @@ export class RoiImpactService {
         retention: { savedValue: retention.savedValue, turnoverRate: retention.turnoverRate },
         performance: {
           lift: performance.lift,
-          benefit: performance.monetised?.productivityBenefit ?? 0,
+          compared: performance.compared,
         },
       },
       // Segmentação e evolução vêm das análises formais de ROI (secção 2 do
@@ -935,7 +962,7 @@ export class RoiImpactService {
       roiEvolution: analysisOverview.evolution,
       topInitiatives: analysisOverview.top10,
       topInsights: [
-        ...(roi.narrative ? [roi.narrative] : []),
+        narrative,
         ...(retention.insights ?? []),
         ...(performance.insights ?? []),
         ...(learning.insights ?? []),
@@ -993,6 +1020,16 @@ export class RoiImpactService {
         [a.costDirect, a.costIndirect, a.costOpportunity].some(v => (v ?? 0) > 0),
     ).length;
 
+    const approved: RoiAnalysisStatus[] = [RoiAnalysisStatus.VALIDADO, RoiAnalysisStatus.REVISTO];
+    const validatedRows = analyses.filter(
+      a => approved.includes(a.status) && a.computedBenefit != null && a.computedCost != null,
+    );
+    const validated = {
+      count: validatedRows.length,
+      benefit: validatedRows.reduce((sum, a) => sum + (a.computedBenefit ?? 0), 0),
+      cost: validatedRows.reduce((sum, a) => sum + (a.computedCost ?? 0), 0),
+    };
+
     const alerts: { severity: string; message: string }[] = [];
     if (insufficientCount > 0)
       alerts.push({
@@ -1016,6 +1053,7 @@ export class RoiImpactService {
       evolution,
       top10,
       alerts,
+      validated,
     };
   }
 
