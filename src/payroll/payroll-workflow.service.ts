@@ -1,3 +1,4 @@
+import { assertPayrollCurrency } from './payroll-currency';
 import { toJson } from '../common/helpers/prisma-json';
 // src/payslips/payroll-workflow.service.ts
 import {
@@ -104,6 +105,7 @@ export class PayrollWorkflowService {
   }
 
   async recalcPayslip(runId: number, payslipId: number, dto: RecalcPayslipInputsDto) {
+    assertPayrollCurrency();
     const run = await this.loadRun(runId);
     // assertRunEditable primeiro: um run APPROVED/PUBLISHED/CANCELLED é imutável
     // (ForbiddenException) — só depois se avalia a validade da transição de estado.
