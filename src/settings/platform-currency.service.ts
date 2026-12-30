@@ -5,7 +5,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { swallow } from '../common/logging/swallow';
 import { runAsSystem } from '../common/rls/rls-context';
 import { resolveDefaultTenantId } from '../common/helpers/tenant.helper';
-import { setPlatformCurrency } from '../common/utils/money-format.util';
+import { setDisplayConversion, setPlatformCurrency } from '../common/utils/money-format.util';
 
 const REFRESH_MS = 60_000;
 
@@ -34,6 +34,27 @@ export class PlatformCurrencyService implements OnModuleInit, OnModuleDestroy {
       setPlatformCurrency(tenant?.defaultCurrency);
     } catch (e) {
       swallow('platform-currency', 'falha ao ler a moeda da plataforma', undefined)(e);
+    }
+    await this.refreshConversion();
+  }
+
+  // Separado: se a tabela de taxas ainda não existir, a sigla continua a funcionar.
+  private async refreshConversion(): Promise<void> {
+    try {
+      const row = await this.prisma.exchangeRate.findFirst({
+        where: { active: true },
+        orderBy: { createdAt: 'desc' },
+      });
+      setDisplayConversion(
+        row && {
+          base: row.baseCurrency,
+          currency: row.quoteCurrency,
+          rate: row.rate,
+          rateDate: row.rateDate.toISOString().slice(0, 10),
+        },
+      );
+    } catch (e) {
+      swallow('platform-currency', 'falha ao ler a taxa de câmbio', undefined)(e);
     }
   }
 }

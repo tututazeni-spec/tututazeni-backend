@@ -20832,3 +20832,20 @@ model IntLmsResult {
   @@index([tenantId, applied])
   @@map("int_lms_results")
 }
+
+// Taxas de câmbio confirmadas por um administrador (Definições › Visão Geral).
+// A taxa `active` define a moeda em que os valores são mostrados.
+model ExchangeRate {
+  id            Int      @id @default(autoincrement())
+  baseCurrency  String
+  quoteCurrency String
+  rate          Float // 1 baseCurrency = rate quoteCurrency
+  source        String // AI | MANUAL
+  sources       Json?
+  rateDate      DateTime
+  confirmedById Int?
+  active        Boolean  @default(true)
+  createdAt     DateTime @default(now())
+
+  @@index([active])
+}

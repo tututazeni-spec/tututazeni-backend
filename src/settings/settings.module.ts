@@ -1,5 +1,7 @@
 // src/settings/settings.module.ts
 import { PlatformCurrencyService } from './platform-currency.service';
+import { ExchangeRatesService } from './exchange-rates/exchange-rates.service';
+import { GeminiFxClient } from './exchange-rates/gemini-fx.client';
 import { Module } from '@nestjs/common';
 import { APP_INTERCEPTOR } from '@nestjs/core';
 import { BullModule } from '@nestjs/bull';
@@ -38,6 +40,8 @@ import { SystemSettingsInterceptor } from './system-settings.interceptor';
   providers: [
     SettingsService,
     PlatformCurrencyService,
+    ExchangeRatesService,
+    GeminiFxClient,
     SecuritySettingsService,
     NotificationSettingsService,
     IntegrationSettingsService,

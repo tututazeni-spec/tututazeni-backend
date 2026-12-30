@@ -19,6 +19,9 @@ import { RolesGuard } from '../common/guards/roles.guard';
 import { CurrentUser, CurrentUserData, Roles } from '../common/decorators';
 import { Role } from '../auth/enums/role.enum';
 import { SettingsService } from './settings.service';
+import { ExchangeRatesService } from './exchange-rates/exchange-rates.service';
+import { ConfirmRateDto, SuggestRateDto } from './exchange-rates/exchange-rates.dto';
+import { displayConversion } from '../common/utils/money-format.util';
 import { SecuritySettingsService } from './security-settings.service';
 import { NotificationSettingsService } from './notification-settings.service';
 import { IntegrationSettingsService } from './integration-settings.service';
@@ -85,14 +88,43 @@ export class SettingsController {
     private readonly backups: BackupSettingsService,
     private readonly system: SystemSettingsService,
     private readonly career: CareerSettingsService,
+    private readonly rates: ExchangeRatesService,
   ) {}
 
   // Qualquer utilizador autenticado: nome da plataforma, logo e formatos.
   @Get('branding')
   @ApiOperation({ summary: 'Branding e formatos da organização (não sensível)' })
   @AnyAuthenticated()
-  branding() {
-    return this.svc.getBranding();
+  async branding() {
+    return { ...(await this.svc.getBranding()), conversion: displayConversion() };
+  }
+
+  // ─── Câmbios (conversão só de apresentação) ───
+
+  @Get('exchange-rates')
+  @Roles(Role.ADMIN)
+  exchangeRates() {
+    return this.rates.list();
+  }
+
+  @Post('exchange-rates/suggest')
+  @Roles(Role.ADMIN)
+  @ApiOperation({ summary: 'Pede à IA uma taxa de câmbio (não grava)' })
+  suggestRate(@Body() dto: SuggestRateDto) {
+    return this.rates.suggest(dto.quote);
+  }
+
+  @Post('exchange-rates')
+  @Roles(Role.ADMIN)
+  @ApiOperation({ summary: 'Confirma uma taxa e activa a conversão' })
+  confirmRate(@Body() dto: ConfirmRateDto, @CurrentUser() admin: CurrentUserData) {
+    return this.rates.confirm(dto, admin.id);
+  }
+
+  @Delete('exchange-rates/active')
+  @Roles(Role.ADMIN)
+  disableConversion(@CurrentUser() admin: CurrentUserData) {
+    return this.rates.disable(admin.id);
   }
 
   @Get('organization')

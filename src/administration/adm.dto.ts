@@ -1,6 +1,7 @@
 // src/administration/adm.dto.ts
 // DTOs do módulo 20 (class-validator + Swagger). Textos de erro vêm do class-validator; as regras
 // de negócio (ciclos, unicidade, imutabilidade) ficam nos serviços.
+import { PLATFORM_CURRENCIES } from '../settings/currencies';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
@@ -59,7 +60,7 @@ export class CreateCompanyDto {
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(80) sector?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(80) country?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(60) defaultTimezone?: string;
-  @ApiPropertyOptional() @IsOptional() @Matches(/^[A-Z]{3}$/) defaultCurrency?: string;
+  @ApiPropertyOptional() @IsOptional() @IsIn(PLATFORM_CURRENCIES) defaultCurrency?: string;
   @ApiPropertyOptional() @IsOptional() @IsIn(['pt', 'en', 'fr']) defaultLanguage?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() parentTenantId?: string;
   @ApiPropertyOptional() @IsOptional() @IsEmail() contactEmail?: string;
@@ -84,7 +85,7 @@ export class UpdateCompanyDto {
   @ApiPropertyOptional() @IsOptional() @IsEmail() contactEmail?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(200) website?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(60) defaultTimezone?: string;
-  @ApiPropertyOptional() @IsOptional() @Matches(/^[A-Z]{3}$/) defaultCurrency?: string;
+  @ApiPropertyOptional() @IsOptional() @IsIn(PLATFORM_CURRENCIES) defaultCurrency?: string;
   @ApiPropertyOptional() @IsOptional() @IsIn(['pt', 'en', 'fr']) defaultLanguage?: string;
   @ApiPropertyOptional()
   @IsOptional()
