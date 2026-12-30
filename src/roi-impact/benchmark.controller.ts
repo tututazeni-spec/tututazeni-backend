@@ -52,8 +52,14 @@ export class BenchmarkController {
 
   @Get('sector-roi-comparison')
   @ApiOperation({ summary: 'ROI médio da Academia vs. benchmarks externos de ROI' })
-  sectorRoiComparison() {
-    return this.svc.getSectorRoiComparison();
+  sectorRoiComparison(@Query() filter: BenchmarkComparisonFilterDto) {
+    return this.svc.getSectorRoiComparison(filter);
+  }
+
+  @Get('filter-options')
+  @ApiOperation({ summary: 'Departamentos, unidades e anos disponíveis para filtrar' })
+  filterOptions() {
+    return this.svc.getFilterOptions();
   }
 
   @Get(':id')

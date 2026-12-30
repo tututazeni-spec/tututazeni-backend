@@ -9,6 +9,7 @@
 // Benchmark EXTERNO efectivamente registados — nunca inventa uma referência
 // de mercado sem fonte.
 import { Injectable, NotFoundException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   CreateBenchmarkDto,
@@ -107,12 +108,49 @@ export class BenchmarkService {
   // COMPARAÇÕES INTERNAS (docs/roi-impact.md §9 "Internos")
   // ══════════════════════════════════════════════════════
 
+  /** Opções dos filtros: tudo o que existe na plataforma, com ou sem análises. */
+  async getFilterOptions() {
+    const cycleDates = { startDate: true, endDate: true } as const;
+    const [departments, units, performance, evaluation, analyses] = await Promise.all([
+      this.prisma.read.department.findMany({ select: { name: true }, orderBy: { name: 'asc' } }),
+      this.prisma.read.unit.findMany({ select: { name: true }, orderBy: { name: 'asc' } }),
+      this.prisma.read.performanceCycle.findMany({ select: cycleDates }),
+      this.prisma.read.evaluationCycle.findMany({
+        where: { deletedAt: null },
+        select: cycleDates,
+      }),
+      this.prisma.read.roiAnalysis.findMany({ select: { createdAt: true } }),
+    ]);
+
+    const years = new Set<number>([new Date().getFullYear()]);
+    for (const a of analyses) years.add(a.createdAt.getFullYear());
+    for (const c of [...performance, ...evaluation]) {
+      for (let y = c.startDate.getFullYear(); y <= c.endDate.getFullYear(); y++) years.add(y);
+    }
+
+    return {
+      departments: [...new Set(departments.map(d => d.name))],
+      units: [...new Set(units.map(u => u.name))],
+      years: [...years].sort((a, b) => b - a),
+    };
+  }
+
+  /** Análises medidas que respeitam os filtros das comparações. */
+  private measuredWhere(filter: BenchmarkComparisonFilterDto): Prisma.RoiAnalysisWhereInput {
+    return {
+      roiPercent: { not: null },
+      ...(filter.initiativeType ? { initiativeType: filter.initiativeType } : {}),
+      ...(filter.department ? { department: { name: filter.department } } : {}),
+      ...(filter.unit ? { unit: filter.unit } : {}),
+      ...(filter.year
+        ? { createdAt: { gte: new Date(filter.year, 0, 1), lt: new Date(filter.year + 1, 0, 1) } }
+        : {}),
+    };
+  }
+
   async getInternalComparisons(filter: BenchmarkComparisonFilterDto = {}) {
     const analyses = await this.prisma.read.roiAnalysis.findMany({
-      where: {
-        roiPercent: { not: null },
-        ...(filter.initiativeType ? { initiativeType: filter.initiativeType } : {}),
-      },
+      where: this.measuredWhere(filter),
       include: { department: { select: { id: true, name: true } } },
     });
 
@@ -155,9 +193,9 @@ export class BenchmarkService {
   // COMPARAÇÃO SECTORIAL (docs/roi-impact.md §9 "Externos")
   // ══════════════════════════════════════════════════════
 
-  async getSectorRoiComparison() {
+  async getSectorRoiComparison(filter: BenchmarkComparisonFilterDto = {}) {
     const analyses = await this.prisma.read.roiAnalysis.findMany({
-      where: { roiPercent: { not: null } },
+      where: this.measuredWhere(filter),
       select: { roiPercent: true },
     });
     const internalAvgRoi = analyses.length

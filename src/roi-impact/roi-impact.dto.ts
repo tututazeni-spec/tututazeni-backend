@@ -686,6 +686,24 @@ export class BenchmarkComparisonFilterDto {
   @IsOptional()
   @IsEnum(RoiInitiativeType)
   initiativeType?: RoiInitiativeType;
+
+  @ApiPropertyOptional({ description: 'Nome do departamento' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  department?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  unit?: string;
+
+  @ApiPropertyOptional({ description: 'Ano de criação da análise' })
+  @IsOptional()
+  @IsInt()
+  @Type(() => Number)
+  year?: number;
 }
 
 export class CreateBenchmarkDto {
