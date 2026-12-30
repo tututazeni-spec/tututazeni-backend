@@ -15,9 +15,11 @@ import {
   MinLength,
   Min,
   Max,
+  ValidateIf,
+  IsNotEmpty,
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
+import { Type, Transform } from 'class-transformer';
 import {
   RoiInitiativeType,
   RoiAnalysisStatus,
@@ -498,6 +500,18 @@ export class CreateCostEntryDto {
   @ApiProperty({ enum: CostSubCategory })
   @IsEnum(CostSubCategory)
   subCategory!: CostSubCategory;
+  // Só usados quando subCategory = OUTRA (nas restantes a categoria é derivada)
+  @ApiPropertyOptional({ maxLength: 120 })
+  @ValidateIf((o: CreateCostEntryDto) => o.subCategory === CostSubCategory.OUTRA)
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @IsString()
+  @IsNotEmpty({ message: 'Escreva o nome da subcategoria' })
+  @MaxLength(120)
+  customSubCategory?: string;
+  @ApiPropertyOptional({ enum: CostCategory })
+  @ValidateIf((o: CreateCostEntryDto) => o.subCategory === CostSubCategory.OUTRA)
+  @IsEnum(CostCategory, { message: 'Escolha a categoria do custo' })
+  category?: CostCategory;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(500) description?: string;
   @ApiProperty() @IsNumber() @Min(0) amount!: number;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(200) source?: string;
@@ -509,6 +523,16 @@ export class UpdateCostEntryDto {
   @IsOptional()
   @IsEnum(CostSubCategory)
   subCategory?: CostSubCategory;
+  @ApiPropertyOptional({ maxLength: 120 })
+  @IsOptional()
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @IsString()
+  @MaxLength(120)
+  customSubCategory?: string;
+  @ApiPropertyOptional({ enum: CostCategory })
+  @IsOptional()
+  @IsEnum(CostCategory)
+  category?: CostCategory;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(500) description?: string;
   @ApiPropertyOptional() @IsOptional() @IsNumber() @Min(0) amount?: number;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(200) source?: string;
@@ -761,6 +785,12 @@ export class UpdateRoiConfigDto {
   @IsOptional()
   @IsObject()
   benefitConversionFormulas?: Record<string, string>;
+
+  // Valor de cada unidade do indicador, por tipo de unidade (ex.: HORA_TRABALHO)
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsObject({ message: 'Os valores por unidade: valor inválido.' })
+  benefitUnitValues?: Record<string, number>;
 
   @ApiPropertyOptional({ type: [String] })
   @IsOptional()

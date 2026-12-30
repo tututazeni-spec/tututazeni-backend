@@ -41,6 +41,7 @@ describe('RoiConfigService', () => {
         defaultMeasurementPeriods: [30, 60, 90, 180],
         defaultBenefitValidatorIds: [],
         benefitConversionFormulas: {},
+        benefitUnitValues: {},
         financialAccessRoles: ['ADMIN', 'RH', 'DIRECTOR'],
         operationalOnlyRoles: ['GESTOR', 'LIDER'],
         alertNoMeasurementDays: null,
@@ -138,5 +139,20 @@ describe('RoiConfigService', () => {
       const call = prisma.roiConfig.upsert.mock.calls[0][0];
       expect(call.update).toEqual({ currency: 'USD', updatedById: 1 });
     });
+  });
+
+  it('guarda e devolve os valores por unidade do indicador', async () => {
+    const values = { HORA_TRABALHO: 5000 };
+    const upsert = jest.fn();
+    const row = { benefitUnitValuesJson: JSON.stringify(values) };
+    const prisma: any = { roiConfig: { upsert, findUnique: jest.fn().mockResolvedValue(row) } };
+    prisma.read = prisma;
+
+    const result = await new RoiConfigService(prisma).updateConfig(1, {
+      benefitUnitValues: values,
+    });
+
+    expect(upsert.mock.calls[0][0].update.benefitUnitValuesJson).toBe(row.benefitUnitValuesJson);
+    expect(result.benefitUnitValues).toEqual(values);
   });
 });

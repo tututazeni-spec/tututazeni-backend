@@ -9578,6 +9578,8 @@ enum CostSubCategory {
   // Custos de oportunidade
   PRODUCAO_NAO_REALIZADA
   ATRASO_PROJETOS
+  // Escrita à mão — nome em customSubCategory, categoria escolhida pelo RH
+  OUTRA
 }
 
 enum CostCategory {
@@ -9591,11 +9593,12 @@ model CostEntry {
   initiativeType RoiInitiativeType
   initiativeId   Int?
 
-  // `category` é sempre derivado de `subCategory` (CostEntryService.CATEGORY_BY_SUBCATEGORY)
-  // no momento da criação — nunca aceite directamente do cliente — para as
-  // duas colunas nunca divergirem uma da outra.
-  category    CostCategory
-  subCategory CostSubCategory
+  // `category` é derivado de `subCategory` (CostEntryService.CATEGORY_BY_SUBCATEGORY)
+  // para as duas colunas nunca divergirem. A excepção é subCategory = OUTRA,
+  // em que o cliente indica a categoria e o nome (customSubCategory).
+  category          CostCategory
+  subCategory       CostSubCategory
+  customSubCategory String?
 
   description String?
   amount      Float
@@ -9844,6 +9847,9 @@ model RoiConfig {
   defaultBenefitValidatorIds Int[] @default([])
 
   benefitConversionFormulasJson String? @db.Text
+
+  // {HORA_TRABALHO?: number, ...} — valor de cada unidade do indicador
+  benefitUnitValuesJson String? @db.Text
 
   financialAccessRoles String[] @default(["ADMIN", "RH", "DIRECTOR"])
   operationalOnlyRoles String[] @default(["GESTOR", "LIDER"])

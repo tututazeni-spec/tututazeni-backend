@@ -18,6 +18,7 @@ export interface RoiConfigData {
   defaultMeasurementPeriods: number[];
   defaultBenefitValidatorIds: number[];
   benefitConversionFormulas: Record<string, string>;
+  benefitUnitValues: Record<string, number>;
   financialAccessRoles: string[];
   operationalOnlyRoles: string[];
   alertNoMeasurementDays: number | null;
@@ -32,6 +33,7 @@ const DEFAULT_ROI_CONFIG: RoiConfigData = {
   defaultMeasurementPeriods: [30, 60, 90, 180],
   defaultBenefitValidatorIds: [],
   benefitConversionFormulas: {},
+  benefitUnitValues: {},
   financialAccessRoles: ['ADMIN', 'RH', 'DIRECTOR'],
   operationalOnlyRoles: ['GESTOR', 'LIDER'],
   alertNoMeasurementDays: null,
@@ -62,6 +64,7 @@ export class RoiConfigService {
       defaultMeasurementPeriods: row.defaultMeasurementPeriods,
       defaultBenefitValidatorIds: row.defaultBenefitValidatorIds,
       benefitConversionFormulas: parseJsonMap<string>(row.benefitConversionFormulasJson),
+      benefitUnitValues: parseJsonMap<number>(row.benefitUnitValuesJson),
       financialAccessRoles: row.financialAccessRoles,
       operationalOnlyRoles: row.operationalOnlyRoles,
       alertNoMeasurementDays: row.alertNoMeasurementDays,
@@ -89,6 +92,9 @@ export class RoiConfigService {
         : {}),
       ...(dto.benefitConversionFormulas !== undefined
         ? { benefitConversionFormulasJson: JSON.stringify(dto.benefitConversionFormulas) }
+        : {}),
+      ...(dto.benefitUnitValues !== undefined
+        ? { benefitUnitValuesJson: JSON.stringify(dto.benefitUnitValues) }
         : {}),
       ...(dto.financialAccessRoles !== undefined
         ? { financialAccessRoles: dto.financialAccessRoles }
