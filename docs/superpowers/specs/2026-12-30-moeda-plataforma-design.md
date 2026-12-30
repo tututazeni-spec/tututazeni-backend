@@ -109,3 +109,15 @@ Sempre o código ISO ("AOA", não "Kz"), no formato actual: `1 500 000,00 AOA`.
 ## Fica ao critério de quem implementa
 
 Nomes de ficheiros, forma do provider, desenho do cartão de taxa (seguindo o design system).
+
+## Alterações feitas durante a implementação
+
+- **Recibos:** sem coluna `Payslip.currency`. Como o processamento só corre em AOA, todos os recibos
+  são em AOA e os ecrãs de salários mostram sempre AOA, sem conversão.
+- **Moeda de apresentação:** sem `TenantConfig.displayCurrency`. É a moeda da taxa activa na tabela
+  `ExchangeRate`; sem a migração aplicada, a sigla funciona e a conversão fica desligada.
+- **IA:** usa a Interactions API do Gemini (`GEMINI_FX_MODEL`, omissão `gemini-3.5-flash-lite`).
+  Não foi testada com chave real.
+- **Por fazer:** textos da conversão só em PT (o separador Visão Geral não tem traduções); gráficos
+  com valores abreviados e CSV sem sigla não são convertidos; o campo "Moeda" nas Configurações do
+  ROI continua visível mas já não muda os ecrãs.
