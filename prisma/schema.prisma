@@ -9410,6 +9410,8 @@ model RoiAnalysis {
   costDirect      Float?
   costIndirect    Float?
   costOpportunity Float?
+  // Detalhe dos três totais: [{category, label, amount}]
+  costItems       Json?
 
   // Etapa 3 — Benefícios esperados
   benefitType           RoiBenefitType?

@@ -2,7 +2,12 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { NotFoundException } from '@nestjs/common';
 import { RoiAnalysisService } from './roi-analysis.service';
 import { PrismaService } from '../prisma/prisma.service';
-import { RoiAnalysisStatus, RoiInitiativeType, RoiBenefitType } from './roi-impact.dto';
+import {
+  RoiAnalysisStatus,
+  RoiInitiativeType,
+  RoiBenefitType,
+  CostCategory,
+} from './roi-impact.dto';
 
 const makeFind = (data: any = null) => jest.fn().mockResolvedValue(data);
 
@@ -88,6 +93,19 @@ describe('RoiAnalysisService', () => {
             costDirect: 1000,
             benefitType: RoiBenefitType.PRODUTIVIDADE,
           }),
+        }),
+      );
+    });
+  });
+
+  describe('update — itens de custo', () => {
+    it('guarda os itens de custo e limpa o total de um tipo sem itens', async () => {
+      prisma.roiAnalysis.findUnique.mockResolvedValue({ id: 1 });
+      const costItems = [{ category: CostCategory.DIRETO, label: 'Lanche', amount: 10000 }];
+      await service.update(1, { costItems, costDirect: 10000, costIndirect: null });
+      expect(prisma.roiAnalysis.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ costItems, costDirect: 10000, costIndirect: null }),
         }),
       );
     });

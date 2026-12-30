@@ -10,7 +10,9 @@ import {
   IsArray,
   IsObject,
   ValidateNested,
+  ArrayMaxSize,
   MaxLength,
+  MinLength,
   Min,
   Max,
 } from 'class-validator';
@@ -122,6 +124,13 @@ export class CreateRoiAnalysisDto {
   @ApiPropertyOptional() @IsOptional() @IsInt() @Min(1) measurementPeriodDays?: number;
 }
 
+// Item de um dos três tipos de custo (escolhido da lista ou escrito à mão)
+export class RoiCostItemDto {
+  @ApiProperty({ enum: CostCategory }) @IsEnum(CostCategory) category!: CostCategory;
+  @ApiProperty() @IsString() @MinLength(1) @MaxLength(200) label!: string;
+  @ApiProperty() @IsNumber() @Min(0) amount!: number;
+}
+
 // Etapas 2–4 — Custos, Benefícios esperados, Metodologia (edição incremental)
 export class UpdateRoiAnalysisDto {
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(200) name?: string;
@@ -133,9 +142,18 @@ export class UpdateRoiAnalysisDto {
   @ApiPropertyOptional() @IsOptional() @IsInt() @Min(1) measurementPeriodDays?: number;
 
   // Etapa 2 — Custos
-  @ApiPropertyOptional() @IsOptional() @IsNumber() @Min(0) costDirect?: number;
-  @ApiPropertyOptional() @IsOptional() @IsNumber() @Min(0) costIndirect?: number;
-  @ApiPropertyOptional() @IsOptional() @IsNumber() @Min(0) costOpportunity?: number;
+  // `null` limpa o total (todos os itens desse tipo foram desmarcados)
+  @ApiPropertyOptional() @IsOptional() @IsNumber() @Min(0) costDirect?: number | null;
+  @ApiPropertyOptional() @IsOptional() @IsNumber() @Min(0) costIndirect?: number | null;
+  @ApiPropertyOptional() @IsOptional() @IsNumber() @Min(0) costOpportunity?: number | null;
+  // Máximo de 15 itens por tipo × 3 tipos
+  @ApiPropertyOptional({ type: [RoiCostItemDto] })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(45)
+  @ValidateNested({ each: true })
+  @Type(() => RoiCostItemDto)
+  costItems?: RoiCostItemDto[];
 
   // Etapa 3 — Benefícios esperados
   @ApiPropertyOptional({ enum: RoiBenefitType })
