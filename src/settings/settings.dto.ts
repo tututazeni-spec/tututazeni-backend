@@ -29,6 +29,7 @@ import {
   PermissionSubject,
 } from '@prisma/client';
 import { EmptyStringToUndefined } from '../common/transformers/empty-string-to-undefined';
+import { PLATFORM_CURRENCIES } from './currencies';
 import { POLICY_REQUIRED_FIELD_OPTIONS } from './user-policy';
 import { TWO_FACTOR_MODES } from './security-policy';
 import { ISIS_MODULE_OPTIONS } from './integration-settings';
@@ -129,10 +130,9 @@ export class UpdateOrganizationSettingsDto {
   @IsIn(LANGUAGES)
   defaultLanguage?: string;
 
-  @ApiPropertyOptional({ example: 'AOA' })
+  @ApiPropertyOptional({ enum: PLATFORM_CURRENCIES, example: 'AOA' })
   @IsOptional()
-  @IsString()
-  @MaxLength(3)
+  @IsIn(PLATFORM_CURRENCIES)
   defaultCurrency?: string;
 
   @ApiPropertyOptional({ enum: DATE_FORMATS })
