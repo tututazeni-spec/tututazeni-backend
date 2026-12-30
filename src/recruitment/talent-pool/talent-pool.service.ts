@@ -2,6 +2,7 @@
 // Aba 2.9 — Banco de talentos: pools por área/competência/projeto, entrada manual e
 // automática, pesquisa, programa de referral, campanhas de reengajamento e gestão de
 // consentimento/retenção (alerta de expiração; renovar ou anonimizar).
+import { platformCurrency } from '../../common/utils/money-format.util';
 import {
   BadRequestException,
   ConflictException,
@@ -296,6 +297,7 @@ export class TalentPoolService {
         source: 'REFERRAL',
         sourceDetail: dto.note?.slice(0, 200),
         referredById: user.id,
+        currency: platformCurrency(),
       },
     });
     const pool = await this.ensurePool(tenantId, REFERRAL_POOL, 'AREA');

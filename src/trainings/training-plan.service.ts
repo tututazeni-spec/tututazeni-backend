@@ -4,7 +4,7 @@
 // de Formações previstas (Training.trainingPlanId) — "planeado vs. realizado"
 // é sempre calculado a partir das Training ligadas (nunca guardado), mesmo
 // padrão de computeTotalCost em trainings.service.ts.
-import { formatAmount } from '../common/utils/money-format.util';
+import { formatAmount, formatMoney } from '../common/utils/money-format.util';
 import { Injectable, Logger, NotFoundException, ConflictException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import PDFDocument from 'pdfkit';
@@ -473,7 +473,7 @@ export class TrainingPlanService {
       ['Fim', day(plan.endDate)],
       [
         'Orçamento previsto',
-        plan.plannedBudget == null ? '—' : formatAmount(Number(plan.plannedBudget)),
+        plan.plannedBudget == null ? '—' : formatMoney(Number(plan.plannedBudget)),
       ],
       ['Participantes previstos', val(plan.expectedParticipants)],
       ['Horas previstas', val(plan.expectedHours)],
@@ -492,7 +492,7 @@ export class TrainingPlanService {
       { label: 'Fim', w: 65, get: t => day(t.endDate) },
       { label: 'Partic.', w: 50, get: t => String(t._count.participants) },
       { label: 'Horas', w: 45, get: t => String(t.workloadHours ?? 0) },
-      { label: 'Orçamento', w: 70, get: t => formatAmount(Number(t.plannedBudget ?? 0)) },
+      { label: 'Orçamento', w: 70, get: t => formatMoney(Number(t.plannedBudget ?? 0)) },
     ];
 
     const logo = await resolveExportLogo(this.prisma);

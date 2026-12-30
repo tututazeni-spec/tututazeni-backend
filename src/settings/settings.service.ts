@@ -1,6 +1,7 @@
 // src/settings/settings.service.ts
 // Módulo Definições — docs/modulo_settings.md §1 (Visão Geral) e §3 (Utilizadores).
 // §2 (Permissões) reutiliza o módulo roles-permissions existente.
+import { setPlatformCurrency } from '../common/utils/money-format.util';
 import { swallow } from '../common/logging/swallow';
 import { runAsSystem } from '../common/rls/rls-context';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
@@ -117,6 +118,7 @@ export class SettingsService {
     if (emailDomain !== undefined) data.emailDomain = normalizeDomain(emailDomain) || null;
     if (Object.keys(data).length > 0) {
       await this.prisma.tenantConfig.update({ where: { id: t.id }, data });
+      if (data.defaultCurrency) setPlatformCurrency(data.defaultCurrency);
     }
     // Logo/favicon são data-URLs grandes — só se regista que mudaram.
     const { logoUrl, faviconUrl, ...rest } = data;

@@ -3,6 +3,7 @@
 // EXTERNAS de portais activos; nunca devolve ids de utilizadores nem dados de outros candidatos;
 // o acompanhamento é por token aleatório (só o hash SHA-256 fica na BD). Candidatos existentes
 // NÃO têm os dados pessoais sobrescritos por um pedido anónimo.
+import { platformCurrency } from '../../common/utils/money-format.util';
 import { createHash, randomBytes } from 'crypto';
 import {
   BadRequestException,
@@ -488,6 +489,7 @@ export class CareersPortalService {
         sourceDetail: dto.portfolioUrl ? `Portefólio: ${dto.portfolioUrl}` : undefined,
         consents: { create: consent },
         documents: { create: document },
+        currency: platformCurrency(),
       },
     });
   }

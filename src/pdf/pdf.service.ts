@@ -1,5 +1,5 @@
 // src/pdf/pdf.service.ts
-import { formatAmount } from '../common/utils/money-format.util';
+import { formatAmount, platformCurrency } from '../common/utils/money-format.util';
 import { Injectable, Optional } from '@nestjs/common';
 import PDFDocument from 'pdfkit';
 import { PrismaService } from '../prisma/prisma.service';
@@ -299,7 +299,7 @@ export class PdfService {
     const doc = this.createDoc('Recibo de Vencimento');
     this.addHeader(doc, await this.branding(data.companyName));
 
-    const cur = data.currencySymbol ?? '€';
+    const cur = data.currencySymbol ?? platformCurrency();
     const totalAllowances = data.allowances.reduce((s, a) => s + a.amount, 0);
     const totalDeductions = data.deductions.reduce((s, d) => s + d.amount, 0);
 

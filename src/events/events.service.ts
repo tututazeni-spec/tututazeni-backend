@@ -1,5 +1,5 @@
 ﻿// src/events/events.service.ts
-import { formatAmount } from '../common/utils/money-format.util';
+import { formatAmount, formatMoney } from '../common/utils/money-format.util';
 import {
   Injectable,
   NotFoundException,
@@ -1818,8 +1818,8 @@ export class EventsService {
       { metrica: 'Check-ins realizados', valor: report.checkins.total },
       { metrica: 'Presenças por sessão (registadas)', valor: report.sessionAttendance.total },
       { metrica: 'Presenças por sessão (check-in)', valor: report.sessionAttendance.checkedIn },
-      { metrica: 'Orçamento (total)', valor: formatAmount(report.costs.budget) },
-      { metrica: 'Custo real (total)', valor: formatAmount(report.costs.actualCost) },
+      { metrica: 'Orçamento (total)', valor: formatMoney(report.costs.budget) },
+      { metrica: 'Custo real (total)', valor: formatMoney(report.costs.actualCost) },
       { metrica: 'Execução orçamental (%)', valor: report.costs.budgetExecutionRate },
       { metrica: 'Satisfação média (1-5)', valor: report.satisfaction.avgRating ?? '' },
       { metrica: 'NPS médio', valor: report.nps.avg ?? '' },

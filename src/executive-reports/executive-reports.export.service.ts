@@ -3,7 +3,7 @@
 // sempre o conteúdo já guardado no relatório — o ficheiro reflecte exactamente
 // o que foi gerado, com data, autor, filtros e versões.
 import { neutralizeFormula } from '../common/utils/csv-safe.util';
-import { formatAmount } from '../common/utils/money-format.util';
+import { formatAmount, formatMoney } from '../common/utils/money-format.util';
 import { Injectable, Optional } from '@nestjs/common';
 import ExcelJS from 'exceljs';
 import PDFDocument from 'pdfkit';
@@ -43,7 +43,7 @@ const MONEY_COLUMNS = new Set(['gross', 'net', 'employerCost']);
 const isMoney = (section: string, column: string) =>
   section === 'costs' && MONEY_COLUMNS.has(column);
 const text = (section: string, column: string, v: unknown) =>
-  isMoney(section, column) && typeof v === 'number' ? formatAmount(v) : cell(v);
+  isMoney(section, column) && typeof v === 'number' ? formatMoney(v) : cell(v);
 
 function filterLines(filters: Record<string, unknown>): string[] {
   return Object.entries(filters)

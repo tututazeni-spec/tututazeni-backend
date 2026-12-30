@@ -1,6 +1,7 @@
 // src/recruitment/candidates/candidates.service.ts
 // Aba 2.4 — Gestão de candidatos (ATS): perfil, consentimento (Lei n.º 22/11), documentos,
 // deteção de duplicados, fusão de perfis, anonimização e exportação (portabilidade).
+import { platformCurrency } from '../../common/utils/money-format.util';
 import { createHash } from 'crypto';
 import {
   BadRequestException,
@@ -83,6 +84,7 @@ export class CandidatesService {
     const created = await this.prisma.candidate.create({
       data: {
         ...fields,
+        currency: platformCurrency(),
         tenantId,
         email,
         birthDate: birthDate ? new Date(birthDate) : undefined,

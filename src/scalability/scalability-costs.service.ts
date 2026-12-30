@@ -6,6 +6,7 @@
 // previsão por escalão como extrapolação LINEAR do custo por utilizador actual
 // (pressuposto declarado na resposta; custos fixos tornam-na pessimista).
 
+import { platformCurrency } from '../common/utils/money-format.util';
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import {
   IsArray,
@@ -70,7 +71,7 @@ export class ScalabilityCostsService {
       this.prisma.scalabilityInfraSettings.upsert({
         where: { id: SETTINGS_ID },
         update: {},
-        create: { id: SETTINGS_ID },
+        create: { id: SETTINGS_ID, costCurrency: platformCurrency() },
       }),
       this.prisma.scalabilityCostEntry.findMany({ orderBy: { month: 'desc' }, take: 12 * 6 }),
       this.prisma.read.user.count(),

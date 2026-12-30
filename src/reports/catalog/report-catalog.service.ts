@@ -1,7 +1,7 @@
 // Catálogo da Central de Relatórios para os relatórios que vivem noutros
 // módulos. Cada entrada chama o serviço do próprio módulo (mesmas fórmulas e
 // mesmo âmbito) e converte o resultado para o formato tabular comum.
-import { formatAmount } from '../../common/utils/money-format.util';
+import { formatAmount, formatMoney } from '../../common/utils/money-format.util';
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { ReportCategory } from '@prisma/client';
 import { Role } from '../../auth/enums/role.enum';
@@ -130,7 +130,7 @@ export class ReportCatalogService {
       return buildXlsxBuffer(rows, headers, 'Relatório', (i, h) => money[i].has(h));
     const text = rows.map((r, i) =>
       Object.fromEntries(
-        Object.entries(r).map(([h, v]) => [h, money[i].has(h) ? formatAmount(v as number) : v]),
+        Object.entries(r).map(([h, v]) => [h, money[i].has(h) ? formatMoney(v as number) : v]),
       ),
     );
     return buildCsvString(text, headers);

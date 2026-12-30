@@ -1,6 +1,7 @@
 // src/recruitment/vacancies/vacancies.service.ts
 // Aba 2.2 — Gestão de vagas: criação a partir de requisição aprovada, publicação
 // multicanal (registo de canal e custo), estados e pipeline por vaga.
+import { platformCurrency } from '../../common/utils/money-format.util';
 import {
   BadRequestException,
   ConflictException,
@@ -75,6 +76,7 @@ export class VacanciesService {
             data: {
               ...base,
               ...this.clean(fields),
+              currency: fields.currency ?? base.currency ?? platformCurrency(),
               tenantId,
               code,
               slug,

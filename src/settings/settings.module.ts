@@ -1,4 +1,5 @@
 // src/settings/settings.module.ts
+import { PlatformCurrencyService } from './platform-currency.service';
 import { Module } from '@nestjs/common';
 import { APP_INTERCEPTOR } from '@nestjs/core';
 import { BullModule } from '@nestjs/bull';
@@ -36,6 +37,7 @@ import { SystemSettingsInterceptor } from './system-settings.interceptor';
   ],
   providers: [
     SettingsService,
+    PlatformCurrencyService,
     SecuritySettingsService,
     NotificationSettingsService,
     IntegrationSettingsService,
