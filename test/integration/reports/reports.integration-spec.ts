@@ -242,7 +242,9 @@ describe('Reports Integration', () => {
         .set('Authorization', `Bearer ${rhToken}`)
         .expect(200);
       expect(res.headers['content-type']).toContain('text/csv');
-      expect(res.text.split('\n')[0]).toContain('skill');
+      expect(res.text.split('\n')[0]).toContain(
+        'Competência,Tipo,Colaboradores,Colaboradores com lacuna,Lacuna média',
+      );
     });
 
     it('export/performance-csv devolve CSV', async () => {
