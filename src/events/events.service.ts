@@ -1,5 +1,5 @@
 ﻿// src/events/events.service.ts
-import { formatAmount, formatMoney } from '../common/utils/money-format.util';
+import { formatMoney } from '../common/utils/money-format.util';
 import {
   Injectable,
   NotFoundException,

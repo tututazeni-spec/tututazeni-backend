@@ -30,11 +30,11 @@ describe('BenchmarkService — filtros das comparações', () => {
   });
 
   it('lista todos os departamentos, unidades e anos da plataforma', async () => {
-    const names = (...n: string[]) => ({ findMany: jest.fn().mockResolvedValue(n.map((name) => ({ name }))) });
+    const names = (...n: string[]) => ({
+      findMany: jest.fn().mockResolvedValue(n.map(name => ({ name }))),
+    });
     const cycle = (from: string, to: string) => ({
-      findMany: jest
-        .fn()
-        .mockResolvedValue([{ startDate: new Date(from), endDate: new Date(to) }]),
+      findMany: jest.fn().mockResolvedValue([{ startDate: new Date(from), endDate: new Date(to) }]),
     });
     const options = await new BenchmarkService({
       read: {

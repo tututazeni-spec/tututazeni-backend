@@ -1,7 +1,7 @@
 // Catálogo da Central de Relatórios para os relatórios que vivem noutros
 // módulos. Cada entrada chama o serviço do próprio módulo (mesmas fórmulas e
 // mesmo âmbito) e converte o resultado para o formato tabular comum.
-import { formatAmount, formatMoney } from '../../common/utils/money-format.util';
+import { formatMoney } from '../../common/utils/money-format.util';
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { ReportCategory } from '@prisma/client';
 import { Role } from '../../auth/enums/role.enum';

@@ -4,7 +4,7 @@
 // de Formações previstas (Training.trainingPlanId) — "planeado vs. realizado"
 // é sempre calculado a partir das Training ligadas (nunca guardado), mesmo
 // padrão de computeTotalCost em trainings.service.ts.
-import { formatAmount, formatMoney } from '../common/utils/money-format.util';
+import { formatMoney } from '../common/utils/money-format.util';
 import { Injectable, Logger, NotFoundException, ConflictException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import PDFDocument from 'pdfkit';

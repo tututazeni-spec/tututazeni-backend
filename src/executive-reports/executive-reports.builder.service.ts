@@ -3,7 +3,7 @@
 // secção é uma tabela normalizada (colunas + linhas) calculada a partir dos
 // serviços de KPI/gráficos já existentes — nunca com fórmulas próprias — para
 // que PDF/Excel/CSV e a pré-visualização partilhem exactamente os mesmos dados.
-import { formatAmount, formatMoney } from '../common/utils/money-format.util';
+import { formatMoney } from '../common/utils/money-format.util';
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import {
