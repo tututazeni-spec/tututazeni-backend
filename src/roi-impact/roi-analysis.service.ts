@@ -4,6 +4,7 @@
 // Mentoring/Event: `initiativeType` + `initiativeId` são resolvidos em
 // runtime via `resolveInitiative`, à semelhança de AuditLog.entity/entityId.
 import { Injectable, NotFoundException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   CreateRoiAnalysisDto,
@@ -61,11 +62,14 @@ export class RoiAnalysisService {
 
   async update(id: number, dto: UpdateRoiAnalysisDto) {
     await this.findOrThrow(id);
-    const { referencePeriodStart, referencePeriodEnd, ...rest } = dto;
+    const { referencePeriodStart, referencePeriodEnd, costItems, ...rest } = dto;
     return this.prisma.roiAnalysis.update({
       where: { id },
       data: {
         ...rest,
+        ...(costItems !== undefined
+          ? { costItems: costItems.map(i => ({ ...i })) as Prisma.InputJsonValue }
+          : {}),
         ...(referencePeriodStart !== undefined
           ? { referencePeriodStart: referencePeriodStart ? new Date(referencePeriodStart) : null }
           : {}),

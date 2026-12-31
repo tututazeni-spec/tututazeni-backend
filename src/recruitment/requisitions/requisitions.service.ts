@@ -1,5 +1,6 @@
 // src/recruitment/requisitions/requisitions.service.ts
 // Aba 2.1 — Requisição de vagas: pedido, cadeia de aprovação configurável e histórico.
+import { platformCurrency } from '../../common/utils/money-format.util';
 import {
   BadRequestException,
   ConflictException,
@@ -78,6 +79,7 @@ export class RequisitionsService {
         const row = await this.prisma.jobRequisition.create({
           data: {
             ...rest,
+            currency: rest.currency ?? platformCurrency(),
             tenantId,
             code,
             requesterId: user.id,

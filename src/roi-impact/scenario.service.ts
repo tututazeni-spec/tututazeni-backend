@@ -255,7 +255,7 @@ export class ScenarioService {
 
     return {
       expectedBenefit: null,
-      note: 'Sem benefício esperado indicado (nem premissa manual, nem análise de ROI semelhante) — projecção de ROI/payback indisponível.',
+      note: 'Sem benefício esperado indicado (nem premissa manual, nem análise de ROI semelhante) — projecção de ROI/prazo de retorno indisponível.',
     };
   }
 

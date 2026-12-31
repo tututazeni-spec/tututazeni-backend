@@ -3,7 +3,7 @@
 // serviços das abas, por isso herda o âmbito e as restrições de cada perfil (chefias só a sua área;
 // orçamentos e cenários só a quem tem acesso). A IA só recebe agregados (sem nomes de pessoas),
 // passa pelo AI Gateway (consentimento, quota, privacidade, auditoria) e é desativável por tenant.
-import { formatAmount } from '../../common/utils/money-format.util';
+import { formatAmount, platformCurrency } from '../../common/utils/money-format.util';
 import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common';
 import { AiDataClass } from '@prisma/client';
 import ExcelJS from 'exceljs';
@@ -28,8 +28,8 @@ import {
 } from './wfp-report.constants';
 import { AiSummary, ReportData } from './wfp-report.types';
 
-const money = (v: string | number | null | undefined, cur = 'AOA'): string =>
-  `${formatAmount(Number(v ?? 0))} ${cur === 'AOA' ? 'Kz' : cur}`;
+const money = (v: string | number | null | undefined, cur = platformCurrency()): string =>
+  `${formatAmount(Number(v ?? 0))} ${cur}`;
 const int = (v: number | null | undefined): string => (v == null ? '—' : v.toLocaleString('pt-PT'));
 const pct = (v: number | null | undefined): string =>
   v == null ? '—' : `${v.toFixed(1).replace('.', ',')} %`;

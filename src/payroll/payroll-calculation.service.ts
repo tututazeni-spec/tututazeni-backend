@@ -1,3 +1,4 @@
+import { assertPayrollCurrency } from './payroll-currency';
 import { toJson } from '../common/helpers/prisma-json';
 // src/payslips/payroll-calculation.service.ts
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
@@ -495,6 +496,7 @@ export class PayrollCalculationService {
   }
 
   async processRun(runId: number) {
+    assertPayrollCurrency();
     const run = await this.prisma.payrollRun.findUnique({ where: { id: runId } });
     if (!run) throw new NotFoundException('PayrollRun não encontrado');
 

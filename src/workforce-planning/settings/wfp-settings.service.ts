@@ -1,5 +1,6 @@
 // src/workforce-planning/settings/wfp-settings.service.ts
 // Definições por tenant: moeda, ano fiscal, taxas e pressupostos por defeito. Nada fixo no código.
+import { platformCurrency } from '../../common/utils/money-format.util';
 import { Injectable } from '@nestjs/common';
 import { Prisma, WfpSettings } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -22,6 +23,11 @@ export class WfpSettingsService {
 
   /** Sem `upsert`: leituras paralelas na 1.ª vez causavam P2002 (padrão dos módulos 11/17). */
   async get(tenantId?: string): Promise<WfpSettings> {
+    const row = await this.stored(tenantId);
+    return { ...row, baseCurrency: platformCurrency() };
+  }
+
+  private async stored(tenantId?: string): Promise<WfpSettings> {
     const id = tenantId ?? (await this.resolveTenantId());
     const existing = await this.prisma.wfpSettings.findUnique({ where: { tenantId: id } });
     if (existing) return existing;

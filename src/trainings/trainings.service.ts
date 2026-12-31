@@ -1,5 +1,5 @@
 ﻿// src/trainings/trainings.service.ts
-import { formatAmount } from '../common/utils/money-format.util';
+import { formatMoney } from '../common/utils/money-format.util';
 import {
   Injectable,
   NotFoundException,
@@ -2412,10 +2412,10 @@ export class TrainingService {
       { metrica: 'Taxa de participação (%)', valor: report.participants.participationRate },
       { metrica: 'Taxa de conclusão (%)', valor: report.participants.completionRate },
       { metrica: 'Horas de formação (total)', valor: report.hours.total },
-      { metrica: 'Custo total', valor: formatAmount(report.costs.total) },
-      { metrica: 'Custo por participante', valor: formatAmount(report.costs.perParticipant) },
-      { metrica: 'Custo por hora', valor: formatAmount(report.costs.perHour) },
-      { metrica: 'Orçamento previsto', valor: formatAmount(report.costs.budgetPlanned) },
+      { metrica: 'Custo total', valor: formatMoney(report.costs.total) },
+      { metrica: 'Custo por participante', valor: formatMoney(report.costs.perParticipant) },
+      { metrica: 'Custo por hora', valor: formatMoney(report.costs.perHour) },
+      { metrica: 'Orçamento previsto', valor: formatMoney(report.costs.budgetPlanned) },
       { metrica: 'Execução orçamental (%)', valor: report.costs.budgetExecutionRate },
       { metrica: 'Satisfação média', valor: report.satisfaction.avgRating ?? '' },
       { metrica: 'NPS', valor: report.satisfaction.nps ?? '' },

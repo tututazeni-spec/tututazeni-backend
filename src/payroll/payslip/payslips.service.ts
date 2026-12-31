@@ -1,4 +1,5 @@
 ﻿// src/payslips/payslips.service.ts
+import { assertPayrollCurrency } from '../payroll-currency';
 import { formatAmount } from '../../common/utils/money-format.util';
 import {
   Injectable,
@@ -279,6 +280,7 @@ export class PayslipsService {
 
   // ─── CRIAR INDIVIDUAL ──────────────────────────────────────────────────────
   async create(dto: CreatePayslipDto) {
+    assertPayrollCurrency();
     const exists = await this.prisma.payslip.findFirst({
       where: { userId: dto.userId, period: dto.period },
     });
@@ -309,6 +311,7 @@ export class PayslipsService {
 
   // ─── CRIAR EM MASSA ────────────────────────────────────────────────────────
   async bulkCreate(dto: BulkCreatePayslipDto) {
+    assertPayrollCurrency();
     const { period, paymentDate, userIds, issueImmediately = false } = dto;
     const where: Prisma.UserWhereInput = { active: true };
     if (userIds?.length) where.id = { in: userIds };

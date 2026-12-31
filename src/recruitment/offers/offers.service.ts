@@ -4,7 +4,7 @@
 // «Contratado» e os dados seguem para o Core HR (utilizador convidado) e Onboarding (plano
 // automático por cargo) sem recadastro. A aceitação é do candidato; a decisão de contratar,
 // da empresa (aprovações) — nada é automático antes da aprovação.
-import { formatAmount } from '../../common/utils/money-format.util';
+import { formatAmount, platformCurrency } from '../../common/utils/money-format.util';
 import { createHash, randomBytes } from 'crypto';
 import {
   BadRequestException,
@@ -123,6 +123,7 @@ export class OffersService {
     const offer = await this.prisma.jobOffer.create({
       data: {
         ...rest,
+        currency: rest.currency ?? platformCurrency(),
         tenantId,
         allowances: allowances ? (allowances as unknown as Prisma.InputJsonValue) : undefined,
         benefits: benefits ? (benefits as unknown as Prisma.InputJsonValue) : undefined,
